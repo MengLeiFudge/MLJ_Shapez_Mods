@@ -23,6 +23,7 @@ node --experimental-strip-types AfterBuildEvent/src/main.ts list
 | check | 模组元数据、TypeScript 静态诊断、全语言文案与安装说明检查 |
 | build | 完成 check 后，用 esbuild 生成自包含 IIFE JavaScript |
 | pack | 完成 check 并重新 build，输出独立 JS、版本化 ZIP、哈希与清单，并按本机配置复制 JS 到游戏模组目录 |
+| publish | 要求已提交改动；重新检查、构建、打包并复制本机安装，将 ZIP 上传到配置的 QQ 群文件夹并发送提交说明 |
 | list | 只列出已发现模组的名称、版本和 ID |
 
 失败返回非零退出状态。元数据 JSON、入口或说明缺失，文案缺项、空译文、占位符不同以及外部构建依赖都会阻止产物生成。
@@ -74,6 +75,22 @@ ZIP 内使用上述 dist 文件名，时间戳固定。输出目录中的独立 
 ```
 
 `packageOutput` 决定 ZIP 与独立 JS 的输出目录，`modsDirectory` 是可选的游戏模组目录；配置后，`pack` 会复制本次构建的 `<ModName>_<version>.js`，覆盖同版本文件；同目录下本工具生成且模组 ID 一致的其他版本 JS（含旧无版本号文件）归档到仓库 `.codex/trash/`，防止重复加载。复制失败会返回非零退出状态。相对路径以仓库根目录为基准；Windows 下支持盘符路径，WSL 下 `C:\\...` 形式映射到 `/mnt/c/...`。`--output` 只覆盖产物输出目录，仍使用本机配置中的 `modsDirectory`。没有本机配置时输出到根目录 ModZips，不自动复制。本机文件被 Git 忽略。
+
+## 提交与 QQ 发布
+
+每次修改完成后，先静态检查并自审，只提交本次改动，然后执行：
+
+```bash
+npm run publish -- --mod Twelvefold
+```
+
+发布命令要求 Git 工作区干净并处于一个分支，使用当前提交的标题和正文作为更新说明；没有正文时使用标题。它不代为提交，也不执行 Git 远程推送。先前改动尚未提交、构建失败、目录不匹配或回执不完整时返回非零状态。
+
+目标保存在 `AfterBuildEvent/publish-targets.json`。十二工坊发布到群 `1163635014` 的 `s1-十二工坊（难度极高，萌新勿入！）`；每次先按名称唯一查询已有目录 ID，不创建文件夹、不回退群根目录。发布的 ZIP 包含带版本号的 JS 和安装说明。
+
+与 DSP AfterBuildEvent 共用 `http://127.0.0.1:8080/admin/api/artifacts/publish-local` 本机接口。请求包含当前 Git 分支／提交、ZIP 路径和 SHA-256，服务端复核哈希并按展开内容去重。同内容不会重复上传；同名旧文件仅由服务端按当前机器人上传者范围清理。不同版本的 ZIP 文件名不同，保留旧版。
+
+客户端查询上限 35 秒，发布上限 60 秒。请求和成功响应保存在 `build/qq-publish-<ZIP文件名>.request.json`／`.receipt.json`，核对群号、目录 ID、文件名与哈希后才报告成功。超时或失败不自动重试：先查群目录和服务端发布状态；已上传但通知失败时，服务端支持相同内容重试补发说明。
 
 ## 验证边界
 

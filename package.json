@@ -8,7 +8,8 @@
   "scripts": {
     "check": "node --experimental-strip-types AfterBuildEvent/src/main.ts check",
     "build": "node --experimental-strip-types AfterBuildEvent/src/main.ts build",
-    "pack": "node --experimental-strip-types AfterBuildEvent/src/main.ts pack"
+    "pack": "node --experimental-strip-types AfterBuildEvent/src/main.ts pack",
+    "publish": "node --experimental-strip-types AfterBuildEvent/src/main.ts publish"
   },
   "devDependencies": {
     "@types/node": "24.19.1",

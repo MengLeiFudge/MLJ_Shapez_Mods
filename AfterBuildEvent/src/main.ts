@@ -3,14 +3,15 @@ import path from "node:path";
 import { stat } from "node:fs/promises";
 import { discoverMods, checkTypes, checkLocalization, readJson } from "./validation.ts";
 import { buildMod, packageMod } from "./artifacts.ts";
+import { preparePublication, publishArtifact } from "./publishing.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const usage = `共用 shapez 一代模组工具\n  npm run check -- [--mod Twelvefold | --all]\n  npm run build -- [--mod Twelvefold | --all]\n  npm run pack -- [--mod Twelvefold | --all] [--output ModZips]\n默认选择全部模组；pack 先检查并重新构建，输出 ZIP 与独立 JS，并按本机配置复制 JS 到游戏模组目录。`;
-interface Options { command: "check" | "build" | "pack" | "list"; mod?: string; output?: string }
+const usage = `共用 shapez 一代模组工具\n  npm run check -- [--mod Twelvefold | --all]\n  npm run build -- [--mod Twelvefold | --all]\n  npm run pack -- [--mod Twelvefold | --all] [--output ModZips]\n  npm run publish -- --mod Twelvefold\n默认选择全部模组；pack 重新检查、构建与打包。publish 要求先提交改动，再重新打包并推送到配置的 QQ 群文件夹。`;
+interface Options { command: "check" | "build" | "pack" | "list" | "publish"; mod?: string; output?: string }
 function options(args: string[]): Options | null {
     if (args.includes("--help") || args.includes("-h")) { console.log(usage); return null }
     const command = args.shift();
-    if (command !== "check" && command !== "build" && command !== "pack" && command !== "list") throw new Error(usage);
+    if (command !== "check" && command !== "build" && command !== "pack" && command !== "list" && command !== "publish") throw new Error(usage);
     const result: Options = { command };
     let all = false;
     for (let i = 0; i < args.length; i++) {
@@ -22,6 +23,7 @@ function options(args: string[]): Options | null {
         } else throw new Error(`未知或重复参数：${arg}`);
     }
     if (all && result.mod) throw new Error("--all 与 --mod 不能同时使用");
+    if (command === "publish" && !result.mod) throw new Error("publish 必须用 --mod 指定一个模组");
     if (result.output && command !== "pack") throw new Error("--output 只用于 pack");
     return result;
 }
@@ -47,6 +49,7 @@ async function main(): Promise<void> {
     const projects = await discoverMods(root), mods = selected.mod ? projects.filter(project => project.name === selected.mod) : projects;
     if (!mods.length) throw new Error(`模组不存在：${selected.mod}；可选：${projects.map(project => project.name).join(", ")}`);
     if (selected.command === "list") { mods.forEach(mod => console.log(`${mod.name} ${mod.metadata.version} (${mod.metadata.id})`)); return }
+    const publication = selected.command === "publish" ? await preparePublication(root, selected.mod!) : null;
     checkTypes(root, mods);
     const locales = new Map<string, Awaited<ReturnType<typeof checkLocalization>>>();
     for (const mod of mods) {
@@ -54,10 +57,13 @@ async function main(): Promise<void> {
         console.log(`静态检查通过：${mod.name}${locale ? `；${locale.languages.length} 种语言，每种 ${locale.keys} 个基础文案及安装说明` : ""}`);
     }
     if (selected.command === "check") return;
-    const paths = selected.command === "pack" ? await packagePaths(selected.output) : null;
+    const paths = (selected.command === "pack" || publication) ? await packagePaths(selected.output) : null;
     for (const mod of mods) {
         const built = await buildMod(root, mod, locales.get(mod.name) ?? null);
-        if (paths) await packageMod(built, paths.output, paths.modsDirectory);
+        if (paths) {
+            const artifact = await packageMod(built, paths.output, paths.modsDirectory);
+            if (publication) await publishArtifact(root, artifact, publication);
+        }
     }
 }
 try { await main() }
