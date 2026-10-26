@@ -25,8 +25,7 @@ export const LOGISTICS: readonly LogisticsSpec[] = [
     { kind: "hyperOut", research: "hyperlink", stage: 6, inputs: [], outputs: [port("straight", "top"), port("sideA", "left"), port("sideB", "right")], height: 2, label: "⇒3" },
 ];
 export const NODES: readonly NodeSpec[] = [
-    { kind: "target1", stage: 1, inputs: [], outputs: ["shape"], label: "1" },
-    { kind: "target2", stage: 1, inputs: [], outputs: ["shape"], label: "2" },
+    { kind: "target1", stage: 1, inputs: [], outputs: ["shape"], label: "R" },
     { kind: "analyzePiece", stage: 1, inputs: ["shape"], outputs: ["shape"], label: "◇" },
     { kind: "analyzeColor", stage: 1, inputs: ["shape"], outputs: ["color"], label: "●" },
     { kind: "analyzeSeam", stage: 1, inputs: ["shape"], outputs: ["boolean"], label: "│" },
@@ -39,20 +38,19 @@ export const NODES: readonly NodeSpec[] = [
     { kind: "xnor", stage: 1, inputs: ["boolean", "boolean"], outputs: ["boolean"], label: "XNOR" },
     { kind: "simulateTrimLeft", stage: 1, inputs: ["shape"], outputs: ["shape"], label: "◩ L" },
     { kind: "simulateTrimRight", stage: 1, inputs: ["shape"], outputs: ["shape"], label: "R ◪" },
-    { kind: "simulateSwap", stage: 1, inputs: ["A", "B"], outputs: ["A", "B"], label: "⇆" },
 ];
 export const CATEGORIES: readonly BuildingCategory[] = [
     { id: "mining", digit: 1, accent: "#c6a569", buildings: ["miner", "itemProducer", "trash"] },
     { id: "transport", digit: 2, accent: "#659fa6", buildings: ["belt", "balancer", "merger", "splitter", "merge", "split", "crossing", "tunnel1", "tunnel2", "smartTunnel", "hyperline", "hyperIn", "hyperOut", "storage", "nativeFilter", "reader"] },
-    { id: "cutting", digit: 3, accent: "#c38578", buildings: ["seamCut", "seamErase", "trimLeft", "swap"] },
+    { id: "cutting", digit: 3, accent: "#c38578", buildings: ["seamCut", "seamErase", "trimLeft"] },
     { id: "rotation", digit: 4, accent: "#c38578", buildings: ["rotate", "rotate2", "rotate3", "rotate6"] },
-    { id: "coloring", digit: 5, accent: "#c68da4", buildings: ["seepPaint"] },
+    { id: "coloring", digit: 5, accent: "#c68da4", buildings: ["mixer", "seepPaint"] },
     { id: "wiring", digit: 6, accent: "#60ac95", buildings: ["wire", "wireSecond", "wireTunnel"] },
     { id: "control", digit: 7, accent: "#c6a569", buildings: ["nativeConstant", "lever", "nativeTransistor", "nativeDisplay", "nativeCompare"] },
     { id: "logic", digit: 8, accent: "#60ac95", icon: "logic_gate", buildings: ["nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor"] },
-    { id: "analysis", digit: 9, accent: "#ba8baf", icon: "analyzer", buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "target1", "target2", "simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulateSwap", "simulatePaint"] },
+    { id: "analysis", digit: 9, accent: "#ba8baf", icon: "analyzer", buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "target1", "simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulatePaint"] },
 ];
-const labels: Record<string, string> = { seamCut: "│+", seamErase: "│−", trimLeft: "◩ L", trimRight: "R ◪", rotate: "+30°", rotateCCW: "−30°", rotate2: "+60°", rotateMinus2: "−60°", rotate3: "+90°", rotateMinus3: "−90°", rotate6: "180°", swap: "⇆", paint: "RGB 8" };
+const labels: Record<string, string> = { seamCut: "│+", seamErase: "│−", trimLeft: "◩ L", trimRight: "R ◪", rotate: "+30°", rotateCCW: "−30°", rotate2: "+60°", rotateMinus2: "−60°", rotate3: "+90°", rotateMinus3: "−90°", rotate6: "180°", paint: "8" };
 /** 两个方向共用菜单入口；加工与旧档仍使用各自的建筑编号。 */
 const MENU_ALIASES: Record<string, string> = { trimRight: "trimLeft", simulateTrimRight: "simulateTrimLeft", rotateCCW: "rotate", rotateMinus2: "rotate2", rotateMinus3: "rotate3" };
 const OPPOSITE_IDS: Record<string, string> = { trimLeft: "trimRight", trimRight: "trimLeft", simulateTrimLeft: "simulateTrimRight", simulateTrimRight: "simulateTrimLeft", rotate: "rotateCCW", rotateCCW: "rotate", rotate2: "rotateMinus2", rotateMinus2: "rotate2", rotate3: "rotateMinus3", rotateMinus3: "rotate3" };
@@ -66,7 +64,7 @@ export const CLASSIC_GROUPS: Record<"regular" | "wires", readonly ToolbarGroup[]
         { digit: 4, buildings: ["miner"] },
         { digit: 5, buildings: ["seamCut", "seamErase"] },
         { digit: 6, buildings: ["rotate", "rotate2", "rotate3", "rotate6"] },
-        { digit: 7, buildings: ["swap"] },
+        { digit: 7, buildings: ["mixer"] },
         { digit: 8, buildings: ["trimLeft"] },
         { digit: 9, buildings: ["seepPaint"] },
         { digit: 0, buildings: ["trash"] },
@@ -76,8 +74,8 @@ export const CLASSIC_GROUPS: Record<"regular" | "wires", readonly ToolbarGroup[]
         { digit: 2, buildings: ["wireTunnel"] },
         { digit: 3, buildings: ["nativeConstant"] },
         { digit: 4, buildings: ["nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor"] },
-        { digit: 5, buildings: ["simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulateSwap", "simulatePaint"] },
-        { digit: 6, buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "target1", "target2"] },
+        { digit: 5, buildings: ["simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulatePaint"] },
+        { digit: 6, buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "target1"] },
         { digit: 7, buildings: ["nativeCompare"] },
         { digit: 8, buildings: ["nativeTransistor"] },
     ],
@@ -109,7 +107,7 @@ const machine = (spec: MachineSpec): BuildingEntry => {
 export const BUILDINGS: readonly BuildingEntry[] = [
     native("belt", "belt"), native("balancer", "balancer", "default", 2), native("merger", "balancer", "merger"), native("splitter", "balancer", "splitter"),
     native("tunnel1", "underground_belt"), native("tunnel2", "underground_belt", "tier2"), { ...native("storage", "storage", "default", 2), height: 2 }, native("miner", "miner"),
-    native("itemProducer", "item_producer"), native("smartTunnel", "underground_belt", "twelvefoldSmart"),
+    native("mixer", "mixer", "default", 2), native("itemProducer", "item_producer"), native("smartTunnel", "underground_belt", "twelvefoldSmart"),
     { ...native("trash", "trash"), outputs: [], label: "×" },
     native("wire", "wire", "default", 1, 3), native("wireSecond", "wire", "second", 1, 3), native("wireTunnel", "wire_tunnel", "default", 1, 3),
     native("nativeFilter", "filter", "default", 2), native("reader", "reader"), native("nativeDisplay", "display"), native("lever", "lever"),
@@ -118,12 +116,11 @@ export const BUILDINGS: readonly BuildingEntry[] = [
     ...MACHINES.map(machine),
     ...LOGISTICS.map(spec => ({ id: spec.kind, metaId: `tf_logistics_${spec.kind}`, variant: "default", kind: "logistics" as const, logistics: spec, layer: "regular" as const, category: categoryOf(spec.kind), key: `machine.${spec.kind}`, tip: `tip.${spec.kind}`, label: spec.label, width: 1, height: spec.height ?? 1, stage: spec.stage, research: spec.research, inputs: spec.inputs, outputs: spec.outputs, signals: spec.signal ? [port("template", "left")] : [] })),
     ...NODES.map(spec => {
-        const painter = spec.kind === "simulatePaint", swapper = spec.kind === "simulateSwap", gate = ["nand", "nor", "xnor"].includes(spec.kind);
+        const painter = spec.kind === "simulatePaint", gate = ["nand", "nor", "xnor"].includes(spec.kind);
         return { id: spec.kind, metaId: `tf_node_${spec.kind}`, variant: "default", kind: "circuit" as const, node: spec, layer: "wires" as const, category: categoryOf(spec.kind), key: `node.${spec.kind}`,
             tip: `tip.${spec.kind}`, label: spec.label,
-            width: painter || swapper || gate ? 1 : Math.max(1, spec.inputs.length, spec.outputs.length), height: 1, stage: spec.stage, ...(spec.research ? { research: spec.research } : {}), inputs: [], outputs: [],
-            signals: swapper ? [port("A", "bottom"), port("B", "right"), port("A", "top"), port("B", "left")]
-                : gate ? [port("boolean", "left"), port("boolean", "right"), port("boolean", "top")] : painter ? [port("shape", "bottom"), port("color", "right"), port("shape", "top")] : [...spec.inputs.map((role, i) => port(role, "bottom", i)), ...spec.outputs.map((role, i) => port(role, "top", i))] };
+            width: painter || gate ? 1 : Math.max(1, spec.inputs.length, spec.outputs.length), height: 1, stage: spec.stage, ...(spec.research ? { research: spec.research } : {}), inputs: [], outputs: [],
+            signals: gate ? [port("boolean", "left"), port("boolean", "right"), port("boolean", "top")] : painter ? [port("shape", "bottom"), port("color", "right"), port("shape", "top")] : [...spec.inputs.map((role, i) => port(role, "bottom", i)), ...spec.outputs.map((role, i) => port(role, "top", i))] };
     }),
 ];
 export const BUILDING_BY_ID = new Map(BUILDINGS.map(entry => [entry.id, entry]));
@@ -145,7 +142,7 @@ export function isCircuitRelated(entry: BuildingEntry): boolean {
     return entry.layer === "wires" || entry.kind === "circuit" || entry.signals.length > 0 || !!entry.placementLayers?.includes("wires");
 }
 /** 其余原版建筑的水平接口对称，反射可由朝向表示；这些建筑另需独立镜像态。 */
-const NATIVE_MIRRORS = ["merger", "splitter", "nativeTransistor", "nativeFilter", "storage", "reader"];
+const NATIVE_MIRRORS = ["merger", "splitter", "nativeTransistor", "nativeFilter", "storage", "reader", "mixer"];
 export function hasMirror(entry: BuildingEntry): boolean { return entry.kind !== "native" || NATIVE_MIRRORS.includes(entry.id) }
 export function mirrorChangesPorts(entry: BuildingEntry): boolean {
     if (entry.kind === "native") return NATIVE_MIRRORS.includes(entry.id);

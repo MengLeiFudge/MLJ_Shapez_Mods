@@ -10,12 +10,10 @@ import hyperInIcon from "../../assets/twelvefold/hyper-in-icon.png";
 import hyperOut from "../../assets/industries/hyper-out.png";
 import hyperOutBlueprint from "../../assets/industries/hyper-out-blueprint.png";
 import hyperOutIcon from "../../assets/twelvefold/hyper-out-icon.png";
-import swap from "../../assets/sq-x/swap.png";
 import hyperline from "../../assets/industries/hyperline.png";
 import hyperlineBlueprint from "../../assets/industries/hyperline-blueprint.png";
 import hyperlineIcon from "../../assets/industries/hyperline-icon.png";
 import crossingIcon from "../../assets/industries/crossing-icon.png";
-import swapIcon from "../../assets/sq-x/swap-icon.png";
 import seamCut from "../../assets/twelvefold/seamCut.png";
 import seamCutBlueprint from "../../assets/twelvefold/seamCut-blueprint.png";
 import seamCutIcon from "../../assets/twelvefold/seamCut-icon.png";
@@ -82,8 +80,6 @@ import analyzeSeam from "../../assets/twelvefold/analyzeSeam.png";
 import analyzeSeamBlueprint from "../../assets/twelvefold/analyzeSeam-blueprint.png";
 import target1 from "../../assets/twelvefold/target1.png";
 import target1Blueprint from "../../assets/twelvefold/target1-blueprint.png";
-import target2 from "../../assets/twelvefold/target2.png";
-import target2Blueprint from "../../assets/twelvefold/target2-blueprint.png";
 import simulateSeamCut from "../../assets/twelvefold/simulateSeamCut.png";
 import simulateSeamCutBlueprint from "../../assets/twelvefold/simulateSeamCut-blueprint.png";
 import simulateSeamErase from "../../assets/twelvefold/simulateSeamErase.png";
@@ -98,8 +94,6 @@ import simulateTrimLeft from "../../assets/twelvefold/simulateTrimLeft.png";
 import simulateTrimLeftBlueprint from "../../assets/twelvefold/simulateTrimLeft-blueprint.png";
 import simulateTrimRight from "../../assets/twelvefold/simulateTrimRight.png";
 import simulateTrimRightBlueprint from "../../assets/twelvefold/simulateTrimRight-blueprint.png";
-import simulateSwap from "../../assets/twelvefold/simulateSwap.png";
-import simulateSwapBlueprint from "../../assets/twelvefold/simulateSwap-blueprint.png";
 
 export const SMART_TUNNEL_SPRITES = [tunnel0, tunnel1, tunnel2, tunnel3, tunnel4, tunnel5] as const;
 export const SMART_TUNNEL_BLUEPRINTS = [tunnelBlueprint0, tunnelBlueprint1, tunnelBlueprint2, tunnelBlueprint3, tunnelBlueprint4, tunnelBlueprint5] as const;
@@ -111,12 +105,10 @@ export const BORROWED: Readonly<Record<string, { building: string; blueprint?: s
     analyzeColor: { building: analyzeColor, blueprint: analyzeColorBlueprint },
     analyzeSeam: { building: analyzeSeam, blueprint: analyzeSeamBlueprint },
     target1: { building: target1, blueprint: target1Blueprint },
-    target2: { building: target2, blueprint: target2Blueprint },
     simulateSeamCut: { building: simulateSeamCut, blueprint: simulateSeamCutBlueprint, icon: seamCutIcon },
     simulateSeamErase: { building: simulateSeamErase, blueprint: simulateSeamEraseBlueprint, icon: seamEraseIcon },
     simulateTrimLeft: { building: simulateTrimLeft, blueprint: simulateTrimLeftBlueprint, icon: trimLeftIcon },
     simulateTrimRight: { building: simulateTrimRight, blueprint: simulateTrimRightBlueprint, icon: trimRightIcon },
-    simulateSwap: { building: simulateSwap, blueprint: simulateSwapBlueprint, icon: swapIcon },
     nand: { building: nand, blueprint: nandBlueprint },
     nor: { building: nor, blueprint: norBlueprint },
     xnor: { building: xnor, blueprint: xnorBlueprint },
@@ -136,6 +128,6 @@ export const BORROWED: Readonly<Record<string, { building: string; blueprint?: s
     rotateMinus3: { building: rotateMinus3, blueprint: rotateMinus3Blueprint, icon: rotateMinus3Icon },
     rotate6: { building: rotate6, blueprint: rotate6Blueprint, icon: rotate6Icon },
     hyperline: { building: hyperline, blueprint: hyperlineBlueprint, icon: hyperlineIcon },
-    hyperIn: { building: hyperIn, blueprint: hyperInBlueprint, icon: hyperInIcon }, hyperOut: { building: hyperOut, blueprint: hyperOutBlueprint, icon: hyperOutIcon }, swap: { building: swap, icon: swapIcon },
+    hyperIn: { building: hyperIn, blueprint: hyperInBlueprint, icon: hyperInIcon }, hyperOut: { building: hyperOut, blueprint: hyperOutBlueprint, icon: hyperOutIcon },
 };
 export const VARIANT_ICONS: Readonly<Record<string, string>> = { merger: mergerIcon, splitter: splitterIcon };

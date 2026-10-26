@@ -1,11 +1,8 @@
-import { Shape, COLORS, COLOR_HEX, blocks, paint, type Color, type Piece, type Slot } from "../domain/shape.ts";
+import { Shape, COLOR_HEX, blocks, paint, dyeHue, type Piece, type Slot } from "../domain/shape.ts";
 import { game, patch, type Engine } from "./api.ts";
+import { engineColor, colorCode, installColors } from "./colors.ts";
+export { engineColor, colorCode } from "./colors.ts";
 const definitions = new WeakMap<object, Shape>();
-// 六种偏色沿用 Lots of Colors 的名字与短码，避免 o/l/m/h/z/i 被两个名字争用。
-const engineColors: Record<Color, string> = { r: "red", g: "green", b: "blue", y: "yellow", c: "cyan", p: "purple", w: "white", u: "uncolored",
-    o: "orange", l: "light_green", m: "mint", h: "light_blue", z: "dark_purple", i: "pink" };
-export const engineColor = (color: Color): string => engineColors[color];
-export const colorCode = (color: string): Color | null => COLORS.find(code => engineColor(code) === color || `tf_${code}` === color) ?? null;
 export function fromDefinition(definition: Engine): Shape | null {
     if (!definition || !Array.isArray(definition.layers) || definition.layers[0]?.length !== 12) return null;
     const cached = definitions.get(definition); if (cached) return cached;
@@ -78,11 +75,7 @@ export function drawShape(shape: Shape, context: CanvasRenderingContext2D, width
     context.restore();
 }
 export function installShapes(mod: Engine): void {
-    // 额外材料色仅补充映射；Lots of Colors 提供自身的颜色物品、显示器图片和原版混色规则。
-    for (const color of COLORS) {
-        const name = engineColor(color); game.enumColorsToHexCode[name] ??= COLOR_HEX[color];
-        game.enumColorToShortcode[name] = color; game.enumShortcodeToColor[color] = name;
-    }
+    installColors(mod);
     for (const piece of ["E", "N", "D", "A"]) {
         game.enumSubShapeToShortcode[`tf${piece}`] = piece; game.enumShortcodeToSubShape[piece] = `tf${piece}`;
     }
@@ -106,7 +99,7 @@ export function installShapes(mod: Engine): void {
     const unary: Record<string, (shape: Shape) => Shape> = { cloneRotateCW: shape => shape.rotate(1), cloneRotateCCW: shape => shape.rotate(-1), cloneRotate180: shape => shape.rotate(6) };
     for (const [method, action] of Object.entries(unary)) patch(mod, game.ShapeDefinition, method, function (original, args) { const shape = fromDefinition(this); return shape ? toDefinition(action(shape)) : original(...args) });
     patch(mod, game.ShapeDefinition, "cloneAndPaintWith", function (original, args) {
-        const shape = fromDefinition(this), color = colorCode(args[0]);
-        return shape && (color === "r" || color === "g" || color === "b") ? toDefinition(paint(shape, color)) : original(...args);
+        const shape = fromDefinition(this), dye = dyeHue(colorCode(args[0]));
+        return shape ? toDefinition(dye ? paint(shape, dye) : shape) : original(...args);
     });
 }

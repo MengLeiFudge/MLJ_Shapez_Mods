@@ -88,3 +88,12 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 ## 原版镜像补充（0.2.23）
 
 `vanilla/filter-mirrored.png`、`storage-mirrored.png`、`reader-mirrored.png` 及对应 `-blueprint.png`：从上述 shapez 1.5.6 原图集提取的同名建筑／蓝图做水平翻转，尺寸分别为 288×144、288×288、144×144，不重绘标识和机身。晶体管直接调用游戏现有 `transistor-mirrored` 图片，没有新增图片文件。
+
+## 浅深颜色与混色机（0.3.0）
+
+- `vanilla/deep-{red,green,blue,yellow,cyan,purple,white}.png`：原版 `sprites/colors/white.png` 的轮廓与透明度，按目标色乘原图亮度生成，供深色 ColorItem 使用。
+- `vanilla/display-deep-{red,green,blue,yellow,cyan,purple,white}.png`：同样处理原版 `sprites/wires/display/white.png`，保留显示器原样式。
+- `vanilla/mixer-mirrored.png` 及 `mixer-mirrored-blueprint.png`：原版混色机建筑／蓝图水平翻转，288×144，不重绘。
+- 上述静态处理由 `build-color-artwork.py` 记录，源为本机原版图集。
+- `twelvefold/target1.png` 及蓝图去掉 I，保留圆内 R，仍仅替换原标识区域。交换、虚拟交换、目标 II 的历史素材保留来源记录，当前构建不再引用。
+- `vanilla/light-white.png`、`display-light-white.png`：同一原版白色物品／显示器素材染成浅白，覆盖白色信号的图像，避免浅白、深白在电路中外观相同；物品身份仍沿用原版 white。

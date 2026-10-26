@@ -1,5 +1,5 @@
 import { Progress } from "../domain/progress.ts";
-import { colorMode } from "../domain/shape.ts";
+import { researchMultiplier } from "../domain/research.ts";
 import type { SpeedCategory } from "../domain/content.ts";
 import { installSaveCleanup } from "./save-cleanup.ts";
 import { game, patch, type Engine } from "./api.ts";
@@ -12,23 +12,23 @@ export function progress(root: Engine): Progress {
     if (!state) { state = new Progress(root.map?.seed ?? 0); states.set(root, state) }
     return state;
 }
-/** 原版 HubGoals 持有升级等级及倍率，实体加工与物流直接读取同一份状态。 */
-export function upgradeMultiplier(root: Engine, category: SpeedCategory): number {
-    const upgrade = category === "mining" ? "miner" : category === "processing" ? "processors" : category;
-    return root.hubGoals.upgradeImprovements[upgrade];
+/** 各支线奖励同等提升所有机器；倍率从原版保存的科研等级直接计算。 */
+export function upgradeMultiplier(root: Engine, _category: SpeedCategory): number {
+    return researchMultiplier(root.hubGoals.upgradeLevels);
 }
-/** 中心显示第一项目标；左侧教学／双目标卡片与结算共用 Progress。 */
+/** 中心与左侧卡片只显示当前短链节点或唯一随机目标。 */
 export function refreshGoal(root: Engine, goals: Engine = root.hubGoals): void {
     if (!goals || !root.shapeDefinitionMgr) return;
     const state = progress(root);
     const goal = state.goals[0]!;
     goals.level = state.level;
-    goals.currentGoal = { definition: toDefinition(goal.shape), required: goal.required, reward: game.enumHubGoalRewards.no_reward, throughputOnly: false };
+    game.T.storyRewards.tf_current = { title: text(root, state.freeplay ? "campaign.freeplayReward" : `campaign.reward.${state.milestone!.id}`) };
+    goals.currentGoal = { definition: toDefinition(goal.shape), required: goal.required, reward: "tf_current", throughputOnly: false };
     root.hud?.parts?.pinnedShapes?.rerenderFull();
 }
 export function installPersistence(mod: Engine): void {
     installSaveCleanup(mod);
-    const changedModes = new WeakSet<object>();
+    const migrated = new WeakSet<object>();
     patch(mod, game.GameCore, "initNewGame", function (original, args) {
         const result = original(...args);
         states.set(this.root, new Progress(this.root.map.seed)); refreshGoal(this.root); return result;
@@ -39,11 +39,11 @@ export function installPersistence(mod: Engine): void {
         if (!saved) throw new Error(text(root, "ui.newSave"));
         try { states.set(root, Progress.restore(saved)) }
         catch (error) { throw Object.assign(new Error(text(root, "ui.newSave")), { cause: error }) }
-        if ((saved.colorMode ?? 13) !== colorMode) changedModes.add(root);
+        if (saved.version !== 5) migrated.add(root);
         refreshGoal(root);
     });
     mod.signals.gameStarted.add((root: Engine) => {
-        if (changedModes.delete(root)) root.hud.signals.notification.dispatch(text(root, `mam.modeChanged.${colorMode}`), game.enumNotificationType.info);
+        if (migrated.delete(root)) root.hud.signals.notification.dispatch(text(root, "mam.migrated"), game.enumNotificationType.info);
         const state = progress(root);
         if (!state.introductionSeen) {
             const escape = (value: string): string => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

@@ -1,4 +1,4 @@
-import { isColor, PIECES, COLOR_HEX, type Color, type Piece } from "../domain/shape.ts";
+import { isColor, decodeColor, PIECES, COLOR_HEX, type Color, type Piece } from "../domain/shape.ts";
 import { game, patch, boolItem, inputPin, type Engine } from "./api.ts";
 import { colorCode, engineColor } from "./shapes.ts";
 export type ScalarKind = "integer" | "color" | "piece";
@@ -24,7 +24,7 @@ export class ScalarItem extends game.BaseItem {
             const parts = data.split(":");
             if (parts.length !== 2 || (parts[0] === "integer" && !/^-?(0|[1-9][0-9]*)$/.test(parts[1]!))) throw new Error("Invalid serialized scalar");
             const [kind, text] = parts;
-            this.kind = kind as ScalarKind; this.value = kind === "integer" ? Number(text) : text as Color | Piece; this.validate(); this._type = this.getItemType();
+            this.kind = kind as ScalarKind; this.value = kind === "integer" ? Number(text) : kind === "color" ? (decodeColor(text!) ?? text) as Color : text as Piece; this.validate(); this._type = this.getItemType();
         } catch (error) { return String(error) }
     }
     drawFullSizeOnCanvas(context: CanvasRenderingContext2D, size: number): void {

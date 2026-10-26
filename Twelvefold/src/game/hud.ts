@@ -5,8 +5,8 @@ const element = <K extends keyof HTMLElementTagNameMap>(tag: K, parent: Node, la
     const node = document.createElement(tag); if (label !== undefined) node.textContent = label; if (className) node.className = className; parent.appendChild(node); return node;
 };
 export const CSS = `.tf-milestone-heading{font:inherit;max-width:calc(140px * var(--ui-scale));margin-bottom:calc(8px * var(--ui-scale));color:var(--tf-fg)}`;
-/** 沿用原版卡片显示教学目标或随机双目标，手动固定的图形照常保留。 */
-export class PairedGoalsHUD extends game.HUDPinnedShapes {
+/** 沿用原版卡片显示教学目标或随机单目标，手动固定的图形照常保留。 */
+export class WorkshopGoalsHUD extends game.HUDPinnedShapes {
     private heading?: HTMLElement;
     constructor(root: Engine) { super(root) }
     findGoalValueForShape(key: string): number | null {
@@ -24,10 +24,10 @@ export class PairedGoalsHUD extends game.HUDPinnedShapes {
         if (state.milestone) {
             this.heading = element("span", this.element, text(this.root, `campaign.${state.milestone.id}.name`), "tf-milestone-heading");
         }
-        goals.forEach((goal, index) => {
+        goals.forEach(goal => {
             this.internalPinShape({ key: goal.shape.key, canUnpin: false, className: "goal", throughputOnly: false });
             const handle = this.handles[this.handles.length - 1];
-            const label = state.freeplay ? text(this.root, index ? "ui.targetB" : "ui.targetA") : text(this.root, index && !state.milestone?.exam ? "campaign.intermediate" : "campaign.final");
+            const label = state.freeplay ? text(this.root, "ui.target") : `${state.step + 1}/${state.milestone!.goals.length}`;
             handle.element.title = state.freeplay ? `${label} · MAM ${state.order.id}` : `${label} · ${text(this.root, `campaign.${state.milestone!.id}.name`)}`;
             const quota = handle.element.querySelector(".goalLabel");
             if (quota) quota.textContent = `${label} / ${game.formatBigNumber(goal.required)}`;

@@ -10,5 +10,5 @@ export const MACHINES: readonly MachineSpec[] = [
     machine("seamCut", "seamCut"), machine("seamErase", "seamErase"), machine("trimLeft", "trimLeft"), machine("trimRight", "trimRight"),
     machine("rotate", "rotate", 1, 1), machine("rotateCCW", "rotate", 1, -1), machine("rotate2", "rotate", 1, 2), machine("rotateMinus2", "rotate", 1, -2),
     machine("rotate3", "rotate", 1, 3), machine("rotateMinus3", "rotate", 1, -3), machine("rotate6", "rotate", 1, 6),
-    machine("swap", "swap", 2), machine("seepPaint", "paint", 2),
+    machine("seepPaint", "paint", 2),
 ];

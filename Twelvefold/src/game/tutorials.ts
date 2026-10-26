@@ -8,20 +8,19 @@ import type { Engine } from "./api.ts";
 
 type Example = Shape | Color | boolean;
 const cache = new Map<string, string>();
-const virtual: Record<string, Operation> = { simulateRotate: "rotate", simulateSeamCut: "seamCut", simulateSeamErase: "seamErase", simulateTrimLeft: "trimLeft", simulateTrimRight: "trimRight", simulateSwap: "swap", simulatePaint: "paint" };
+const virtual: Record<string, Operation> = { simulateRotate: "rotate", simulateSeamCut: "seamCut", simulateSeamErase: "seamErase", simulateTrimLeft: "trimLeft", simulateTrimRight: "trimRight", simulatePaint: "paint" };
 function examples(entry: BuildingEntry): { inputs: Example[]; outputs: Example[] } | null {
     const circle = RAW_SHAPES[0], colored = paint(seam(circle, true), "r"), asymmetric = trim(colored, true);
     const operation = entry.machine?.operation ?? virtual[entry.id];
     if (operation) {
-        const shapes = operation === "swap" ? [colored, paint(seam(trim(circle, false).rotate(3), true), "b")]
-            : [operation === "seamErase" ? colored : operation === "rotate" ? asymmetric : operation === "paint" ? seam(circle, true) : circle];
+        const shapes = [operation === "seamErase" ? colored : operation === "rotate" ? asymmetric : operation === "paint" ? seam(circle, true) : circle];
         const products = operate(operation, { shapes, dye: "b", steps: entry.machine?.steps ?? 1 }).products;
         return { inputs: operation === "paint" ? [...shapes, "b"] : shapes, outputs: products.filter((shape): shape is Shape => shape !== null) };
     }
     if (entry.id === "analyzePiece") return { inputs: [asymmetric], outputs: [ring(asymmetric.layers[0]![0]!.piece)] };
     if (entry.id === "analyzeColor") return { inputs: [asymmetric], outputs: [asymmetric.layers[0]![0]!.color] };
     if (entry.id === "analyzeSeam") return { inputs: [asymmetric], outputs: [asymmetric.layers[0]![0]!.seam] };
-    if (entry.id === "target1" || entry.id === "target2") return { inputs: [], outputs: [campaign()[5]!.goals[entry.id === "target1" ? 0 : 1]!.shape] };
+    if (entry.id === "target1") return { inputs: [], outputs: [campaign()[5]!.goals[0]!.shape] };
     if (["nand", "nor", "xnor"].includes(entry.id)) return { inputs: [true, false], outputs: [entry.id === "nand"] };
     return null;
 }

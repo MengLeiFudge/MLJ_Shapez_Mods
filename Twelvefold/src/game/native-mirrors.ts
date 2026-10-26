@@ -1,4 +1,6 @@
 import { game, patch, vector, type Engine } from "./api.ts";
+import mixer from "../../assets/vanilla/mixer-mirrored.png";
+import mixerBlueprint from "../../assets/vanilla/mixer-mirrored-blueprint.png";
 import filter from "../../assets/vanilla/filter-mirrored.png";
 import filterBlueprint from "../../assets/vanilla/filter-mirrored-blueprint.png";
 import storage from "../../assets/vanilla/storage-mirrored.png";
@@ -8,7 +10,7 @@ import readerBlueprint from "../../assets/vanilla/reader-mirrored-blueprint.png"
 
 /** 原版固定接口建筑共用镜像态；槽位顺序保留，读带／存储信号和过滤出口不交换用途。 */
 export function installNativeMirrors(mod: Engine): void {
-    for (const [owner, image, blueprint] of [[game.MetaFilterBuilding, filter, filterBlueprint], [game.MetaStorageBuilding, storage, storageBlueprint], [game.MetaReaderBuilding, reader, readerBlueprint]]) {
+    for (const [owner, image, blueprint] of [[game.MetaMixerBuilding, mixer, mixerBlueprint], [game.MetaFilterBuilding, filter, filterBlueprint], [game.MetaStorageBuilding, storage, storageBlueprint], [game.MetaReaderBuilding, reader, readerBlueprint]]) {
         const meta = game.gMetaBuildingRegistry.findByClass(owner), id = meta.getId(), width = meta.getDimensions("default").x;
         const slots = new WeakMap<object, Record<string, Engine[]>>();
         const sprite = `sprites/buildings/tf_mirrored_${id}.png`, plan = `sprites/blueprints/tf_mirrored_${id}.png`;

@@ -3,6 +3,10 @@ import source from "./catalogs.json";
 import experience from "./experience.json";
 import { game, type Engine } from "../game/api.ts";
 import { mamEnglish, mamChinese } from "./mam.ts";
+import { progressionEnglish, progressionChinese } from "./progression.ts";
+import { COLORS } from "../domain/shape.ts";
+import { engineColor } from "../game/colors.ts";
+import { RESEARCH_CATEGORIES } from "../domain/research.ts";
 import { teachingEnglish, teachingChinese } from "./teaching.ts";
 import { BUILDINGS, type BuildingEntry } from "../game/catalog.ts";
 export const SUPPORTED_LANGUAGES = schema.languages;
@@ -29,7 +33,7 @@ for (const language of SUPPORTED_LANGUAGES) {
     }
     catalog["ui.ports"] = catalog["tip.circuits"]!;
     for (const [key, base] of Object.entries(helpKeys)) catalog[`help.${key}`] = catalog[`help.${base}`]!;
-    Object.assign(catalog, language === "zh-CN" ? mamChinese : mamEnglish, language === "zh-CN" ? teachingChinese : teachingEnglish);
+    Object.assign(catalog, language === "zh-CN" ? mamChinese : mamEnglish, language === "zh-CN" ? teachingChinese : teachingEnglish, language === "zh-CN" ? progressionChinese : progressionEnglish);
     catalog["help.circuits"] = catalog["tip.circuits"]!;
     for (const operation of ["seamCut", "seamErase", "trimLeft", "trimRight", "paint", "swap", "rotate"]) catalog[`help.${operation}`] = catalog[`tip.${operation}`]!;
     catalogs[language] = catalog;
@@ -75,7 +79,9 @@ export function installTranslations(mod: Engine): void {
         buildings.underground_belt = { twelvefoldSmart: { name: catalog["machine.smartTunnel"], description: catalog["tip.smartTunnel"] } };
         const mappings: Record<string, string> = { twelvefold_cycle: catalog["toolbar.cycle"]!, twelvefold_flip_h: catalog["toolbar.horizontal"]!, twelvefold_flip_v: catalog["toolbar.vertical"]! };
         for (let digit = 0; digit <= 9; digit++) mappings[`twelvefold_category_${digit}`] = `${catalog["toolbar.shortcut"]} ${digit}`;
-        mod.modInterface.registerTranslations(code, { twelvefold: catalog, buildings, keybindings: { mappings },
+        const shopUpgrades = Object.fromEntries(RESEARCH_CATEGORIES.map(category => [category, { name: catalog[`research.${category}`], description: catalog["research.description"] }]));
+        mod.modInterface.registerTranslations(code, { twelvefold: catalog, buildings, keybindings: { mappings }, shopUpgrades,
+            ingame: { shop: { title: catalog["research.title"] }, colors: Object.fromEntries(COLORS.filter(color => color === color.toUpperCase()).map(color => [engineColor(color), catalog[`color.${color}`]])) },
             settings: { labels: { twelvefoldToolbarMode: { title: `Twelvefold · ${catalog["toolbar.mode"]}`, description: catalog["toolbar.settingDescription"] } } } });
     }
 }

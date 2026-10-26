@@ -1,3 +1,4 @@
+import { dyeHue } from "../domain/shape.ts";
 import { MACHINES } from "../domain/content.ts";
 import { operate, OPERATION_ARITY } from "../domain/operations.ts";
 import { game, type Engine } from "./api.ts";
@@ -17,7 +18,7 @@ export class MachineSystem extends game.GameSystemWithFilter {
             if (!machine.outputs.some(Boolean)) {
                 const [shapeCount] = OPERATION_ARITY[spec.operation];
                 const color = spec.category === "painting" ? colorCode(machine.inputs[shapeCount]?.color) : null;
-                const result = operate(spec.operation, { shapes: machine.inputs.slice(0, shapeCount).map(itemShape), dye: color === "r" || color === "g" || color === "b" ? color : null, steps: spec.steps });
+                const result = operate(spec.operation, { shapes: machine.inputs.slice(0, shapeCount).map(itemShape), dye: dyeHue(color), steps: spec.steps });
                 if (!result.canProcess) { machine.progress = 0; continue }
                 machine.inputs.fill(null); machine.outputs = result.products.map(product => product ? shapeItem(this.root, product) : null);
                 machine.progress = Math.max(0, machine.progress - 1);
@@ -37,7 +38,7 @@ export class MachineSystem extends game.GameSystemWithFilter {
         const [shapes] = OPERATION_ARITY[spec.operation];
         if (index < shapes) return itemShape(item)?.whole === true;
         const color = item?.getItemType() === "color" ? colorCode(item.color) : null;
-        return color === "r" || color === "g" || color === "b";
+        return dyeHue(color) !== null;
     }
 }
 export function installMachineSystem(mod: Engine): void {

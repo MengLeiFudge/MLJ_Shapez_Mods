@@ -171,7 +171,7 @@ export class TwelvefoldToolbar extends game.BaseHUDPart {
         if (isCircuitRelated(entry)) {
             const badge = document.createElement("span"); badge.className = "tf-circuit-badge"; badge.setAttribute("aria-hidden", "true"); button.appendChild(badge);
         }
-        const variantLabel = parent === this.categories ? "" : ["wire", "target1"].includes(entry.id) ? "I" : ["tunnel2", "wireSecond", "target2"].includes(entry.id) ? "II" : entry.machine?.operation === "rotate" ? `${Math.abs(entry.machine.steps ?? 1) * 30}°` : "";
+        const variantLabel = parent === this.categories ? "" : entry.id === "wire" ? "I" : ["tunnel2", "wireSecond"].includes(entry.id) ? "II" : entry.machine?.operation === "rotate" ? `${Math.abs(entry.machine.steps ?? 1) * 30}°` : "";
         if (variantLabel) {
             const badge = document.createElement("span"); badge.className = "keybinding tf-variant"; badge.textContent = variantLabel; button.appendChild(badge);
         }

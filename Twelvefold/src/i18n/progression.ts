@@ -1,0 +1,28 @@
+export const progressionEnglish = {
+    "ui.target": "Target", "ui.block": "Block", "research.title": "Research workshop",
+    "research.belt": "Star studies", "research.miner": "Pointed petals", "research.processors": "Curved badges", "research.painting": "White and blue rotors",
+    "research.description": "All machines: <currentMult>x → <newMult>x. Three tiers per collection.",
+    "mam.migrated": "Updated to 0.3: new targets and light/deep colors. Old teaching restarts with tools retained; previous upgrades are capped at three tiers per track.",
+    "campaign.freeplayReward": "Next MAM target",
+    "campaign.reward.supply": "Seams / rotation", "campaign.reward.seams": "Seep painter", "campaign.reward.dye": "Corner cutters / tunnels II",
+    "campaign.reward.corners": "Dye mixer", "campaign.reward.mixing": "Deeper reach", "campaign.reward.penetrate": "Seam eraser / hyperlinks",
+    "campaign.reward.erase": "Signals / analysis", "campaign.reward.signals": "Graduation challenges", "campaign.reward.star": "Badge challenge",
+    "campaign.reward.badge": "Rotor challenge", "campaign.reward.rotor": "Single-target MAM",
+    "color.u": "Uncolored", "color.r": "Light red", "color.R": "Deep red", "color.g": "Light green", "color.G": "Deep green",
+    "color.b": "Light blue", "color.B": "Deep blue", "color.y": "Light yellow", "color.Y": "Deep yellow", "color.c": "Light cyan", "color.C": "Deep cyan",
+    "color.p": "Light purple", "color.P": "Deep purple", "color.w": "Light white", "color.W": "Deep white",
+} as const;
+export const progressionChinese: Record<keyof typeof progressionEnglish, string> = {
+    "ui.target": "当前目标", "ui.block": "连续块", "research.title": "支线科研",
+    "research.belt": "星芒习作", "research.miner": "尖角花瓣", "research.processors": "圆弧纹章", "research.painting": "白蓝转子",
+    "research.description": "所有机器速度：<currentMult> 倍 → <newMult> 倍。每组共三档。",
+    "mam.migrated": "已更新至 0.3：目标与浅深染色规则已刷新。旧教学从头开始，机器使用权保留；旧升级每项最多保留三档。",
+    "campaign.freeplayReward": "下一道 MAM 目标",
+    "campaign.reward.supply": "切缝与旋转", "campaign.reward.seams": "渗染机", "campaign.reward.dye": "切角与二级隧道",
+    "campaign.reward.corners": "混色机", "campaign.reward.mixing": "切角透染练习", "campaign.reward.penetrate": "消缝与超链接",
+    "campaign.reward.erase": "信号与图形分析", "campaign.reward.signals": "教学完成测验", "campaign.reward.star": "纹章测验",
+    "campaign.reward.badge": "转子测验", "campaign.reward.rotor": "单目标 MAM",
+    "color.u": "无色", "color.r": "浅红", "color.R": "深红", "color.g": "浅绿", "color.G": "深绿",
+    "color.b": "浅蓝", "color.B": "深蓝", "color.y": "浅黄", "color.Y": "深黄", "color.c": "浅青", "color.C": "深青",
+    "color.p": "浅紫", "color.P": "深紫", "color.w": "浅白", "color.W": "深白",
+};

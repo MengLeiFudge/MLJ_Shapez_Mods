@@ -1,5 +1,5 @@
 import { operate } from "../domain/operations.ts";
-import { ring } from "../domain/shape.ts";
+import { ring, dyeHue } from "../domain/shape.ts";
 import { game, boolItem, inputPin, type Engine } from "./api.ts";
 import { registerBuilding } from "./buildings.ts";
 import { BUILDINGS, NODES, type NodeSpec } from "./catalog.ts";
@@ -41,13 +41,9 @@ export class CircuitSystem extends game.GameSystemWithFilter {
                     : spec.kind === "simulateSeamErase" ? "seamErase" : spec.kind === "simulateTrimLeft" ? "trimLeft" : "trimRight";
                 const color = b instanceof ScalarItem && b.kind === "color" ? b.value : b?.getItemType() === "color" ? colorCode(b.color) : null;
                 const result = operate(operation, { shapes: [itemShape(a)],
-                    steps: integerValue(circuit.constant), dye: color === "r" || color === "g" || color === "b" ? color : null });
+                    steps: integerValue(circuit.constant), dye: dyeHue(color) });
                 const product = result.canProcess ? result.products[0] : null;
                 return [product ? shapeItem(this.root, product) : null];
-            }
-            case "simulateSwap": {
-                const result = operate("swap", { shapes: [itemShape(a), itemShape(b)] });
-                return result.products.map(product => result.canProcess && product ? shapeItem(this.root, product) : null);
             }
             case "analyzePiece": case "analyzeColor": case "analyzeSeam": {
                 const slot = itemShape(a)?.layers[0]?.[0];
@@ -59,7 +55,7 @@ export class CircuitSystem extends game.GameSystemWithFilter {
                 const x = game.isTruthyItem(a), y = game.isTruthyItem(b);
                 return [boolItem(spec.kind === "nand" ? !(x && y) : spec.kind === "nor" ? !(x || y) : x === y)];
             }
-            case "target1": case "target2": return [this.root.shapeDefinitionMgr.getShapeItemFromShortKey(progress(this.root).targets[spec.kind === "target1" ? 0 : 1].key)];
+            case "target1": return [shapeItem(this.root, progress(this.root).target)];
             default: throw new Error("Unsupported Twelvefold circuit");
         }
     }

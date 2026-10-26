@@ -1,5 +1,6 @@
-import { RAW_SHAPES } from "../domain/shape.ts";
-import { PAIR_REQUIRED } from "../domain/orders.ts";
+import { Shape, RAW_SHAPES } from "../domain/shape.ts";
+import { TARGET_REQUIRED } from "../domain/orders.ts";
+import { researchUpgrades, researchMultiplier, RESEARCH_CATEGORIES, RESEARCH_TIERS } from "../domain/research.ts";
 import { campaign } from "../domain/campaign.ts";
 import { BUILDINGS, catalogEntry } from "./catalog.ts";
 import { game, patch, type Engine } from "./api.ts";
@@ -8,18 +9,44 @@ import { REPLACED_BUILDINGS } from "./save-cleanup.ts";
 import { text } from "../i18n/index.ts";
 import { fromDefinition } from "./shapes.ts";
 import { BASE_BELT_SPEED } from "./machine-system.ts";
-import { PairedGoalsHUD, CSS } from "./hud.ts";
+import { WorkshopGoalsHUD, CSS } from "./hud.ts";
 export function installIntegration(mod: Engine): void {
     mod.modInterface.registerCss(CSS);
+    const storedKey = (key: string): string => {
+        if (key.length !== 24) return key;
+        try { return Shape.parse(key).canonical } catch { return key }
+    };
+    for (const method of ["getShapesStored", "getShapesStoredByKey"]) patch(mod, game.HubGoals, method, function (_original, args) {
+        return this.storedShapes[storedKey(method === "getShapesStored" ? args[0].getHash() : args[0])] ?? 0;
+    });
+    patch(mod, game.HubGoals, "deserialize", function (original, args) {
+        const data = args[0], levels = { ...data.upgradeLevels }, stored: Record<string, number> = {};
+        for (const category of RESEARCH_CATEGORIES) if (Number.isSafeInteger(levels[category])) levels[category] = Math.min(levels[category], RESEARCH_TIERS);
+        for (const [key, count] of Object.entries(data.storedShapes as Record<string, number>)) {
+            const normalized = storedKey(key); stored[normalized] = (stored[normalized] ?? 0) + count;
+        }
+        return original({ ...data, upgradeLevels: levels, storedShapes: stored }, args[1]);
+    });
+    patch(mod, game.HUDShop, "rerenderFull", function (original, args) {
+        const goals = this.root.hubGoals;
+        for (const category of RESEARCH_CATEGORIES) goals.upgradeLevels[category] = Math.min(goals.upgradeLevels[category] ?? 0, RESEARCH_TIERS);
+        const multiplier = researchMultiplier(goals.upgradeLevels);
+        for (const category of RESEARCH_CATEGORIES) goals.upgradeImprovements[category] = multiplier;
+        return original(...args);
+    });
+    patch(mod, game.BufferMaintainer, "getForKey", function (original, args) {
+        const options = args[0];
+        return options.key === "hub" ? original({ ...options, subKey: `${options.subKey}/${progress(this.root).target.key}` }) : original(...args);
+    });
     patch(mod, game.RegularGameMode, "getLevelDefinitions", function () {
         return [...campaign().map(stage => ({ shape: stage.goals[0]!.shape.key, required: stage.goals[0]!.required, reward: game.enumHubGoalRewards.no_reward, throughputOnly: false })),
-            { shape: RAW_SHAPES[0].key, required: PAIR_REQUIRED, reward: game.enumHubGoalRewards.no_reward, throughputOnly: false }];
+            { shape: RAW_SHAPES[0].key, required: TARGET_REQUIRED, reward: game.enumHubGoalRewards.no_reward, throughputOnly: false }];
     });
-    patch(mod, game.RegularGameMode, "getUpgrades", function (original, args) {
+    patch(mod, game.RegularGameMode, "getUpgrades", function () {
         // HubGoals 构造时调用，比 HUD 初始化早；保留原版商店和目标卡片。
-        this.additionalHudParts.pinnedShapes = PairedGoalsHUD;
+        this.additionalHudParts.pinnedShapes = WorkshopGoalsHUD;
         for (const part of ["tutorialHints", "interactiveTutorial", "tutorialVideoOffer", "unlockNotification"]) delete this.additionalHudParts[part];
-        return original(...args);
+        return researchUpgrades();
     });
     patch(mod, game.RegularGameMode, "hasAchievements", function () { return false });
     patch(mod, game.MetaHubBuilding, "setupEntityComponents", function (original, args) {
@@ -50,13 +77,13 @@ export function installIntegration(mod: Engine): void {
     patch(mod, game.HubGoals, "handleDefinitionDelivered", function (_original, args) {
         const shape = fromDefinition(args[0]), state = progress(this.root);
         if (shape ? !state.canDeliver(shape) : args[0].layers[0]?.length !== 4) return false;
-        const level = state.level;
-        // 升级库存按原版短码累计；双目标数量独立，购买升级不会扣除关卡进度。
-        const key = args[0].getHash();
+        const level = state.level, step = state.step;
+        // 科研库存按旋转等价累计，消费不扣主线进度。
+        const key = shape?.canonical ?? args[0].getHash();
         this.storedShapes[key] = (this.storedShapes[key] || 0) + 1;
         if (shape) state.deliver(shape);
+        if (level !== state.level || step !== state.step) refreshGoal(this.root);
         if (level !== state.level) {
-            refreshGoal(this.root);
             this.root.hud.signals.notification.dispatch(text(this.root, state.freeplay ? "campaign.freeplay" : `campaign.${state.milestone!.id}.name`), game.enumNotificationType.info);
         }
         this.root.signals.shapeDelivered.dispatch(args[0]);

@@ -12,7 +12,7 @@ FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 def symbol_patch(base, box, name, blueprint):
     """按原图背景色绘制局部标识，并保持原图的尺寸、外壳和接口。"""
     x0, y0, x1, y1 = box
-    background = base.getpixel((110,85) if name == 'simulateSwap' else (55,85) if name.startswith(('analyze','simulate')) else (35,85))
+    background = base.getpixel((55,85) if name.startswith(('analyze','simulate')) else (35,85))
     patch = Image.new('RGBA', ((x1-x0)*SCALE, (y1-y0)*SCALE), background)
     draw = ImageDraw.Draw(patch)
     ink = (86, 166, 216, 220) if blueprint else (100, 102, 110, 255)
@@ -31,8 +31,6 @@ def symbol_patch(base, box, name, blueprint):
         circle((44,70,90,114), background)
         font = ImageFont.truetype(FONT, 30*SCALE)
         draw.text(coords([(67,92)])[0], 'R', font=font, fill=ink, anchor='mm')
-        small = ImageFont.truetype(FONT, 11*SCALE)
-        draw.text(coords([(98,104)])[0], 'I' if name == 'target1' else 'II', font=small, fill=ink, anchor='mm')
     elif name in ('analyzePiece', 'simulateTrimLeft', 'simulateTrimRight'):
         # 顶部右侧 30° 扇形及其两种单侧切削，方向与实体加工一致。
         if name == 'simulateTrimLeft':
@@ -47,9 +45,6 @@ def symbol_patch(base, box, name, blueprint):
         points = [(72,75),(59,96),(60,103),(66,109),(78,109),(84,103),(85,96)]
         draw.polygon(coords(points), fill=fill)
         line(points+[points[0]])
-    elif name == 'simulateSwap':
-        line([(72,77),(105,77),(98,70)])
-        line([(105,94),(72,94),(79,101)])
     else:
         circle((55,76,89,110), background)
         if name in ('analyzeSeam', 'simulateSeamCut'):
@@ -58,7 +53,7 @@ def symbol_patch(base, box, name, blueprint):
             line([(59,91),(68,91),(64,86)])
             line([(85,91),(76,91),(80,86)])
     patch = patch.resize((x1-x0,y1-y0), Image.Resampling.LANCZOS)
-    if name.startswith(('analyze', 'simulate')) and name != 'simulateSwap':
+    if name.startswith(('analyze', 'simulate')):
         # 只覆盖原机身内侧；底部圆角和描边不能被矩形背景填平。
         mask = Image.new('L', (x1-x0,y1-y0), 0)
         inner = [(51,61),(92,61),(92,113),(91,115),(90,118),(89,119),(88,120),(87,121),
@@ -72,15 +67,11 @@ def symbol_patch(base, box, name, blueprint):
 for kind, suffix in [('buildings',''),('blueprints','-blueprint')]:
     blueprint = kind == 'blueprints'
     for name in ['analyzePiece','analyzeColor','analyzeSeam','simulateSeamCut','simulateSeamErase',
-                 'simulateTrimLeft','simulateTrimRight','simulateSwap','target1','target2']:
+                 'simulateTrimLeft','simulateTrimRight','target1']:
         target = name.startswith('target')
-        template = 'constant_signal' if target else 'virtual_processor-painter' if name == 'simulateSwap' else 'virtual_processor-rotater'
+        template = 'constant_signal' if target else 'virtual_processor-rotater'
         base = Image.open(SOURCE/kind/(template+'.png')).convert('RGBA')
-        box = (38,64,108,117) if target else (62,61,114,106) if name == 'simulateSwap' else (51,61,93,122)
-        if name == 'simulateSwap':
-            # 将原版顶部输出框转到左侧，保留原有下／右输入和顶部输出。
-            output = base.transpose(Image.Transpose.ROTATE_90).crop((0,45,61,99))
-            base.paste(output, (0,45))
+        box = (38,64,108,117) if target else (51,61,93,122)
         symbol_patch(base, box, name, blueprint)
         base.save(OUTPUT/(name+suffix+'.png'))
         print(name+suffix, 'template='+template, 'changed region='+str(box))

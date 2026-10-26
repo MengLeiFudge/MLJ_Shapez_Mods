@@ -1,20 +1,28 @@
 export const SLOT_COUNT = 12;
 export const PIECES = ["E", "N", "D", "A"] as const;
 export type Piece = (typeof PIECES)[number];
-export const COLORS = ["r", "o", "y", "l", "g", "m", "c", "h", "b", "z", "p", "i", "w", "u"] as const;
+export const HUES = ["r", "g", "b", "y", "c", "p", "w"] as const;
+export type Dye = (typeof HUES)[number];
+export const COLORS = ["u", ...HUES, "R", "G", "B", "Y", "C", "P", "W"] as const;
 export type Color = (typeof COLORS)[number];
-export type Dye = "r" | "g" | "b";
+
 /** seam 是本角与逆时针前角间的缝；空角仅用于分析信号。 */
 export interface Slot { readonly piece: Piece; readonly color: Color; readonly seam: boolean }
 export type Layer = readonly (Slot | null)[];
 export const COLOR_HEX: Record<Color, string> = {
-    r: "#f34d55", o: "#ed923c", y: "#eee052", l: "#a5d64b", g: "#57c75b", m: "#46cf9d", c: "#46cbd3",
-    h: "#60a9e8", b: "#527de4", z: "#815ad7", p: "#ba5dcf", i: "#e76b9c", w: "#f2f0e7", u: "#aaaeb9",
+    r: "#f39a9f", R: "#c73546", g: "#a2d69c", G: "#388c4a", b: "#9db9ed", B: "#3b61bd",
+    y: "#f5eaa0", Y: "#d4b735", c: "#9edfe0", C: "#289ba5", p: "#d4a7e3", P: "#9751b0",
+    w: "#d9d5c8", W: "#ffffff", u: "#858996",
 };
 export const mod12 = (n: number): number => ((n % SLOT_COUNT) + SLOT_COUNT) % SLOT_COUNT;
 const isPiece = (value: string): value is Piece => (PIECES as readonly string[]).includes(value);
 export const isColor = (value: unknown): value is Color => typeof value === "string" && (COLORS as readonly string[]).includes(value);
-export const isDye = (value: unknown): value is Dye => value === "r" || value === "g" || value === "b";
+export const isDye = (value: unknown): value is Dye => typeof value === "string" && (HUES as readonly string[]).includes(value);
+export const dyeHue = (color: unknown): Dye | null => typeof color === "string" && isDye(color.toLowerCase()) ? color.toLowerCase() as Dye : null;
+/** 0.2 偏色按最近的基础色迁移；新短码用大小写区分深浅。 */
+export function decodeColor(code: string): Color | null {
+    return isColor(code) ? code : ({ o: "y", l: "g", m: "c", h: "b", z: "p", i: "r" } as Record<string, Color>)[code] ?? null;
+}
 
 /** 不可变单层图形；加工保留绝对朝向，交付使用旋转等价码。 */
 export class Shape {
@@ -39,7 +47,7 @@ export class Shape {
         return new Shape([Array.from({ length: SLOT_COUNT }, (_, i): Slot | null => {
             const code = key.slice(i * 2, i * 2 + 2);
             if (code === "--") return null;
-            const letter = code[0]!, piece = letter.toUpperCase(), color = code[1]!;
+            const letter = code[0]!, piece = letter.toUpperCase(), color = decodeColor(code[1]!);
             if (!isPiece(piece) || !isColor(color) || !/[ENDAenda]/.test(letter)) throw new Error("Invalid shape code");
             return { piece, color, seam: letter === piece };
         })]);
@@ -78,39 +86,10 @@ export function trim(shape: Shape, left: boolean): Shape {
     const changes: Record<Piece, Piece> = left ? { E: "A", D: "N", A: "A", N: "N" } : { E: "D", A: "N", D: "D", N: "N" };
     return new Shape([shape.layers[0]!.map((slot, i) => slot && i === 0 ? { ...slot, piece: changes[slot.piece] } : slot)]);
 }
-export function swap(a: Shape, b: Shape): [Shape, Shape] {
-    const join = (right: Shape, left: Shape): Shape => new Shape([Array.from({ length: SLOT_COUNT }, (_, i) => {
-        const slot = (i < 6 ? right : left).layers[0]![i];
-        return slot ? { ...slot, seam: i === 0 || i === 6 || slot.seam } : null;
-    })]);
-    return [join(a, b), join(b, a)];
-}
-/** 色数在应用启动后按扩展安装情况配置；一次游戏进程内不切换规则。 */
-export type ColorMode = 7 | 13;
-export let colorMode: ColorMode = 7;
-export function configureColors(mode: ColorMode): void { colorMode = mode }
-export const BASIC_COLORS: readonly Color[] = ["r", "y", "g", "c", "b", "p", "w", "u"];
-/** 旧偏色仍可解码；七色模式再次染到它时，按其两种原色成分归并。 */
-const COLOR_BITS: Record<Color, number> = { u: 0, r: 1, g: 2, b: 4, o: 3, y: 3, l: 3, m: 6, c: 6, h: 6, z: 5, p: 5, i: 5, w: 7 };
-const BITS_COLOR: readonly Color[] = ["u", "r", "g", "y", "b", "p", "c", "w"];
-
-/** 色阶只表示可见状态；重复加色向该原色移动一档，第三原色使双色态变白。 */
-const COLOR_PAIRS: readonly (readonly [Dye, Color, Color, Color, Dye])[] = [
-    ["r", "o", "y", "l", "g"], ["g", "m", "c", "h", "b"], ["b", "z", "p", "i", "r"],
-];
+/** 染料在混色机混合；图形只接受同色加深，异色不改变状态。 */
 export function mix(color: Color, dye: Dye): Color {
-    if (colorMode === 7) return BITS_COLOR[COLOR_BITS[color] | COLOR_BITS[dye]]!;
     if (color === "u") return dye;
-    if (color === "w" || color === dye) return color;
-    for (const pair of COLOR_PAIRS) {
-        const index = pair.indexOf(color);
-        if (index < 0) continue;
-        const direction = dye === pair[0] ? -1 : dye === pair[4] ? 1 : 0;
-        if (!direction) { if (index > 0 && index < 4) return "w"; continue }
-        if (index === 0 || index === 4) return pair[2];
-        return pair[index + direction]!;
-    }
-    return "w";
+    return dyeHue(color) === dye ? dye.toUpperCase() as Color : color;
 }
 export const DYE_CAPACITY = 8;
 export const DYE_COST: Record<Piece, number> = { E: 6, D: 3, A: 3, N: 2 };

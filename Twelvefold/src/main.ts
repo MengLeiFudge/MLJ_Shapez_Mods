@@ -17,13 +17,10 @@ import { installTranslations } from "./i18n/index.ts";
 import { installTutorials } from "./game/tutorials.ts";
 import { installPersistence } from "./game/state.ts";
 import { installSmartTunnel } from "./game/smart-tunnel.ts";
-import { configureColors } from "./domain/shape.ts";
 import { installSettings } from "./game/settings.ts";
 
 class Twelvefold extends game.Mod {
     init(): void {
-        // appBooted 在全部模组 init 完成后触发，扩展文件的加载先后不影响规则。
-        this.signals.appBooted.add(() => configureColors(game.MODS.mods.some((mod: { metadata: { id: string } }) => mod.metadata.id === "colors") ? 13 : 7));
         installShapes(this);
         installScalars(this);
         installMachineSystem(this);
