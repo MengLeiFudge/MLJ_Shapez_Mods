@@ -2,7 +2,7 @@
 
 面向 shapez（第一代）的独立模组仓库，使用 TypeScript 开发，输出游戏可加载的 JavaScript。按模组分目录、共用 AfterBuildEvent 和版本化 ModZips 的组织方式参考 MLJ_DSPmods。
 
-当前模组为 **十二工坊 MAM / Twelvefold 0.2.22**，标识 `mlj-twelvefold`，面向 shapez 第一代 1.5.6。新档先通过七项教学里程碑和三项毕业测验，逐步开放工具，再挑战随机双目标 MAM；已有 MAM 存档继续自由模式。基础模组使用七色，选装 Lots of Colors（`colors汉化@1.1.9.js`，ID `colors`） 启用十三色超难挑战。玩法合同见 [NEW-MOD-DESIGN.md](NEW-MOD-DESIGN.md)，安装与玩法见 [Twelvefold/README.md](Twelvefold/README.md)。旧版整体保存在 [reference/Twelvefold-0.1.0](reference/Twelvefold-0.1.0/README.md)。
+当前模组为 **十二工坊 MAM / Twelvefold 0.2.23**，标识 `mlj-twelvefold`，面向 shapez 第一代 1.5.6。新档先通过七项教学里程碑和三项毕业测验，逐步开放工具，再挑战随机双目标 MAM；已有 MAM 存档继续自由模式。基础模组使用七色，选装 Lots of Colors（`colors汉化@1.1.9.js`，ID `colors`） 启用十三色超难挑战。玩法合同见 [NEW-MOD-DESIGN.md](NEW-MOD-DESIGN.md)，安装与玩法见 [Twelvefold/README.md](Twelvefold/README.md)。旧版整体保存在 [reference/Twelvefold-0.1.0](reference/Twelvefold-0.1.0/README.md)。
 
 ## 仓库结构
 
@@ -36,7 +36,7 @@ npm run pack -- --mod Twelvefold
 
 `check` 执行 TypeScript 静态诊断、元数据和语言数据校验；`build` 检查后生成单文件 `Twelvefold/dist/Twelvefold_<版本>.js`，将图片与译文内嵌；`pack` 检查并重新构建，生成 `ModZips/Twelvefold_<版本>.js`、`ModZips/Twelvefold-<版本>.zip`、同名 `.sha256` 和 `.manifest.json`，并按本机配置将 JS 复制到游戏模组目录。省略 `--mod` 或使用 `--all` 会处理全部模组。
 
-版本唯一来自各模组的 `mod.json`，例如 `Twelvefold_0.2.22.js`。自动安装将本工具生成且模组 ID 一致的其他版本 JS 移至仓库 `.codex/trash/`，避免重复加载。ZIP 明确收录本次构建的 JS、元数据、安装说明、更新记录和带哈希的清单。脚本说明见 [AfterBuildEvent/README.md](AfterBuildEvent/README.md)。
+版本唯一来自各模组的 `mod.json`，例如 `Twelvefold_0.2.23.js`。自动安装将本工具生成且模组 ID 一致的其他版本 JS 移至仓库 `.codex/trash/`，避免重复加载。ZIP 明确收录本次构建的 JS、元数据、安装说明、更新记录和带哈希的清单。脚本说明见 [AfterBuildEvent/README.md](AfterBuildEvent/README.md)。
 
 可把 `DefaultPath.example.json` 复制为被 Git 忽略的 `DefaultPath.json`：`packageOutput` 指定 ZIP 与独立 JS 的输出目录，`modsDirectory` 指定自动复制 JS 的游戏模组目录。示例为 `C:\Users\MLJ\AppData\Roaming\shapez.io\mods`，Windows 和 WSL 均支持。打包时的 `--output` 只覆盖产物输出目录，保留配置的 JS 复制行为；省略 `modsDirectory` 时只生成产物。没有本机配置时默认输出到 `ModZips`。
 

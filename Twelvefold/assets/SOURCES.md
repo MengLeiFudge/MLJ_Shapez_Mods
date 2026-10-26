@@ -84,3 +84,7 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 ## 用途介绍图（0.2.20）
 
 `src/game/tutorials.ts` 在原版用途图片入口组合上述实际建筑图、浅灰背景与箭头。输入／输出图形使用共用领域操作和 `drawShape` 绘制为内嵌 PNG，组合图为 SVG data URL；不借用其他模组的关卡目标，不替换建筑机身。片型／颜色／接缝分析及新增反相门也使用各自的实际建筑图。没有新增外部图片或下载依赖。
+
+## 原版镜像补充（0.2.23）
+
+`vanilla/filter-mirrored.png`、`storage-mirrored.png`、`reader-mirrored.png` 及对应 `-blueprint.png`：从上述 shapez 1.5.6 原图集提取的同名建筑／蓝图做水平翻转，尺寸分别为 288×144、288×288、144×144，不重绘标识和机身。晶体管直接调用游戏现有 `transistor-mirrored` 图片，没有新增图片文件。

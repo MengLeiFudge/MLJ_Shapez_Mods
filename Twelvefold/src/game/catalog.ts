@@ -130,6 +130,7 @@ export const BUILDING_BY_ID = new Map(BUILDINGS.map(entry => [entry.id, entry]))
 export function catalogEntry(metaId: string, variant: string): BuildingEntry | undefined {
     if (metaId === "miner") variant = "default";
     if (metaId === "balancer") variant = variant.replace("-inverse", "");
+    if (metaId === "transistor" && variant === "mirrored") variant = "default";
     return BUILDINGS.find(entry => entry.metaId === metaId && entry.variant === variant);
 }
 /** 把吸管或 H/V 选中的反向操作定位到它的菜单入口。 */
@@ -143,7 +144,10 @@ export function mirrorPort(port: RolePort, width: number, mirror: number): RoleP
 export function isCircuitRelated(entry: BuildingEntry): boolean {
     return entry.layer === "wires" || entry.kind === "circuit" || entry.signals.length > 0 || !!entry.placementLayers?.includes("wires");
 }
-export function hasMirror(entry: BuildingEntry): boolean { return entry.kind !== "native" || ["merger", "splitter"].includes(entry.id) }
+/** 其余原版建筑的水平接口对称，反射可由朝向表示；这些建筑另需独立镜像态。 */
+const NATIVE_MIRRORS = ["merger", "splitter", "nativeTransistor", "nativeFilter", "storage", "reader"];
+export function hasMirror(entry: BuildingEntry): boolean { return entry.kind !== "native" || NATIVE_MIRRORS.includes(entry.id) }
 export function mirrorChangesPorts(entry: BuildingEntry): boolean {
+    if (entry.kind === "native") return NATIVE_MIRRORS.includes(entry.id);
     return [...entry.inputs, ...entry.outputs, ...entry.signals].some(port => { const mapped = mirrorPort(port, entry.width, 1); return mapped.x !== port.x || mapped.side !== port.side });
 }

@@ -1,6 +1,7 @@
 import { game, patch, vector, type Engine } from "./api.ts";
 import { catalogEntry, oppositeBuilding, hasMirror, mirrorChangesPorts, type BuildingEntry } from "./catalog.ts";
 import { text } from "../i18n/index.ts";
+import { installNativeMirrors } from "./native-mirrors.ts";
 
 function placementEntry(placer: Engine): BuildingEntry | undefined {
     const meta = placer.currentMetaBuilding?.get();
@@ -29,42 +30,45 @@ function flip(root: Engine, vertical: boolean): Engine {
     }
     if (entry.machine?.operation === "rotate") return game.STOP_PROPAGATION;
     if (hasMirror(entry) && mirrorChangesPorts(entry)) placer.twelvefoldMirror = 1 - (placer.twelvefoldMirror ?? 0);
-    if (vertical) placer.currentBaseRotation = (placer.currentBaseRotation + 180) % 360;
+    // 镜像位表示局部左右反射；角度同时反向，才能始终沿屏幕的 H/V 轴翻转。
+    placer.currentBaseRotation = ((vertical ? 180 : 0) - placer.currentBaseRotation + 360) % 360;
     syncPreview(placer); return game.STOP_PROPAGATION;
 }
-/** 复用原版分合流编号，将 inverse 变体作为同一建筑的镜像态。 */
-function installBalancerMirrors(mod: Engine): void {
-    const owner = game.MetaBalancerBuilding;
+/** 原版已有的镜像使用原编号，统一放到 rotationVariant，不增加快捷栏项目。 */
+function installExistingMirrors(mod: Engine, owner: Engine, variants: Record<string, string>): void {
+    const baseVariant = (variant: string): string => variants[variant] ?? variant;
+    const mirroredVariant = (variant: string): string => Object.keys(variants).find(key => variants[key] === variant) ?? variant;
+    const supportsMirror = (variant: string): boolean => Object.values(variants).includes(variant);
     mod.modInterface.extendObject(owner, ({ $old }: Engine) => ({
         getAllVariantCombinations(): Engine[] {
-            return $old.getAllVariantCombinations.call(this).map((combination: Engine) => combination.variant?.endsWith("-inverse") ? { ...combination, variant: combination.variant.replace("-inverse", ""), rotationVariant: 1 } : combination);
+            return $old.getAllVariantCombinations.call(this).map((combination: Engine) => variants[combination.variant] ? { ...combination, variant: baseVariant(combination.variant), rotationVariant: 1 } : combination);
         },
     }));
     // 编号已由原版注册；只更新镜像记录，避免严格构建的重复编号断言。
     // 资源加载后的 initSpriteCache 会使用这些记录统一构建贴图与编号反查。
     for (const combination of owner.getAllVariantCombinations()) {
-        if (combination.rotationVariant !== 1 || !["merger", "splitter"].includes(combination.variant)) continue;
+        if (combination.rotationVariant !== 1 || !supportsMirror(combination.variant)) continue;
         const data = game.getBuildingDataFromCode(combination.internalId);
-        if (!data || data.metaClass !== owner) throw new Error(`Twelvefold: missing balancer variant ${combination.internalId}`);
+        if (!data || data.metaClass !== owner) throw new Error(`Twelvefold: missing native mirror variant ${combination.internalId}`);
         data.variant = combination.variant;
         data.rotationVariant = 1;
     }
-    patch(mod, owner, "getAvailableVariants", function (original, args) { return original(...args).filter((variant: string) => !variant.endsWith("-inverse")) });
+    patch(mod, owner, "getAvailableVariants", function (original, args) { return original(...args).filter((variant: string) => !variants[variant]) });
     patch(mod, owner, "updateVariants", function (original, args) {
         const [entity, mirror, variant] = args;
-        return original(entity, 0, mirror && ["merger", "splitter"].includes(variant) ? `${variant}-inverse` : variant);
+        return original(entity, 0, mirror ? mirroredVariant(variant) : variant);
     });
     for (const method of ["getSprite", "getPreviewSprite", "getBlueprintSprite"]) patch(mod, owner, method, function (original, args) {
         const [mirror, variant] = args;
-        return original(0, mirror && ["merger", "splitter"].includes(variant) ? `${variant}-inverse` : variant);
+        return original(0, mirror ? mirroredVariant(variant) : variant);
     });
     patch(mod, owner, "getSpecialOverlayRenderMatrix", function (original, args) {
         const [rotation, mirror, variant, entity] = args;
-        return original(rotation, 0, mirror && ["merger", "splitter"].includes(variant) ? `${variant}-inverse` : variant, entity);
+        return original(rotation, 0, mirror ? mirroredVariant(variant) : variant, entity);
     });
     patch(mod, owner, "computeOptimalDirectionAndRotationVariantAtTile", function (original, args) {
         const result = original(...args), { root, variant } = args[0];
-        if (["merger", "splitter"].includes(variant)) result.rotationVariant = root.hud.parts.buildingPlacer.twelvefoldMirror ?? 0;
+        if (supportsMirror(variant)) result.rotationVariant = root.hud.parts.buildingPlacer.twelvefoldMirror ?? 0;
         return result;
     });
 }
@@ -119,7 +123,9 @@ function installCenteredPlacement(mod: Engine): void {
 
 export function installPlacement(mod: Engine): void {
     installCenteredPlacement(mod);
-    installBalancerMirrors(mod);
+    installExistingMirrors(mod, game.MetaBalancerBuilding, { "merger-inverse": "merger", "splitter-inverse": "splitter" });
+    installExistingMirrors(mod, game.MetaTransistorBuilding, { mirrored: "default" });
+    installNativeMirrors(mod);
     for (const [suffix, code, vertical, key] of [["h", 72, false, "horizontal"], ["v", 86, true, "vertical"]] as const) {
         mod.modInterface.registerIngameKeybinding({ id: `twelvefold_flip_${suffix}`, keyCode: code, translation: text(null, `toolbar.${key}`), handler: (root: Engine) => flip(root, vertical) });
     }
