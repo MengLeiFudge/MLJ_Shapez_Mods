@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "mod": "mlj-twelvefold-colors",
+  "name": "Twelvefold Colors / 十二工坊·多颜色（超难）",
+  "version": "0.1.0",
+  "game": "shapez",
+  "gameVersion": ">=1.5.6",
+  "languages": [],
+  "textKeysPerLanguage": 0,
+  "validation": "TypeScript + localization data + single-file build; gameplay and UI have not been run",
+  "artifacts": [
+    {
+      "filename": "TwelvefoldColors_0.1.0.js",
+      "bytes": 1173,
+      "sha256": "545c71ade014bc8247ceb8695d3ce1a697cd8e9374dcc76c9616537d3dcbd0d8"
+    },
+    {
+      "filename": "mod.json",
+      "bytes": 502,
+      "sha256": "d5df659d5526f6d679e8391576e0c5ddff9206e2eb0ac10c8413d32340129e33"
+    },
+    {
+      "filename": "README.md",
+      "bytes": 2189,
+      "sha256": "0ea62fc2502ceadf51219b34c2331619e6fe27939ae444c3aa0576770ee76d1c"
+    },
+    {
+      "filename": "CHANGELOG.md",
+      "bytes": 422,
+      "sha256": "7f13de6961ef19ff67701c9c2e14da42204b187401f86cb9a151b0aa52fa702a"
+    }
+  ],
+  "package": {
+    "filename": "/mnt/d/project/shapez/MLJ_Shapez_Mods/ModZips/TwelvefoldColors-0.1.0.zip",
+    "bytes": 3714,
+    "sha256": "f2c7d335b2a423d36a7a31c05bd102f4ad5c21b53e6a4e9afd48ca6e50299b77"
+  }
+}

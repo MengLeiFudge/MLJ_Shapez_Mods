@@ -2,7 +2,6 @@ import { Shape } from "../domain/shape.ts";
 import { text, language } from "../i18n/index.ts";
 import { game, patch, type Engine } from "./api.ts";
 import { fromDefinition, drawShape } from "./shapes.ts";
-import { progress } from "./state.ts";
 
 /** 原版详情按四象限填空层，十二槽图形使用自己的分层与逐槽列表。 */
 export function installViewer(mod: Engine): void {
@@ -23,7 +22,6 @@ export function installViewer(mod: Engine): void {
         const shape = fromDefinition(args[0]);
         if (!shape) { this.renderArea.classList.remove("tf-layers"); return original(...args) }
         this.visible = true; this.root.app.inputMgr.makeSureAttachedAndOnTop(this.inputReciever);
-        progress(this.root).observeGuide(4);
         this.currentShapeKey = shape.key; this.renderArea.replaceChildren(); this.renderArea.classList.add("tf-layers");
         this.contentDiv.setAttribute("data-layers", String(shape.layers.length));
         for (let level = shape.layers.length - 1; level >= 0; level--) {

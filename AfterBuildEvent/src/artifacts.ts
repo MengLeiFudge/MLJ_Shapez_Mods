@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { build } from "esbuild";
@@ -17,7 +17,7 @@ export interface BuiltMod { project: ModProject; files: Map<string, Uint8Array>;
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 export async function buildMod(root: string, project: ModProject, locale: Localization | null): Promise<BuiltMod> {
-    const filename = `${project.name}.js`, directory = path.join(project.directory, "dist");
+    const filename = `${project.name}_${project.metadata.version}.js`, directory = path.join(project.directory, "dist");
     const result = await build({
         entryPoints: [path.join(project.directory, "src", "main.ts")], absWorkingDir: root,
         bundle: true, format: "iife", platform: "browser", target: ["chrome96"], charset: "utf8",
@@ -33,7 +33,7 @@ export async function buildMod(root: string, project: ModProject, locale: Locali
     for (const document of ["README.md", "CHANGELOG.md"]) files.set(document, new Uint8Array(await readFile(path.join(project.directory, document))));
     try { files.set("CREDITS.md", new Uint8Array(await readFile(path.join(project.directory, "assets", "SOURCES.md")))) }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error }
-    if (locale) files.set("INSTALL.txt", bytes(locale.languages.map(code => `[${code}]\n${locale.installation[code]}`).join("\n\n") + "\n"));
+    if (locale) files.set("INSTALL.txt", bytes(locale.languages.map(code => `[${code}]\n${locale.installation[code]!.split("{scriptName}").join(filename)}`).join("\n\n") + "\n"));
     const artifacts: Artifact[] = [...files].map(([filename, content]) => ({ filename, bytes: content.byteLength, sha256: sha256(content) }));
     const manifest = { format: 1, mod: project.metadata.id, name: project.metadata.name, version: project.metadata.version,
         game: "shapez", gameVersion: locale?.gameVersion ?? project.metadata.minimumGameVersion,
@@ -48,7 +48,7 @@ export async function buildMod(root: string, project: ModProject, locale: Locali
 
 /** 输出本次构建的 ZIP 与独立 JS；配置游戏模组目录时同步复制同一份 JS。 */
 export async function packageMod(built: BuiltMod, output: string, modsDirectory?: string): Promise<Artifact> {
-    const scriptName = `${built.project.name}.js`, script = built.files.get(scriptName);
+    const scriptName = `${built.project.name}_${built.project.metadata.version}.js`, script = built.files.get(scriptName);
     if (!script) throw new Error(`${built.project.name} 缺少本次构建的 JavaScript`);
     const contents: Zippable = {};
     for (const [name, content] of built.files) contents[name] = [content, { mtime: new Date(1980, 0, 1), level: 9 }];
@@ -63,7 +63,32 @@ export async function packageMod(built: BuiltMod, output: string, modsDirectory?
     if (modsDirectory) {
         const installed = path.join(modsDirectory, scriptName);
         await writeAtomic(installed, script);
+        await archivePreviousInstalls(built.project, modsDirectory, scriptName);
         console.log(`模组已复制：${installed}`);
     }
     return artifact;
+}
+
+/** 只归档具有本工具来源标记和同一模组 ID 的旧安装文件，避免升级后重复加载。 */
+async function archivePreviousInstalls(project: ModProject, directory: string, current: string): Promise<void> {
+    let archive: string | undefined;
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+        const name = entry.name;
+        if (!entry.isFile() || name === current) continue;
+        const versioned = name.startsWith(`${project.name}_`) && /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\.js$/.test(name.slice(project.name.length + 1));
+        if (name !== `${project.name}.js` && !versioned) continue;
+        const source = path.join(directory, name), content = await readFile(source);
+        const header = content.toString("utf8", 0, Math.min(content.length, 1024)).split(/\r?\n/);
+        if (!header[0]?.endsWith(` | ${project.metadata.id} | shapez 1`) || header[1] !== `// Generated from TypeScript. Source: ${project.name}/src/main.ts`) continue;
+        if (!archive) {
+            const trash = path.resolve(project.directory, "..", ".codex", "trash");
+            await mkdir(trash, { recursive: true });
+            archive = await mkdtemp(path.join(trash, `${project.name}-install-${Date.now()}-`));
+        }
+        // 游戏目录可能位于另一磁盘，备份成功后再移出加载目录。
+        const backup = path.join(archive, name);
+        await writeAtomic(backup, content);
+        await unlink(source);
+        console.log(`旧安装已归档：${source} → ${backup}`);
+    }
 }

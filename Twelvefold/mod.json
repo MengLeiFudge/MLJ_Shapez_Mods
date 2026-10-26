@@ -1,11 +1,11 @@
 {
   "id": "mlj-twelvefold",
-  "name": "Twelvefold / 十二工坊",
-  "version": "0.1.0",
+  "name": "Twelvefold MAM / 十二工坊",
+  "version": "0.2.22",
   "author": "MengLei",
   "website": "https://github.com/MengLeiFudge",
-  "description": "Twelve-slot shapes, connected pieces, smelting and automatic manufacturing.",
+  "description": "Learn twelve-corner seam dyeing through seven teaching milestones and three graduation challenges, then automate paired random targets. Seven colors by default; Lots of Colors enables 13 colors. Existing MAM 0.2.0+ saves retain freeplay and unlocked tools.",
   "minimumGameVersion": ">=1.5.6",
-  "settings": [],
+  "settings": { "toolbarMode": "categorized" },
   "doesNotAffectSavegame": false
 }

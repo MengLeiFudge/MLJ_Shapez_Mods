@@ -6,12 +6,136 @@ import crossing from "../../assets/industries/crossing.png";
 import crossingBlueprint from "../../assets/industries/crossing-blueprint.png";
 import hyperIn from "../../assets/industries/hyper-in.png";
 import hyperInBlueprint from "../../assets/industries/hyper-in-blueprint.png";
+import hyperInIcon from "../../assets/twelvefold/hyper-in-icon.png";
 import hyperOut from "../../assets/industries/hyper-out.png";
 import hyperOutBlueprint from "../../assets/industries/hyper-out-blueprint.png";
+import hyperOutIcon from "../../assets/twelvefold/hyper-out-icon.png";
 import swap from "../../assets/sq-x/swap.png";
+import hyperline from "../../assets/industries/hyperline.png";
+import hyperlineBlueprint from "../../assets/industries/hyperline-blueprint.png";
+import hyperlineIcon from "../../assets/industries/hyperline-icon.png";
+import crossingIcon from "../../assets/industries/crossing-icon.png";
+import swapIcon from "../../assets/sq-x/swap-icon.png";
+import seamCut from "../../assets/twelvefold/seamCut.png";
+import seamCutBlueprint from "../../assets/twelvefold/seamCut-blueprint.png";
+import seamCutIcon from "../../assets/twelvefold/seamCut-icon.png";
+import seamErase from "../../assets/twelvefold/seamErase.png";
+import seamEraseBlueprint from "../../assets/twelvefold/seamErase-blueprint.png";
+import seamEraseIcon from "../../assets/twelvefold/seamErase-icon.png";
+import trimLeft from "../../assets/twelvefold/trimLeft.png";
+import trimLeftBlueprint from "../../assets/twelvefold/trimLeft-blueprint.png";
+import trimLeftIcon from "../../assets/twelvefold/trimLeft-icon.png";
+import trimRight from "../../assets/twelvefold/trimRight.png";
+import trimRightBlueprint from "../../assets/twelvefold/trimRight-blueprint.png";
+import trimRightIcon from "../../assets/twelvefold/trimRight-icon.png";
+import paintIcon from "../../assets/vanilla/painter-icon.png";
+import rotate from "../../assets/twelvefold/rotate.png";
+import rotateBlueprint from "../../assets/twelvefold/rotate-blueprint.png";
+import rotateIcon from "../../assets/twelvefold/rotate-icon.png";
+import rotateCCW from "../../assets/twelvefold/rotateCCW.png";
+import rotateCCWBlueprint from "../../assets/twelvefold/rotateCCW-blueprint.png";
+import rotateCCWIcon from "../../assets/twelvefold/rotateCCW-icon.png";
+import rotate2 from "../../assets/twelvefold/rotate2.png";
+import rotate2Blueprint from "../../assets/twelvefold/rotate2-blueprint.png";
+import rotate2Icon from "../../assets/twelvefold/rotate2-icon.png";
+import rotateMinus2 from "../../assets/twelvefold/rotateMinus2.png";
+import rotateMinus2Blueprint from "../../assets/twelvefold/rotateMinus2-blueprint.png";
+import rotateMinus2Icon from "../../assets/twelvefold/rotateMinus2-icon.png";
+import rotate3 from "../../assets/twelvefold/rotate3.png";
+import rotate3Blueprint from "../../assets/twelvefold/rotate3-blueprint.png";
+import rotate3Icon from "../../assets/twelvefold/rotate3-icon.png";
+import rotateMinus3 from "../../assets/twelvefold/rotateMinus3.png";
+import rotateMinus3Blueprint from "../../assets/twelvefold/rotateMinus3-blueprint.png";
+import rotateMinus3Icon from "../../assets/twelvefold/rotateMinus3-icon.png";
+import rotate6 from "../../assets/twelvefold/rotate6.png";
+import rotate6Blueprint from "../../assets/twelvefold/rotate6-blueprint.png";
+import rotate6Icon from "../../assets/twelvefold/rotate6-icon.png";
+import mergeIcon from "../../assets/twelvefold/merge-icon.png";
+import splitIcon from "../../assets/twelvefold/split-icon.png";
+import mergerIcon from "../../assets/twelvefold/merger-icon.png";
+import splitterIcon from "../../assets/twelvefold/splitter-icon.png";
+import tunnel0 from "../../assets/industries/smart-tunnel-0.png";
+import tunnel1 from "../../assets/industries/smart-tunnel-1.png";
+import tunnel2 from "../../assets/industries/smart-tunnel-2.png";
+import tunnel3 from "../../assets/industries/smart-tunnel-3.png";
+import tunnel4 from "../../assets/industries/smart-tunnel-4.png";
+import tunnel5 from "../../assets/industries/smart-tunnel-5.png";
+import tunnelBlueprint0 from "../../assets/industries/smart-tunnel-0-blueprint.png";
+import tunnelBlueprint1 from "../../assets/industries/smart-tunnel-1-blueprint.png";
+import tunnelBlueprint2 from "../../assets/industries/smart-tunnel-2-blueprint.png";
+import tunnelBlueprint3 from "../../assets/industries/smart-tunnel-3-blueprint.png";
+import tunnelBlueprint4 from "../../assets/industries/smart-tunnel-4-blueprint.png";
+import tunnelBlueprint5 from "../../assets/industries/smart-tunnel-5-blueprint.png";
+import tunnelIcon from "../../assets/industries/smart-tunnel-icon.png";
+import virtualRotate from "../../assets/vanilla/virtual_processor-rotater.png";
+import virtualRotateBlueprint from "../../assets/vanilla/virtual_processor-rotater-blueprint.png";
+import virtualPaint from "../../assets/vanilla/virtual_processor-painter.png";
+import virtualPaintBlueprint from "../../assets/vanilla/virtual_processor-painter-blueprint.png";
+import virtualRotateIcon from "../../assets/vanilla/rotater-icon.png";
+import vanillaPainter from "../../assets/vanilla/painter.png";
+import vanillaPainterBlueprint from "../../assets/vanilla/painter-blueprint.png";
+import analyzePiece from "../../assets/twelvefold/analyzePiece.png";
+import analyzePieceBlueprint from "../../assets/twelvefold/analyzePiece-blueprint.png";
+import analyzeColor from "../../assets/twelvefold/analyzeColor.png";
+import analyzeColorBlueprint from "../../assets/twelvefold/analyzeColor-blueprint.png";
+import analyzeSeam from "../../assets/twelvefold/analyzeSeam.png";
+import analyzeSeamBlueprint from "../../assets/twelvefold/analyzeSeam-blueprint.png";
+import target1 from "../../assets/twelvefold/target1.png";
+import target1Blueprint from "../../assets/twelvefold/target1-blueprint.png";
+import target2 from "../../assets/twelvefold/target2.png";
+import target2Blueprint from "../../assets/twelvefold/target2-blueprint.png";
+import simulateSeamCut from "../../assets/twelvefold/simulateSeamCut.png";
+import simulateSeamCutBlueprint from "../../assets/twelvefold/simulateSeamCut-blueprint.png";
+import simulateSeamErase from "../../assets/twelvefold/simulateSeamErase.png";
+import simulateSeamEraseBlueprint from "../../assets/twelvefold/simulateSeamErase-blueprint.png";
+import nand from "../../assets/twelvefold/nand.png";
+import nandBlueprint from "../../assets/twelvefold/nand-blueprint.png";
+import nor from "../../assets/twelvefold/nor.png";
+import norBlueprint from "../../assets/twelvefold/nor-blueprint.png";
+import xnor from "../../assets/twelvefold/xnor.png";
+import xnorBlueprint from "../../assets/twelvefold/xnor-blueprint.png";
+import simulateTrimLeft from "../../assets/twelvefold/simulateTrimLeft.png";
+import simulateTrimLeftBlueprint from "../../assets/twelvefold/simulateTrimLeft-blueprint.png";
+import simulateTrimRight from "../../assets/twelvefold/simulateTrimRight.png";
+import simulateTrimRightBlueprint from "../../assets/twelvefold/simulateTrimRight-blueprint.png";
+import simulateSwap from "../../assets/twelvefold/simulateSwap.png";
+import simulateSwapBlueprint from "../../assets/twelvefold/simulateSwap-blueprint.png";
 
-/** 只收录尺寸与端口已静态核对的资源；逐文件来源见 assets/SOURCES.md。 */
-export const BORROWED: Readonly<Record<string, { building: string; blueprint?: string }>> = {
-    merge: { building: merge, blueprint: mergeBlueprint }, split: { building: split, blueprint: splitBlueprint }, crossing: { building: crossing, blueprint: crossingBlueprint },
-    hyperIn: { building: hyperIn, blueprint: hyperInBlueprint }, hyperOut: { building: hyperOut, blueprint: hyperOutBlueprint }, swap: { building: swap },
+export const SMART_TUNNEL_SPRITES = [tunnel0, tunnel1, tunnel2, tunnel3, tunnel4, tunnel5] as const;
+export const SMART_TUNNEL_BLUEPRINTS = [tunnelBlueprint0, tunnelBlueprint1, tunnelBlueprint2, tunnelBlueprint3, tunnelBlueprint4, tunnelBlueprint5] as const;
+
+/** 原版、参考模组与按端口适配的贴图分别记录来源；菜单只取独立图标。 */
+export const BORROWED: Readonly<Record<string, { building: string; blueprint?: string; icon?: string }>> = {
+    smartTunnel: { building: tunnel0, blueprint: tunnelBlueprint0, icon: tunnelIcon },
+    analyzePiece: { building: analyzePiece, blueprint: analyzePieceBlueprint },
+    analyzeColor: { building: analyzeColor, blueprint: analyzeColorBlueprint },
+    analyzeSeam: { building: analyzeSeam, blueprint: analyzeSeamBlueprint },
+    target1: { building: target1, blueprint: target1Blueprint },
+    target2: { building: target2, blueprint: target2Blueprint },
+    simulateSeamCut: { building: simulateSeamCut, blueprint: simulateSeamCutBlueprint, icon: seamCutIcon },
+    simulateSeamErase: { building: simulateSeamErase, blueprint: simulateSeamEraseBlueprint, icon: seamEraseIcon },
+    simulateTrimLeft: { building: simulateTrimLeft, blueprint: simulateTrimLeftBlueprint, icon: trimLeftIcon },
+    simulateTrimRight: { building: simulateTrimRight, blueprint: simulateTrimRightBlueprint, icon: trimRightIcon },
+    simulateSwap: { building: simulateSwap, blueprint: simulateSwapBlueprint, icon: swapIcon },
+    nand: { building: nand, blueprint: nandBlueprint },
+    nor: { building: nor, blueprint: norBlueprint },
+    xnor: { building: xnor, blueprint: xnorBlueprint },
+    simulateRotate: { building: virtualRotate, blueprint: virtualRotateBlueprint, icon: virtualRotateIcon },
+    simulatePaint: { building: virtualPaint, blueprint: virtualPaintBlueprint, icon: paintIcon },
+    seepPaint: { building: vanillaPainter, blueprint: vanillaPainterBlueprint, icon: paintIcon },
+    merge: { building: merge, blueprint: mergeBlueprint, icon: mergeIcon }, split: { building: split, blueprint: splitBlueprint, icon: splitIcon }, crossing: { building: crossing, blueprint: crossingBlueprint, icon: crossingIcon },
+    seamCut: { building: seamCut, blueprint: seamCutBlueprint, icon: seamCutIcon },
+    seamErase: { building: seamErase, blueprint: seamEraseBlueprint, icon: seamEraseIcon },
+    trimLeft: { building: trimLeft, blueprint: trimLeftBlueprint, icon: trimLeftIcon },
+    trimRight: { building: trimRight, blueprint: trimRightBlueprint, icon: trimRightIcon },
+    rotate: { building: rotate, blueprint: rotateBlueprint, icon: rotateIcon },
+    rotateCCW: { building: rotateCCW, blueprint: rotateCCWBlueprint, icon: rotateCCWIcon },
+    rotate2: { building: rotate2, blueprint: rotate2Blueprint, icon: rotate2Icon },
+    rotateMinus2: { building: rotateMinus2, blueprint: rotateMinus2Blueprint, icon: rotateMinus2Icon },
+    rotate3: { building: rotate3, blueprint: rotate3Blueprint, icon: rotate3Icon },
+    rotateMinus3: { building: rotateMinus3, blueprint: rotateMinus3Blueprint, icon: rotateMinus3Icon },
+    rotate6: { building: rotate6, blueprint: rotate6Blueprint, icon: rotate6Icon },
+    hyperline: { building: hyperline, blueprint: hyperlineBlueprint, icon: hyperlineIcon },
+    hyperIn: { building: hyperIn, blueprint: hyperInBlueprint, icon: hyperInIcon }, hyperOut: { building: hyperOut, blueprint: hyperOutBlueprint, icon: hyperOutIcon }, swap: { building: swap, icon: swapIcon },
 };
+export const VARIANT_ICONS: Readonly<Record<string, string>> = { merger: mergerIcon, splitter: splitterIcon };

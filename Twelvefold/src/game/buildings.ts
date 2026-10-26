@@ -1,7 +1,8 @@
 import { game, vector, type Engine } from "./api.ts";
 import { addMachineComponents, setRolePorts } from "./components.ts";
 import { BUILDINGS, mirrorChangesPorts, type BuildingEntry } from "./catalog.ts";
-import { artwork } from "./artwork.ts";
+import { buildingArtwork, toolbarArtwork } from "./artwork.ts";
+import { BORROWED } from "./borrowed-assets.ts";
 import { progress } from "./state.ts";
 
 export function spritePath(entry: BuildingEntry, mirror = 0, blueprint = false): string {
@@ -16,7 +17,8 @@ export function registerBuilding(mod: Engine, entry: BuildingEntry, setup: (enti
         }
         getLayer(): string { return entry.layer }
         getDimensions(): Engine { return vector(entry.width, entry.height) }
-        getIsUnlocked(root: Engine): boolean { return progress(root).unlocked(entry.stage, entry.research) }
+        getIsUnlocked(root: Engine): boolean { return progress(root).isBuildingUnlocked(entry.id) }
+        getRenderPins(): boolean { return !(entry.kind === "circuit" && BORROWED[entry.id]) }
         getAvailableVariants(root: Engine): string[] { return this.getIsUnlocked(root) ? ["default"] : [] }
         getSilhouetteColor(): string { return entry.layer === "wires" ? "#81aac8" : "#b6c4df" }
         getSprite(mirror = 0): Engine { return game.Loader.getSprite(spritePath(entry, mirror)) }
@@ -28,10 +30,10 @@ export function registerBuilding(mod: Engine, entry: BuildingEntry, setup: (enti
         setupEntityComponents(entity: Engine): void { setup(entity) }
         updateVariants(entity: Engine, mirror: number): void { update(entity, mirror) }
     }
-    mod.modInterface.registerNewBuilding({ metaClass: MetaCatalogBuilding, buildingIconBase64: artwork(entry, false, 0, true) });
+    mod.modInterface.registerNewBuilding({ metaClass: MetaCatalogBuilding, buildingIconBase64: toolbarArtwork(entry) });
     for (const mirror of [0, 1]) {
-        mod.modInterface.registerSprite(spritePath(entry, mirror), artwork(entry, false, mirror));
-        mod.modInterface.registerSprite(spritePath(entry, mirror, true), artwork(entry, true, mirror));
+        mod.modInterface.registerSprite(spritePath(entry, mirror), buildingArtwork(entry, false, mirror));
+        mod.modInterface.registerSprite(spritePath(entry, mirror, true), buildingArtwork(entry, true, mirror));
     }
 }
 export function installMachines(mod: Engine): void {

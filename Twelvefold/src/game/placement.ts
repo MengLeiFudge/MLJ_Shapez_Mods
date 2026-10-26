@@ -1,6 +1,5 @@
-import { game, patch, type Engine } from "./api.ts";
-import { catalogEntry, hasMirror, mirrorChangesPorts, type BuildingEntry } from "./catalog.ts";
-import { setRolePorts } from "./components.ts";
+import { game, patch, vector, type Engine } from "./api.ts";
+import { catalogEntry, oppositeBuilding, hasMirror, mirrorChangesPorts, type BuildingEntry } from "./catalog.ts";
 import { text } from "../i18n/index.ts";
 
 function placementEntry(placer: Engine): BuildingEntry | undefined {
@@ -20,11 +19,20 @@ function flip(root: Engine, vertical: boolean): Engine {
     if (!(root.gameMode instanceof game.RegularGameMode) || root.hud.hasBlockingOverlayOpen()) return;
     const placer = root.hud.parts.buildingPlacer, entry = placementEntry(placer);
     if (!entry) return; // 空闲 V 继续传给 pasteLastBlueprint；谜题 H 也不接管。
+    const opposite = oppositeBuilding(entry);
+    if (opposite) {
+        // 左右操作的端口一致，只切换加工含义，不翻转放置朝向。
+        const meta = game.gMetaBuildingRegistry.findById(opposite.metaId);
+        placer.preferredVariants[opposite.metaId] = opposite.variant;
+        root.hud.signals.buildingSelectedForPlacement.dispatch(meta);
+        syncPreview(placer); return game.STOP_PROPAGATION;
+    }
+    if (entry.machine?.operation === "rotate") return game.STOP_PROPAGATION;
     if (hasMirror(entry) && mirrorChangesPorts(entry)) placer.twelvefoldMirror = 1 - (placer.twelvefoldMirror ?? 0);
     if (vertical) placer.currentBaseRotation = (placer.currentBaseRotation + 180) % 360;
     syncPreview(placer); return game.STOP_PROPAGATION;
 }
-/** 把原版 inverse code 归为同一建筑的镜像态；草案不提供旧档迁移。 */
+/** 复用原版分合流编号，将 inverse 变体作为同一建筑的镜像态。 */
 function installBalancerMirrors(mod: Engine): void {
     const owner = game.MetaBalancerBuilding;
     mod.modInterface.extendObject(owner, ({ $old }: Engine) => ({
@@ -32,13 +40,19 @@ function installBalancerMirrors(mod: Engine): void {
             return $old.getAllVariantCombinations.call(this).map((combination: Engine) => combination.variant?.endsWith("-inverse") ? { ...combination, variant: combination.variant.replace("-inverse", ""), rotationVariant: 1 } : combination);
         },
     }));
-    for (const combination of owner.getAllVariantCombinations()) game.registerBuildingVariant(combination.internalId, owner, combination.variant, combination.rotationVariant ?? 0);
+    // 编号已由原版注册；只更新镜像记录，避免严格构建的重复编号断言。
+    // 资源加载后的 initSpriteCache 会使用这些记录统一构建贴图与编号反查。
+    for (const combination of owner.getAllVariantCombinations()) {
+        if (combination.rotationVariant !== 1 || !["merger", "splitter"].includes(combination.variant)) continue;
+        const data = game.getBuildingDataFromCode(combination.internalId);
+        if (!data || data.metaClass !== owner) throw new Error(`Twelvefold: missing balancer variant ${combination.internalId}`);
+        data.variant = combination.variant;
+        data.rotationVariant = 1;
+    }
     patch(mod, owner, "getAvailableVariants", function (original, args) { return original(...args).filter((variant: string) => !variant.endsWith("-inverse")) });
     patch(mod, owner, "updateVariants", function (original, args) {
-        const [entity, mirror, variant] = args, entry = catalogEntry(this.getId(), variant);
-        const result = original(entity, 0, mirror && ["merger", "splitter"].includes(variant) ? `${variant}-inverse` : variant);
-        if (entry && ["merger", "splitter"].includes(entry.id)) setRolePorts(entity, entry, mirror);
-        return result;
+        const [entity, mirror, variant] = args;
+        return original(entity, 0, mirror && ["merger", "splitter"].includes(variant) ? `${variant}-inverse` : variant);
     });
     for (const method of ["getSprite", "getPreviewSprite", "getBlueprintSprite"]) patch(mod, owner, method, function (original, args) {
         const [mirror, variant] = args;
@@ -54,7 +68,57 @@ function installBalancerMirrors(mod: Engine): void {
         return result;
     });
 }
+/** 引擎 origin 是旋转后的局部第 0 格；鼠标锚点改为建筑中心，偶数边长按格点吸附。 */
+function centeredPlacement(placer: Engine, tile: Engine): Engine {
+    const meta = placer.currentMetaBuilding.get(), variant = placer.currentVariant.get(), size = meta.getDimensions(variant);
+    const originAt = (rotation: number): Engine => {
+        const offset = vector((size.x - 1) / 2, (size.y - 1) / 2).rotateFastMultipleOf90(rotation);
+        return vector(tile.x - Math.floor(offset.x), tile.y - Math.floor(offset.y));
+    };
+    const result = meta.computeOptimalDirectionAndRotationVariantAtTile({ root: placer.root, tile: originAt(placer.currentBaseRotation),
+        rotation: placer.currentBaseRotation, variant, layer: meta.getLayer() });
+    return { ...result, origin: originAt(result.rotation) };
+}
+
+/** 预览与实际落点共用中心换算；一格建筑继续使用原版自动选向和拖拽。 */
+function installCenteredPlacement(mod: Engine): void {
+    patch(mod, game.HUDBuildingPlacerLogic, "tryPlaceCurrentBuildingAt", function (original, args) {
+        const meta = this.currentMetaBuilding.get(), variant = this.currentVariant.get(), size = meta?.getDimensions(variant);
+        if (!(this.root.gameMode instanceof game.RegularGameMode) || !size || (size.x === 1 && size.y === 1)) return original(...args);
+        if (this.root.camera.getIsMapOverlayActive()) return false;
+        const { origin, rotation, rotationVariant } = centeredPlacement(this, args[0]);
+        const entity = this.root.logic.tryPlaceBuilding({ origin, rotation, rotationVariant, originalRotation: this.currentBaseRotation, building: meta, variant });
+        if (!entity) return false;
+        this.root.signals.entityManuallyPlaced.dispatch(entity);
+        if (meta.getFlipOrientationAfterPlacement() && !this.root.keyMapper.getBinding(game.KEYMAPPINGS.placementModifiers.placementDisableAutoOrientation).pressed)
+            this.currentBaseRotation = (this.currentBaseRotation + 180) % 360;
+        if (!meta.getStayInPlacementMode() && !this.root.keyMapper.getBinding(game.KEYMAPPINGS.placementModifiers.placeMultiple).pressed && !this.root.app.settings.getAllSettings().alwaysMultiplace)
+            this.currentMetaBuilding.set(null);
+        return true;
+    });
+    patch(mod, game.HUDBuildingPlacer, "drawRegularPlacement", function (original, args) {
+        const meta = this.currentMetaBuilding.get(), variant = this.currentVariant.get(), size = meta?.getDimensions(variant);
+        if (!(this.root.gameMode instanceof game.RegularGameMode) || !size || (size.x === 1 && size.y === 1)) return original(...args);
+        const mouse = this.root.app.mousePosition; if (!mouse) return;
+        const parameters = args[0], context = parameters.context, world = this.root.camera.screenToWorld(mouse);
+        const { origin, rotation, rotationVariant } = centeredPlacement(this, world.toTileSpace()), map = this.fakeEntity.components.StaticMapEntity;
+        this.fakeEntity.layer = meta.getLayer(); map.origin = origin; map.rotation = rotation;
+        meta.updateVariants(this.fakeEntity, rotationVariant, variant);
+        map.code = game.getCodeFromBuildingData(meta, variant, rotationVariant);
+        const valid = this.root.logic.checkCanPlaceEntity(this.fakeEntity, {}), bounds = map.getTileSpaceBounds();
+        context.lineWidth = 1; context.strokeStyle = valid ? "rgba(56, 235, 111, 0.5)" : "rgba(255, 0, 0, 0.2)";
+        context.beginRoundedRect(32 * bounds.x + 3, 32 * bounds.y + 3, 32 * bounds.w - 6, 32 * bounds.h - 6, 4);
+        context.stroke(); context.globalAlpha = 1;
+        const offset = vector((size.x - 1) / 2, (size.y - 1) / 2).rotateFastMultipleOf90(rotation);
+        map.origin = world.divideScalar(32).subScalars(.5, .5).sub(offset);
+        map.drawSpriteOnBoundsClipped(parameters, meta.getBlueprintSprite(rotationVariant, variant));
+        map.origin = origin;
+        if (valid) this.drawMatchingAcceptorsAndEjectors(parameters);
+    });
+}
+
 export function installPlacement(mod: Engine): void {
+    installCenteredPlacement(mod);
     installBalancerMirrors(mod);
     for (const [suffix, code, vertical, key] of [["h", 72, false, "horizontal"], ["v", 86, true, "vertical"]] as const) {
         mod.modInterface.registerIngameKeybinding({ id: `twelvefold_flip_${suffix}`, keyCode: code, translation: text(null, `toolbar.${key}`), handler: (root: Engine) => flip(root, vertical) });

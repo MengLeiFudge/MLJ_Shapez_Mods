@@ -1,15 +1,20 @@
-import { Shape, COLORS, COLOR_HEX, blocks, cut, rangeMask, paint, stack, type Color, type Piece, type Slot } from "../domain/shape.ts";
+import { Shape, COLORS, COLOR_HEX, blocks, paint, type Color, type Piece, type Slot } from "../domain/shape.ts";
 import { game, patch, type Engine } from "./api.ts";
 const definitions = new WeakMap<object, Shape>();
-const stockColors: Partial<Record<Color, string>> = { r: "red", g: "green", b: "blue", y: "yellow", c: "cyan", p: "purple", w: "white", u: "uncolored" };
-export const engineColor = (color: Color): string => stockColors[color] ?? `tf_${color}`;
-export const colorCode = (color: string): Color | null => COLORS.find(code => engineColor(code) === color) ?? null;
+// 六种偏色沿用 Lots of Colors 的名字与短码，避免 o/l/m/h/z/i 被两个名字争用。
+const engineColors: Record<Color, string> = { r: "red", g: "green", b: "blue", y: "yellow", c: "cyan", p: "purple", w: "white", u: "uncolored",
+    o: "orange", l: "light_green", m: "mint", h: "light_blue", z: "dark_purple", i: "pink" };
+export const engineColor = (color: Color): string => engineColors[color];
+export const colorCode = (color: string): Color | null => COLORS.find(code => engineColor(code) === color || `tf_${code}` === color) ?? null;
 export function fromDefinition(definition: Engine): Shape | null {
     if (!definition || !Array.isArray(definition.layers) || definition.layers[0]?.length !== 12) return null;
     const cached = definitions.get(definition); if (cached) return cached;
-    const shape = new Shape(definition.layers.map((layer: Engine[]) => layer.map((slot: Engine): Slot | null => slot ? {
-        piece: String(slot.subShape).slice(-1) as Piece, color: colorCode(slot.color)!, seam: slot.seam,
-    } : null)));
+    let shape: Shape;
+    try {
+        shape = new Shape(definition.layers.map((layer: Engine[]) => layer.map((slot: Engine): Slot | null => slot ? {
+            piece: String(slot.subShape).slice(-1) as Piece, color: colorCode(slot.color)!, seam: slot.seam,
+        } : null)));
+    } catch { return null }
     definitions.set(definition, shape); return shape;
 }
 export function toDefinition(shape: Shape): Engine {
@@ -19,7 +24,7 @@ export function toDefinition(shape: Shape): Engine {
 export function shapeItem(root: Engine, shape: Shape): Engine { return root.shapeDefinitionMgr.getShapeItemFromDefinition(toDefinition(shape)) }
 export function itemShape(item: Engine): Shape | null { return item?.getItemType() === "shape" ? fromDefinition(item.definition) : null }
 const radii = (piece: Piece): readonly [number, number] => {
-    const low = 1 / Math.sqrt(3);
+    const low = .5;
     return piece === "E" ? [1, 1] : piece === "N" ? [low, low] : piece === "D" ? [1, low] : [low, 1];
 };
 /** 几何轮廓与切缝分开绘制；显示缩放不改变领域模型的片型。 */
@@ -32,7 +37,11 @@ export function drawShape(shape: Shape, context: CanvasRenderingContext2D, width
         const boundary = (i: number, slot: Slot, fill = false): void => {
             const [start, end] = radii(slot.piece), a = i * Math.PI / 6, b = (i + 1) * Math.PI / 6;
             if (fill) context.lineTo(...point(a, start)); else context.moveTo(...point(a, start));
-            if (slot.piece === "E" || slot.piece === "N") context.arc(0, 0, start, a - Math.PI / 2, b - Math.PI / 2);
+            if (slot.piece === "E") context.arc(0, 0, start, a - Math.PI / 2, b - Math.PI / 2);
+            else if (slot.piece === "N") {
+                context.lineTo(...point((a + b) / 2, 2 * Math.cos(Math.PI / 12) / 3));
+                context.lineTo(...point(b, end));
+            }
             else context.lineTo(...point(b, end));
         };
         // 连续块的同色段共用外轮廓；跨第 11/0 槽继续递增角度，整环从颜色变化处起笔。
@@ -58,7 +67,8 @@ export function drawShape(shape: Shape, context: CanvasRenderingContext2D, width
             context.beginPath(); boundary(i, slot);
             const angle = i * Math.PI / 6, nextAngle = (i + 1) * Math.PI / 6, [start, end] = radii(slot.piece);
             const previous = layer[(i + 11) % 12], next = layer[(i + 1) % 12];
-            if (slot.seam || !previous) { context.moveTo(0, 0); context.lineTo(...point(angle, start)) }
+            // 接缝延伸到两侧较长的径向边，包含切削后露出的外轮廓。
+            if (slot.seam || !previous) { context.moveTo(0, 0); context.lineTo(...point(angle, Math.max(start, previous ? radii(previous.piece)[1] : 0))) }
             else if (radii(previous.piece)[1] !== start) { context.moveTo(...point(angle, radii(previous.piece)[1])); context.lineTo(...point(angle, start)) }
             if (!next) { context.moveTo(0, 0); context.lineTo(...point(nextAngle, end)) }
             context.stroke();
@@ -68,9 +78,9 @@ export function drawShape(shape: Shape, context: CanvasRenderingContext2D, width
     context.restore();
 }
 export function installShapes(mod: Engine): void {
-    // 原版显示器按 enumColors 名称加载固定图片，额外材料色只扩展短码和色值映射。
+    // 额外材料色仅补充映射；Lots of Colors 提供自身的颜色物品、显示器图片和原版混色规则。
     for (const color of COLORS) {
-        const name = engineColor(color); game.enumColorsToHexCode[name] = COLOR_HEX[color];
+        const name = engineColor(color); game.enumColorsToHexCode[name] ??= COLOR_HEX[color];
         game.enumColorToShortcode[name] = color; game.enumShortcodeToColor[color] = name;
     }
     for (const piece of ["E", "N", "D", "A"]) {
@@ -95,17 +105,8 @@ export function installShapes(mod: Engine): void {
     });
     const unary: Record<string, (shape: Shape) => Shape> = { cloneRotateCW: shape => shape.rotate(1), cloneRotateCCW: shape => shape.rotate(-1), cloneRotate180: shape => shape.rotate(6) };
     for (const [method, action] of Object.entries(unary)) patch(mod, game.ShapeDefinition, method, function (original, args) { const shape = fromDefinition(this); return shape ? toDefinition(action(shape)) : original(...args) });
-    patch(mod, game.ShapeDefinition, "cloneFilteredByQuadrants", function (original, args) {
-        const shape = fromDefinition(this); if (!shape) return original(...args);
-        const mask = new Set<number>((args[0] as number[]).flatMap(quadrant => [...rangeMask(quadrant * 3, 3)]));
-        const product = cut(shape, [mask])[0]; return product ? toDefinition(product) : new game.ShapeDefinition({ layers: [] });
-    });
     patch(mod, game.ShapeDefinition, "cloneAndPaintWith", function (original, args) {
         const shape = fromDefinition(this), color = colorCode(args[0]);
         return shape && (color === "r" || color === "g" || color === "b") ? toDefinition(paint(shape, color)) : original(...args);
-    });
-    patch(mod, game.ShapeDefinition, "cloneAndStackWith", function (original, args) {
-        const bottom = fromDefinition(this), top = fromDefinition(args[0]); if (!bottom || !top) return original(...args);
-        const product = stack(bottom, top, 3); if (!product) throw new Error("Twelvefold layer limit"); return toDefinition(product);
     });
 }

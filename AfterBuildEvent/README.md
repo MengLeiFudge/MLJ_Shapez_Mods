@@ -40,21 +40,21 @@ node --experimental-strip-types AfterBuildEvent/src/main.ts list
 
 `mod.json` 是版本与游戏元数据的唯一来源。源码通过 `__MOD_METADATA__` 读取构建时嵌入的对象，并调用 shapez 一代的 `$shapez_registerMod` 注册。图片等资源随 JavaScript 内嵌。
 
-有多语言数据的模组同时提供 `src/i18n/schema.json`、`catalogs.json` 与 `install.json`。schema 保存核对过的目标游戏版本、完整语言清单与有序文案键；catalogs 按语言和分组保存等长译文行；install 保存每种语言的安装说明。工具检查覆盖、分组、键唯一、数量、非空字符串和 `{name}` 占位符一致性。
+有多语言数据的模组同时提供 `src/i18n/schema.json`、`catalogs.json` 与 `install.json`。schema 保存核对过的目标游戏版本、完整语言清单与有序文案键；catalogs 按语言和分组保存等长译文行；install 保存每种语言的安装说明，构建时将 `{scriptName}` 替换为实际带版本号的 JS 文件名。工具检查覆盖、分组、键唯一、数量、非空字符串和 `{name}` 占位符一致性。
 
 TypeScript Program 只读取所选模组及其导入依赖、共用工具的源码，获取诊断，不执行模组模块。打包明确使用本次构建的文件集合，排除 dist 旧文件、源代码、依赖、本机配置和存档。
 
 ## 输出
 
 ```text
-<ModName>/dist/<ModName>.js
+<ModName>/dist/<ModName>_<version>.js
 <ModName>/dist/mod.json
 <ModName>/dist/README.md
 <ModName>/dist/CHANGELOG.md
 <ModName>/dist/INSTALL.txt       有多语言安装数据时
 <ModName>/dist/manifest.json
 build/<ModName>.metafile.json   esbuild 依赖清单
-ModZips/<ModName>.js
+ModZips/<ModName>_<version>.js
 ModZips/<ModName>-<version>.zip
 ModZips/<ModName>-<version>.zip.sha256
 ModZips/<ModName>-<version>.zip.manifest.json
@@ -73,7 +73,7 @@ ZIP 内使用上述 dist 文件名，时间戳固定。输出目录中的独立 
 }
 ```
 
-`packageOutput` 决定 ZIP 与独立 JS 的输出目录，`modsDirectory` 是可选的游戏模组目录；配置后，`pack` 会复制本次构建的 `<ModName>.js`，覆盖同名旧文件。复制失败会返回非零退出状态。相对路径以仓库根目录为基准；Windows 下支持盘符路径，WSL 下 `C:\\...` 形式映射到 `/mnt/c/...`。`--output` 只覆盖产物输出目录，仍使用本机配置中的 `modsDirectory`。没有本机配置时输出到根目录 ModZips，不自动复制。本机文件被 Git 忽略。
+`packageOutput` 决定 ZIP 与独立 JS 的输出目录，`modsDirectory` 是可选的游戏模组目录；配置后，`pack` 会复制本次构建的 `<ModName>_<version>.js`，覆盖同版本文件；同目录下本工具生成且模组 ID 一致的其他版本 JS（含旧无版本号文件）归档到仓库 `.codex/trash/`，防止重复加载。复制失败会返回非零退出状态。相对路径以仓库根目录为基准；Windows 下支持盘符路径，WSL 下 `C:\\...` 形式映射到 `/mnt/c/...`。`--output` 只覆盖产物输出目录，仍使用本机配置中的 `modsDirectory`。没有本机配置时输出到根目录 ModZips，不自动复制。本机文件被 Git 忽略。
 
 ## 验证边界
 

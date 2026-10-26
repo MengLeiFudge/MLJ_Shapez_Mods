@@ -1,40 +1,57 @@
-import { Shape, pattern, ring, COLOR_HEX } from "../domain/shape.ts";
-import { OPERATION_ARITY, operate } from "../domain/operations.ts";
+import { Shape, RAW_SHAPES, COLOR_HEX, ring, seam, trim, paint, type Color } from "../domain/shape.ts";
+import { operate, type Operation } from "../domain/operations.ts";
+import { campaign } from "../domain/campaign.ts";
 import { BUILDINGS, type BuildingEntry } from "./catalog.ts";
+import { buildingArtwork } from "./artwork.ts";
 import { drawShape } from "./shapes.ts";
-import { type Engine } from "./api.ts";
+import type { Engine } from "./api.ts";
 
-/** 教程使用真实领域运算和图形绘制；数字与箭头对应逻辑角色，不含固定方位。 */
-function tutorial(entry: BuildingEntry): string | null {
-    const spec = entry.machine!, [count] = OPERATION_ARITY[spec.operation];
-    const circle = ring("E"), asymmetric = new Shape([pattern("EEE|DNN")]);
-    const shapes = Array.from({ length: count }, (_, i) => i === 0 ? circle : new Shape([pattern(i === 1 ? "EEE" : "NNN", i === 1 ? "g" : "b")]));
-    if (spec.operation === "rotate" || spec.operation === "flipBlock" || spec.operation === "mirror") shapes[0] = asymmetric;
-    if (spec.operation === "swap" || spec.operation === "swapMirror") shapes[1] = ring("DNNA", "g");
-    if (spec.operation === "delayer") shapes[0] = new Shape([...circle.layers, ...ring("N", "g").layers]);
-    if (spec.operation === "smelt") shapes[0] = new Shape([Array.from({ length: 12 }, (_, i) => ({ piece: "E", color: i < 6 ? "r" : "g", seam: i % 3 === 0 }))]);
-    const template = new Shape([pattern("EEE")]);
-    const result = operate(spec.operation, { shapes, dye: "r", steps: spec.steps ?? 1, template }, 3);
-    if (!result.valid || !result.canProcess) { console.warn(`Twelvefold: skipped invalid tutorial recipe ${entry.id}`); return null }
-    const extras = Number(spec.category === "painting") + Number(spec.operation === "cutSignal"), cells = count + extras + 1 + result.products.length;
-    const canvas = document.createElement("canvas"); canvas.width = cells * 104; canvas.height = 148;
-    const context = canvas.getContext("2d")!; context.fillStyle = "#edf1f1"; context.fillRect(0, 0, canvas.width, canvas.height);
-    const draw = (shape: Shape | null, index: number, role: string): void => {
-        if (shape) { context.save(); context.translate(index * 104 + 6, 28); drawShape(shape, context, 92, 92, 1); context.restore() }
-        context.fillStyle = "#283d49"; context.font = "bold 17px sans-serif"; context.textAlign = "center"; context.fillText(role, index * 104 + 52, 139);
-        if (!shape) { context.font = "22px sans-serif"; context.fillText("∅", index * 104 + 52, 79) }
-    };
-    shapes.forEach((shape, i) => draw(shape, i, `${i + 1}`));
-    let index = count;
-    if (spec.category === "painting") { context.fillStyle = COLOR_HEX.r; context.beginPath(); context.arc(index * 104 + 52, 74, 25, 0, Math.PI * 2); context.fill(); context.fillStyle = "#283d49"; context.fillText(`${index + 1}`, index * 104 + 52, 139); index++ }
-    if (spec.operation === "cutSignal") draw(template, index++, "◇");
-    context.fillStyle = "#283d49"; context.font = "38px sans-serif"; context.fillText("→", index++ * 104 + 52, 89);
-    result.products.forEach((shape, i) => draw(shape, index + i, `${i + 1}`));
-    return canvas.toDataURL("image/png");
+type Example = Shape | Color | boolean;
+const cache = new Map<string, string>();
+const virtual: Record<string, Operation> = { simulateRotate: "rotate", simulateSeamCut: "seamCut", simulateSeamErase: "seamErase", simulateTrimLeft: "trimLeft", simulateTrimRight: "trimRight", simulateSwap: "swap", simulatePaint: "paint" };
+function examples(entry: BuildingEntry): { inputs: Example[]; outputs: Example[] } | null {
+    const circle = RAW_SHAPES[0], colored = paint(seam(circle, true), "r"), asymmetric = trim(colored, true);
+    const operation = entry.machine?.operation ?? virtual[entry.id];
+    if (operation) {
+        const shapes = operation === "swap" ? [colored, paint(seam(trim(circle, false).rotate(3), true), "b")]
+            : [operation === "seamErase" ? colored : operation === "rotate" ? asymmetric : operation === "paint" ? seam(circle, true) : circle];
+        const products = operate(operation, { shapes, dye: "b", steps: entry.machine?.steps ?? 1 }).products;
+        return { inputs: operation === "paint" ? [...shapes, "b"] : shapes, outputs: products.filter((shape): shape is Shape => shape !== null) };
+    }
+    if (entry.id === "analyzePiece") return { inputs: [asymmetric], outputs: [ring(asymmetric.layers[0]![0]!.piece)] };
+    if (entry.id === "analyzeColor") return { inputs: [asymmetric], outputs: [asymmetric.layers[0]![0]!.color] };
+    if (entry.id === "analyzeSeam") return { inputs: [asymmetric], outputs: [asymmetric.layers[0]![0]!.seam] };
+    if (entry.id === "target1" || entry.id === "target2") return { inputs: [], outputs: [campaign()[5]!.goals[entry.id === "target1" ? 0 : 1]!.shape] };
+    if (["nand", "nor", "xnor"].includes(entry.id)) return { inputs: [true, false], outputs: [entry.id === "nand"] };
+    return null;
+}
+function picture(value: Example): string {
+    if (value instanceof Shape) {
+        const canvas = document.createElement("canvas"); canvas.width = canvas.height = 96;
+        const context = canvas.getContext("2d"); if (!context) throw new Error("Twelvefold: tutorial canvas unavailable");
+        drawShape(value, context, 96);
+        return `<image href="${canvas.toDataURL("image/png")}" width="80" height="80"/>`;
+    }
+    if (typeof value === "string") return `<circle cx="40" cy="40" r="27" fill="${COLOR_HEX[value]}" stroke="#63656b" stroke-width="4"/>`;
+    return `<rect x="15" y="15" width="50" height="50" rx="7" fill="#dfe0e7" stroke="#63656b" stroke-width="4"/><text x="40" y="51" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="30" fill="#63656b">${value ? "1" : "0"}</text>`;
+}
+/** 用途示意复用实际建筑图和领域运算，箭头表示加工关系，不替换建筑端口图。 */
+export function tutorialArtwork(entry: BuildingEntry): string | null {
+    const cached = cache.get(entry.id); if (cached) return cached;
+    const example = examples(entry); if (!example) return null;
+    const height = Math.max(1, example.inputs.length, example.outputs.length) * 98 + 24;
+    const rows = (values: Example[], x: number): string => values.map((value, index) => {
+        const y = (height - values.length * 98) / 2 + index * 98;
+        return `<g transform="translate(${x} ${y})">${picture(value)}${values.length > 1 ? `<text x="40" y="94" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="15" fill="#63656b">${index ? "B" : "A"}</text>` : ""}</g>`;
+    }).join("");
+    const w = entry.width * 60, h = entry.height * 60, mid = height / 2;
+    const arrow = (x: number): string => `<path d="M${x} ${mid} h42 m-13 -12 l13 12 -13 12" fill="none" stroke="#819b91" stroke-width="7" stroke-linejoin="round"/>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="440" height="${height}" viewBox="0 0 440 ${height}"><rect width="440" height="${height}" rx="7" fill="#edf1f1"/>${rows(example.inputs, 12)}${example.inputs.length ? arrow(108) : ""}<image href="${buildingArtwork(entry)}" x="${220 - w / 2}" y="${mid - h / 2}" width="${w}" height="${h}"/>${arrow(290)}${rows(example.outputs, 348)}</svg>`;
+    const image = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`; cache.set(entry.id, image); return image;
 }
 export function installTutorials(mod: Engine): void {
-    for (const entry of BUILDINGS.filter(entry => entry.kind === "machine")) {
-        const image = tutorial(entry);
+    for (const entry of BUILDINGS.filter(entry => entry.kind === "machine" || entry.kind === "circuit")) {
+        const image = tutorialArtwork(entry);
         if (image) mod.modInterface.setBuildingTutorialImage(entry.metaId, entry.variant, image);
     }
 }

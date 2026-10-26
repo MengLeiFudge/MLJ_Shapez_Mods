@@ -10,16 +10,20 @@ import { installCircuits } from "./game/circuits.ts";
 import { installIntegration } from "./game/integration.ts";
 import { installToolbar } from "./game/toolbar.ts";
 import { installPlacement } from "./game/placement.ts";
-import { installTutorials } from "./game/tutorials.ts";
 import { installViewer } from "./game/viewer.ts";
 import { installTheme } from "./game/theme.ts";
-import { installGuidance } from "./game/guidance.ts";
+import { installInspector } from "./game/inspector.ts";
 import { installTranslations } from "./i18n/index.ts";
+import { installTutorials } from "./game/tutorials.ts";
 import { installPersistence } from "./game/state.ts";
+import { installSmartTunnel } from "./game/smart-tunnel.ts";
+import { configureColors } from "./domain/shape.ts";
+import { installSettings } from "./game/settings.ts";
 
-/** 独立的一代 shapez 模组；每份存档的账本、工厂缓存和电路状态由各自 root 保存。 */
 class Twelvefold extends game.Mod {
     init(): void {
+        // appBooted 在全部模组 init 完成后触发，扩展文件的加载先后不影响规则。
+        this.signals.appBooted.add(() => configureColors(game.MODS.mods.some((mod: { metadata: { id: string } }) => mod.metadata.id === "colors") ? 13 : 7));
         installShapes(this);
         installScalars(this);
         installMachineSystem(this);
@@ -28,16 +32,17 @@ class Twelvefold extends game.Mod {
         installWorld(this);
         installItemTransfer(this);
         installCircuits(this);
+        installSmartTunnel(this);
         installTheme(this);
         installIntegration(this);
+        installSettings(this);
         installToolbar(this);
         installPlacement(this);
-        installTutorials(this);
         installViewer(this);
-        installGuidance(this);
+        installInspector(this);
         installTranslations(this);
+        installTutorials(this);
         installPersistence(this);
     }
 }
-
 registerMod(Twelvefold, metadata);

@@ -1,0 +1,11 @@
+{
+  "id": "mlj-twelvefold-colors",
+  "name": "Twelvefold Colors / 十二工坊·多颜色（超难）",
+  "version": "0.1.0",
+  "author": "MengLei",
+  "website": "https://github.com/MengLeiFudge",
+  "description": "Optional 13-color challenge for Twelvefold MAM 0.2.17 or later. Adds biased colors and repeated dyeing back to primary colors. Requires Twelvefold; restart after adding or removing this extension.",
+  "minimumGameVersion": ">=1.5.6",
+  "settings": [],
+  "doesNotAffectSavegame": false
+}

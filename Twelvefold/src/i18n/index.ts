@@ -2,7 +2,9 @@ import schema from "./schema.json";
 import source from "./catalogs.json";
 import experience from "./experience.json";
 import { game, type Engine } from "../game/api.ts";
-import { BUILDINGS, CATEGORIES, type BuildingEntry, type RolePort } from "../game/catalog.ts";
+import { mamEnglish, mamChinese } from "./mam.ts";
+import { teachingEnglish, teachingChinese } from "./teaching.ts";
+import { BUILDINGS, type BuildingEntry } from "../game/catalog.ts";
 export const SUPPORTED_LANGUAGES = schema.languages;
 export type Catalog = Record<string, string>;
 const catalogs: Record<string, Catalog> = {};
@@ -27,6 +29,9 @@ for (const language of SUPPORTED_LANGUAGES) {
     }
     catalog["ui.ports"] = catalog["tip.circuits"]!;
     for (const [key, base] of Object.entries(helpKeys)) catalog[`help.${key}`] = catalog[`help.${base}`]!;
+    Object.assign(catalog, language === "zh-CN" ? mamChinese : mamEnglish, language === "zh-CN" ? teachingChinese : teachingEnglish);
+    catalog["help.circuits"] = catalog["tip.circuits"]!;
+    for (const operation of ["seamCut", "seamErase", "trimLeft", "trimRight", "paint", "swap", "rotate"]) catalog[`help.${operation}`] = catalog[`tip.${operation}`]!;
     catalogs[language] = catalog;
 }
 export function language(root: Engine): string {
@@ -45,20 +50,18 @@ export function text(root: Engine, key: string): string {
 export function buildingName(root: Engine, entry: BuildingEntry): string {
     return entry.kind === "native" ? (game.T.buildings[entry.metaId]?.[entry.variant]?.name ?? game.T.buildings[entry.metaId]?.default?.name ?? entry.id).replace(/<[^>]*>/g, "") : text(root, entry.key);
 }
-function roleName(catalog: Catalog, port: RolePort): string {
-    const range: Record<string, string> = { rightHalf: "0–5", leftHalf: "6–11", sector: "0…n−1", remainder: "n…11", base: "1", middle: "2", top: "3", topLayer: "N", remainingLayers: "1…N−1" };
-    if (range[port.role]) return `${catalog[port.role === "rightHalf" || port.role === "leftHalf" || port.role === "sector" || port.role === "remainder" ? "ui.slot" : "ui.layer"]} / ${range[port.role]}`;
-    if (/^\d+–\d+$/.test(port.role)) return `${catalog["ui.slot"]} / ${port.role}`;
-    const key = port.role === "dye" ? "color" : port.role === "main" || port.role === "value" ? "input" : port.role === "product" || port.role === "straight" ? "output" : port.role === "match" ? "valid" : port.role === "other" ? "remaining" : port.role;
-    return catalog[`ui.${key}`] ?? (port.role.startsWith("side") ? port.role.slice(-1) : port.role === "backup" ? "B" : port.role);
-}
 function describe(catalog: Catalog, entry: BuildingEntry): string {
-    const rows = (ports: readonly RolePort[]): string => ports.map((port, i) => `${i + 1}: ${roleName(catalog, port)}`).join(" / ");
-    const input = entry.kind === "circuit" ? entry.signals.filter(port => port.side === "bottom") : entry.inputs;
-    const output = entry.kind === "circuit" ? entry.signals.filter(port => port.side === "top") : entry.outputs;
-    return `${catalog[entry.tip]} ${catalog["ui.input"]} [${rows(input)}]; ${catalog["ui.output"]} [${rows(output)}]${entry.kind !== "circuit" && entry.signals.length ? `; ◇ [${rows(entry.signals)}]` : ""}`;
+    if (entry.machine?.operation === "rotate") {
+        const steps = entry.machine.steps!;
+        return catalog["tip.rotateExact"]!.replace("<direction>", catalog[steps < 0 ? "tip.counterclockwise" : "tip.clockwise"]!).replace("<angle>", String(Math.abs(steps) * 30));
+    }
+    return catalog[entry.tip]!;
 }
-export function buildingDescription(root: Engine, entry: BuildingEntry): string { return describe(catalogs[language(root)]!, entry) }
+export function buildingDescription(root: Engine, entry: BuildingEntry): string {
+    if (entry.kind !== "native") return describe(catalogs[language(root)]!, entry);
+    const description = (game.T.buildings[entry.metaId]?.[entry.variant]?.description ?? game.T.buildings[entry.metaId]?.default?.description ?? "").replace(/<[^>]*>/g, "");
+    return entry.id === "nativeConstant" ? text(root, "tip.nativeConstant") : description;
+}
 
 export function installTranslations(mod: Engine): void {
     for (const code of SUPPORTED_LANGUAGES) {
@@ -69,11 +72,10 @@ export function installTranslations(mod: Engine): void {
             if (!name || !description) throw new Error(`Missing ${code}: ${entry.key}/${entry.tip}`);
             buildings[entry.metaId] ??= {}; buildings[entry.metaId][entry.variant] = { name, description };
         }
+        buildings.underground_belt = { twelvefoldSmart: { name: catalog["machine.smartTunnel"], description: catalog["tip.smartTunnel"] } };
         const mappings: Record<string, string> = { twelvefold_cycle: catalog["toolbar.cycle"]!, twelvefold_flip_h: catalog["toolbar.horizontal"]!, twelvefold_flip_v: catalog["toolbar.vertical"]! };
-        for (const category of CATEGORIES) {
-            const id = `twelvefold_category_${category.digit}`, label = `${category.digit}: ${catalog[`toolbar.${category.id}`]}`;
-            mappings[id] = mappings[id] ? `${mappings[id]} / ${label}` : label;
-        }
-        mod.modInterface.registerTranslations(code, { twelvefold: catalog, buildings, keybindings: { mappings } });
+        for (let digit = 0; digit <= 9; digit++) mappings[`twelvefold_category_${digit}`] = `${catalog["toolbar.shortcut"]} ${digit}`;
+        mod.modInterface.registerTranslations(code, { twelvefold: catalog, buildings, keybindings: { mappings },
+            settings: { labels: { twelvefoldToolbarMode: { title: `Twelvefold · ${catalog["toolbar.mode"]}`, description: catalog["toolbar.settingDescription"] } } } });
     }
 }

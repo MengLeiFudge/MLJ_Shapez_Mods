@@ -1,5 +1,5 @@
-import { game, vector, direction, type Engine } from "./api.ts";
-import { addMachineComponents, MachineComponent, machineOf, setRolePorts, ejectItem } from "./components.ts";
+import { game, vector, type Engine } from "./api.ts";
+import { addMachineComponents, MachineComponent, machineOf, setRolePorts } from "./components.ts";
 import { BUILDINGS, LOGISTICS as specs, type LogisticsSpec } from "./catalog.ts";
 import { registerBuilding } from "./buildings.ts";
 
@@ -7,7 +7,7 @@ import { registerBuilding } from "./buildings.ts";
 
 import { progress } from "./state.ts";
 import { itemShape } from "./shapes.ts";
-import { BASE_BELT_SPEED, filterRoute, type MachineSystem } from "./machine-system.ts";
+import type { MachineSystem } from "./machine-system.ts";
 const byKind = new Map(specs.map(spec => [spec.kind, spec]));
 const hyper = (kind: string): boolean => kind.startsWith("hyper");
 /** 输出缓存空闲与下游可接受分开判断，轮询物流跳过已堵塞端口。 */
@@ -17,12 +17,12 @@ export function canOutput(root: Engine, entity: Engine, index: number, item: Eng
     if (slot.cachedBeltPath) return slot.cachedBeltPath.spacingToFirstItem >= game.globalConfig.itemSpacingOnBelts;
     const target = slot.cachedTargetEntity, dest = slot.cachedDestSlot;
     if (!target || !dest || !target.components.ItemAcceptor.canAcceptItem(dest.index, item)) return false;
-    if (target.components.Hub) { const shape = itemShape(item); return !!shape && progress(root).canDeliver(shape) }
+    if (target.components.Hub) { const shape = itemShape(item); return item.getItemType() === "shape" && (!shape || progress(root).canDeliver(shape)) }
     const machine = machineOf(target);
     if (target.components.Miner) return !!target.components.Miner.chainable && !!machine && !machine.inputs[0];
     if (machine) {
         const logistics: LogisticsSystem = root.systemMgr.systems.twelvefoldLogistics;
-        return byKind.has(machine.kind) ? logistics.canAccept(target, dest.index, item) : (root.systemMgr.systems.twelvefoldMachines as MachineSystem).canAccept(target, dest.index, item);
+        return byKind.has(machine.kind) ? logistics.canAccept(target, dest.index) : (root.systemMgr.systems.twelvefoldMachines as MachineSystem).canAccept(target, dest.index, item);
     }
     if (target.components.Belt) return target.components.Belt.assignedPath.canAcceptItem();
     if (target.components.Storage) return target.components.Storage.canAcceptItem(item);
@@ -40,17 +40,16 @@ export class LogisticsSystem extends game.GameSystemWithFilter {
         for (const signal of [root.signals.entityAdded, root.signals.entityChanged, root.signals.entityDestroyed, root.signals.postLoadHook]) signal.add(invalidate);
     }
     update(): void {
-        const state = progress(this.root), rate = BASE_BELT_SPEED * state.multiplier("belt"), delta = this.root.dynamicTickrate.deltaSeconds;
+        const state = progress(this.root), rate = this.root.hubGoals.getBeltBaseSpeed(), delta = this.root.dynamicTickrate.deltaSeconds;
         const entities = (this.allEntities as Engine[]).filter(entity => byKind.has(machineOf(entity)!.kind));
         for (const entity of entities) {
             const machine = machineOf(entity)!, spec = byKind.get(machine.kind)!;
             machine.transportCredit = Math.min(hyper(machine.kind) ? 3 : 1, machine.transportCredit + delta * rate * (hyper(machine.kind) ? 3 : 1));
             machine.channelCredits = machine.channelCredits.map(value => Math.min(1, value + delta * rate));
-            if (!state.unlocked(spec.stage, spec.research)) continue;
+            if (!state.isBuildingUnlocked(spec.kind)) continue;
             if (machine.kind === "hyperline" || machine.kind === "hyperIn") continue;
-            if (machine.kind === "smartTunnelIn") { this.sendTunnel(entity); continue }
             if (machine.kind === "crossing") {
-                for (let i = 0; i < 2; i++) if (machine.channelCredits[i]! >= 1 && machine.inputs[i] && canOutput(this.root, entity, i, machine.inputs[i]) && ejectItem(entity, i, machine.inputs[i])) {
+                for (let i = 0; i < 2; i++) if (machine.channelCredits[i]! >= 1 && machine.inputs[i] && canOutput(this.root, entity, i, machine.inputs[i]) && entity.components.ItemEjector.tryEject(i, machine.inputs[i])) {
                     machine.inputs[i] = null; machine.channelCredits[i]!--;
                 }
                 continue;
@@ -63,52 +62,31 @@ export class LogisticsSystem extends game.GameSystemWithFilter {
     private route(entity: Engine, spec: LogisticsSpec): void {
         const machine = machineOf(entity)!;
         if (machine.transportCredit < 1) return;
-        const start = machine.kind === "priority" ? 0 : machine.cursor;
-        const indices = Array.from({ length: machine.inputs.length }, (_, i) => machine.kind === "priority" ? i : (start + i) % machine.inputs.length);
+        const indices = Array.from({ length: machine.inputs.length }, (_, i) => (machine.cursor + i) % machine.inputs.length);
         for (const input of indices) {
             const item = machine.inputs[input]; if (!item) continue;
-            const outputs = machine.kind === "filter" ? [machine.route] : Array.from({ length: spec.outputs.length }, (_, i) => (machine.cursor + i) % spec.outputs.length);
+            const outputs = Array.from({ length: spec.outputs.length }, (_, i) => (machine.cursor + i) % spec.outputs.length);
             const output = outputs.find(index => index >= 0 && (!hyper(machine.kind) || machine.channelCredits[index]! >= 1) && canOutput(this.root, entity, index, item));
-            if (output === undefined || !ejectItem(entity, output, item)) continue;
+            if (output === undefined || !entity.components.ItemEjector.tryEject(output, item)) continue;
             machine.inputs[input] = null; machine.transportCredit--;
             if (hyper(machine.kind)) machine.channelCredits[output]!--;
             machine.cursor = machine.kind === "merge" ? (input + 1) % machine.inputs.length : (output + 1) % Math.max(1, spec.outputs.length);
             return;
         }
     }
-    canAccept(entity: Engine, index: number, item: Engine): boolean {
+    canAccept(entity: Engine, index: number): boolean {
         const machine = machineOf(entity), spec = machine && byKind.get(machine.kind);
-        if (!machine || !spec || !progress(this.root).unlocked(spec.stage, spec.research) || index < 0 || index >= spec.inputs.length) return false;
-        if (machine.kind === "filter") return !machine.inputs[0] && filterRoute(entity, item) !== null;
-        if (machine.kind === "hyperIn") return machine.channelCredits[index]! >= 1 && machine.inputs.some(value => !value) && progress(this.root).blueprintTenths >= 1n;
+        if (!machine || !spec || !progress(this.root).isBuildingUnlocked(spec.kind) || index < 0 || index >= spec.inputs.length) return false;
+        if (machine.kind === "hyperIn") return machine.channelCredits[index]! >= 1 && machine.inputs.some(value => !value);
         return !machine.inputs[index];
     }
     accept(entity: Engine, index: number, item: Engine): boolean {
-        if (!this.canAccept(entity, index, item)) return false;
+        if (!this.canAccept(entity, index)) return false;
         const machine = machineOf(entity)!;
         if (machine.kind === "hyperIn") {
-            if (!progress(this.root).spendBlueprint(1n)) return false;
             machine.inputs[machine.inputs.findIndex(value => !value)] = item; machine.channelCredits[index]!--;
-        } else { machine.inputs[index] = item; if (machine.kind === "filter") machine.route = filterRoute(entity, item)! }
+        } else machine.inputs[index] = item;
         return true;
-    }
-    private sendTunnel(entity: Engine): void {
-        const machine = machineOf(entity)!; if (machine.transportCredit < 1) return;
-        const staticMap = entity.components.StaticMapEntity, step = game.enumDirectionToVector[staticMap.localDirectionToWorld(direction.top)];
-        let location = staticMap.origin;
-        for (let distance = 0; distance < game.globalConfig.undergroundBeltMaxTilesByTier[1]; distance++) {
-            location = location.add(step);
-            const target = this.root.map.getTileContent(location, "regular");
-            const other: MachineComponent | null = target ? machineOf(target) : null;
-            if (!other || !other.kind.startsWith("smartTunnel") || target.components.StaticMapEntity.rotation !== staticMap.rotation) continue;
-            if (other.kind !== "smartTunnelOut") return;
-            const free = other.inputs.findIndex(value => !value); if (free < 0) return;
-            for (let offset = 0; offset < machine.inputs.length; offset++) {
-                const index = (machine.cursor + offset) % machine.inputs.length;
-                if (machine.inputs[index]) { other.inputs[free] = machine.inputs[index]; machine.inputs[index] = null; machine.cursor = (index + 1) % machine.inputs.length; machine.transportCredit--; return }
-            }
-            return;
-        }
     }
     private rebuildGraph(entities: Engine[]): void {
         this.graph.clear();
@@ -164,7 +142,7 @@ export function installLogistics(mod: Engine): void {
     for (const entry of BUILDINGS.filter(entry => entry.kind === "logistics")) {
         const spec = entry.logistics!;
         registerBuilding(mod, entry, entity => addMachineComponents(entity, !!spec.signal), (entity, mirror) => {
-            entity.components.TwelvefoldMachine.configure(spec.kind, hyper(spec.kind) ? 6 : spec.kind === "smartTunnelOut" ? 3 : spec.inputs.length, spec.outputs.length);
+            entity.components.TwelvefoldMachine.configure(spec.kind, hyper(spec.kind) ? 6 : spec.inputs.length, spec.outputs.length);
             setRolePorts(entity, entry, mirror);
         });
     }

@@ -1,7 +1,8 @@
 import { isColor, PIECES, COLOR_HEX, type Color, type Piece } from "../domain/shape.ts";
-import { game, type Engine } from "./api.ts";
+import { game, patch, boolItem, inputPin, type Engine } from "./api.ts";
+import { colorCode, engineColor } from "./shapes.ts";
 export type ScalarKind = "integer" | "color" | "piece";
-/** 电路标量不是实体物料；类型与值共同决定身份，负整数可序列化。 */
+/** 整数、片型及未注册颜色的后备信号；保留旧颜色标量的存档读取。 */
 export class ScalarItem extends game.BaseItem {
     kind: ScalarKind;
     value: number | Color | Piece;
@@ -33,12 +34,47 @@ export class ScalarItem extends game.BaseItem {
         context.textAlign = "center"; context.textBaseline = "middle"; context.fillText(String(this.value), size / 2, size / 2); context.restore();
     }
     drawItemCenteredImpl(x: number, y: number, parameters: Engine, size: number): void {
-        parameters.context.save(); parameters.context.translate(x - size / 2, y - size / 2); this.drawFullSizeOnCanvas(parameters.context, size); parameters.context.restore();
+        const diameter = this.kind === "color" ? size * .6 : size;
+        parameters.context.save(); parameters.context.translate(x - diameter / 2, y - diameter / 2); this.drawFullSizeOnCanvas(parameters.context, diameter); parameters.context.restore();
     }
     getBackgroundColorAsResource(): string { return "#364959" }
 }
 export function scalar(kind: ScalarKind, value: number | Color | Piece | null): ScalarItem | null { return value === null ? null : new ScalarItem(kind, value) }
 export function integerValue(item: Engine): number | null { return item instanceof ScalarItem && item.kind === "integer" ? item.value as number : null }
+/** 颜色共用游戏物品身份，使过滤、比较、显示与生成器一致；缺失的扩展色保留旧标量。 */
+export function colorSignal(color: Color): Engine { return game.COLOR_ITEM_SINGLETONS[engineColor(color)] ?? scalar("color", color) }
 export function installScalars(mod: Engine): void {
-    mod.modInterface.registerItem(ScalarItem, (data: string) => { const item = new ScalarItem(); const error = item.deserialize(data); if (error) throw new Error(error); return item });
+    mod.modInterface.registerItem(ScalarItem, (data: string) => {
+        const item = new ScalarItem(), error = item.deserialize(data); if (error) throw new Error(error);
+        return item.kind === "color" ? colorSignal(item.value as Color) : item;
+    });
+    // 原版常量编辑器继续处理布尔、原色和图形；只补充模组标量短码。
+    patch(mod, game.HUDConstantSignalEdit, "parseSignalCode", function (original, args) {
+        const code = String(args[1]).trim();
+        if (!/^(integer|color|piece):/.test(code)) return original(...args);
+        const item = new ScalarItem();
+        if (item.deserialize(code)) return null;
+        return item.kind === "color" ? colorSignal(item.value as Color) : item;
+    });
+    patch(mod, game.LogicGateSystem, "compute_COMPARE", function (original, args) {
+        const [a, b] = args[0];
+        if (!(a instanceof ScalarItem) && !(b instanceof ScalarItem)) return original(...args);
+        if (!a || !b) return null;
+        const leftColor = a instanceof ScalarItem && a.kind === "color" ? a.value : a.getItemType() === "color" ? colorCode(a.color) : null;
+        const rightColor = b instanceof ScalarItem && b.kind === "color" ? b.value : b.getItemType() === "color" ? colorCode(b.color) : null;
+        return boolItem(leftColor !== null && rightColor !== null ? leftColor === rightColor : a instanceof ScalarItem && b instanceof ScalarItem && a.equals(b));
+    });
+    // 原版显示器保留自身贴图和普通信号显示；标量在同一显示器上绘制。
+    patch(mod, game.DisplaySystem, "getDisplayItem", function (original, args) { return args[0] instanceof ScalarItem ? null : original(...args) });
+    patch(mod, game.DisplaySystem, "drawChunk", function (original, args) {
+        const result = original(...args), [parameters, chunk] = args;
+        for (const entity of chunk.containedEntitiesByLayer.regular as Engine[]) {
+            if (!entity.components.Display) continue;
+            const item = inputPin(entity, 0);
+            if (!(item instanceof ScalarItem)) continue;
+            const pos = entity.components.StaticMapEntity.origin;
+            item.drawItemCenteredClipped((pos.x + .5) * 32, (pos.y + .5) * 32, parameters, 26);
+        }
+        return result;
+    });
 }

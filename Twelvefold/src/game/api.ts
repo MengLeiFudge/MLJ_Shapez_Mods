@@ -18,4 +18,3 @@ export function inputPin(entity: Engine, index: number): Engine {
     return network?.hasValue() ? network.currentValue : null;
 }
 export function boolItem(value: boolean): Engine { return value ? game.BOOL_TRUE_SINGLETON : game.BOOL_FALSE_SINGLETON }
-export function boolValue(item: Engine): boolean | null { return item?.getItemType() === "boolean" ? !!item.value : null }

@@ -1,0 +1,54 @@
+{
+  "inputs": {
+    "<define:__MOD_METADATA__>": {
+      "bytes": 464,
+      "imports": []
+    },
+    "Twelvefold/src/game/api.ts": {
+      "bytes": 1403,
+      "imports": [
+        {
+          "path": "<define:__MOD_METADATA__>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    },
+    "TwelvefoldColors/src/main.ts": {
+      "bytes": 289,
+      "imports": [
+        {
+          "path": "Twelvefold/src/game/api.ts",
+          "kind": "import-statement",
+          "original": "../../Twelvefold/src/game/api.ts"
+        },
+        {
+          "path": "<define:__MOD_METADATA__>",
+          "kind": "import-statement",
+          "external": true
+        }
+      ],
+      "format": "esm"
+    }
+  },
+  "outputs": {
+    "TwelvefoldColors/dist/TwelvefoldColors_0.1.0.js": {
+      "imports": [],
+      "exports": [],
+      "entryPoint": "TwelvefoldColors/src/main.ts",
+      "inputs": {
+        "<define:__MOD_METADATA__>": {
+          "bytesInOutput": 503
+        },
+        "Twelvefold/src/game/api.ts": {
+          "bytesInOutput": 258
+        },
+        "TwelvefoldColors/src/main.ts": {
+          "bytesInOutput": 117
+        }
+      },
+      "bytes": 1173
+    }
+  }
+}
