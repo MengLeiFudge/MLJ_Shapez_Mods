@@ -12,14 +12,15 @@ function prepareMiner(entity: Engine, root: Engine): void {
     }
     if (!entity.components.ItemAcceptor) entity.addComponent(new game.ItemAcceptorComponent({ slots: [] }));
     if (!root) return;
-    const chained = true;
-    if (entity.components.Miner.chainable !== chained || entity.components.ItemAcceptor.slots.length !== Number(chained)) {
-        entity.components.Miner.chainable = chained;
-        entity.components.ItemAcceptor.setSlots(chained ? [{ pos: vector(0, 0), direction: direction.bottom, filter: null }] : []);
+    // 原版串联不要求接收方朝向一致；四个方向共用同一个转运缓冲。
+    const entrances = [direction.bottom, direction.left, direction.right, direction.top];
+    if (!entity.components.Miner.chainable || entity.components.ItemAcceptor.slots.length !== entrances.length) {
+        entity.components.Miner.chainable = true;
+        entity.components.ItemAcceptor.setSlots(entrances.map(side => ({ pos: vector(0, 0), direction: side, filter: null })));
         const staticMap = entity.components.StaticMapEntity;
         if (staticMap) {
             const meta = game.gMetaBuildingRegistry.findByClass(game.MetaMinerBuilding);
-            staticMap.code = game.getCodeFromBuildingData(meta, chained ? "chainable" : "default", 0);
+            staticMap.code = game.getCodeFromBuildingData(meta, "chainable", 0);
         }
         if (entity.registered) root.signals.entityChanged.dispatch(entity);
     }

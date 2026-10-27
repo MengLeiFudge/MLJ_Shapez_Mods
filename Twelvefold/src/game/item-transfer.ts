@@ -10,7 +10,7 @@ function acceptItem(root: Engine, entity: Engine, index: number, item: Engine): 
     if (entity.components.Hub) return item?.getItemType() === "shape" && !!root.hubGoals.handleDefinitionDelivered(item.definition);
     const machine = machineOf(entity)!;
     if (entity.components.Miner) {
-        if (!entity.components.Miner.chainable || index !== 0 || machine.inputs[0]) return false;
+        if (!entity.components.Miner.chainable || index < 0 || index >= entity.components.ItemAcceptor.slots.length || machine.inputs[0]) return false;
         machine.inputs[0] = item; return true;
     }
     if (MACHINES.some(spec => spec.id === machine.kind)) {
