@@ -17,7 +17,7 @@ function committedSource(root: string): Commit {
     if (git(root, ["status", "--porcelain", "--untracked-files=all"])) throw new Error("请先提交本次改动，再执行 publish；工作区还有未提交文件");
     const branch = git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
     const commit_hash = git(root, ["rev-parse", "HEAD"]), commit_subject = git(root, ["log", "-1", "--format=%s"]);
-    const commit_detail = git(root, ["log", "-1", "--format=%b"]) || commit_subject;
+    const commit_detail = git(root, ["log", "-1", "--format=%b"]);
     return { branch, commit_hash, commit_subject, commit_detail };
 }
 export async function preparePublication(root: string, mod: string): Promise<Publication> {
@@ -58,6 +58,9 @@ export async function publishArtifact(root: string, artifact: Artifact, publicat
     if (current.commit_hash !== commit.commit_hash || current.branch !== commit.branch) throw new Error("构建期间 Git 提交或分支发生变化；请重新发布");
     const name = path.basename(filename), payload = {
         timestamp: new Date().toISOString(), project_id: "mlj_shapez_mods", ...commit,
+        // QQ 接口要求非空正文；单行提交只放入正文，避免标题被展示两遍。
+        commit_subject: commit.commit_detail ? commit.commit_subject : "",
+        commit_detail: commit.commit_detail || commit.commit_subject,
         files: [{ path: filename, name, sha256: artifact.sha256, targets: [groupId], folder_id: folderId }],
     };
     const record = path.join(root, "build", `qq-publish-${name}`);
