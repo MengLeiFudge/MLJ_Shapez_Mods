@@ -36,7 +36,7 @@ export function installIntegration(mod: Engine): void {
     });
     patch(mod, game.BufferMaintainer, "getForKey", function (original, args) {
         const options = args[0];
-        return options.key === "hub" ? original({ ...options, subKey: `${options.subKey}/${progress(this.root).target.key}` }) : original(...args);
+        return options.key === "hub" ? original({ ...options, subKey: `${options.subKey}/${progress(this.root).target.key}/${progress(this.root).goals[0]!.required}` }) : original(...args);
     });
     patch(mod, game.RegularGameMode, "getLevelDefinitions", function () {
         return [...campaign().map(stage => ({ shape: stage.goals[0]!.shape.key, required: stage.goals[0]!.required, reward: game.enumHubGoalRewards.no_reward, throughputOnly: false })),

@@ -1,5 +1,5 @@
 import { Shape } from "./shape.ts";
-import { generateOrder, type Order } from "./orders.ts";
+import { generateOrder, TARGET_REQUIRED, MANUAL_TARGET_REQUIRED, type Order } from "./orders.ts";
 import { campaign, unlockStage, type Milestone } from "./campaign.ts";
 export interface ActiveGoal { shape: Shape; required: number; delivered: number }
 /** 教学短链与单目标自动化共用进度；科研库存独立。 */
@@ -35,8 +35,14 @@ export class Progress {
     }
     refreshTargets(): void {
         const order = generateOrder(this.seed, this.order.id), target = Shape.parse(order.key);
-        if (this.randomTarget.equivalent(target)) order.delivered = this.order.delivered;
+        // 同一目标的交付量和建造后门槛一起保留，读档不能重新获得免操作优惠。
+        if (this.randomTarget.equivalent(target)) { order.delivered = this.order.delivered; order.required = this.order.required }
         this.order = order; this.randomTarget = target; this.revision++;
+    }
+    /** 原版 MAM 判定中的建造、拆除只提高本题门槛；返回是否需要刷新目标显示。 */
+    markManualOperation(): boolean {
+        if (!this.freeplay || this.order.required === MANUAL_TARGET_REQUIRED) return false;
+        this.order.required = MANUAL_TARGET_REQUIRED; this.revision++; return true;
     }
     markBuildingSeen(id: string): void { this.seenBuildings.add(id) }
     canDeliver(shape: Shape): boolean { return shape.whole }
@@ -72,7 +78,7 @@ export class Progress {
             const index = data.campaignIndex as number, unlocked = data.unlockedThrough as number, counts = data.campaignCounts;
             if (!Number.isSafeInteger(index) || index < 0 || index > campaign().length || !Number.isSafeInteger(unlocked) || unlocked < index || unlocked > campaign().length ||
                 !countsValid(counts) || counts.length !== (campaign()[index]?.goals.length ?? 0) || typeof data.introductionSeen !== "boolean" ||
-                !Number.isSafeInteger(order.delivered) || order.delivered < 0 || !Number.isSafeInteger(order.required) || order.required <= order.delivered) throw new Error("Invalid campaign save");
+                !Number.isSafeInteger(order.delivered) || order.delivered < 0 || ![TARGET_REQUIRED, MANUAL_TARGET_REQUIRED].includes(order.required) || order.required <= order.delivered) throw new Error("Invalid campaign save");
             if (campaign()[index]?.goals.every((goal, i) => counts[i]! >= goal.required)) throw new Error("Completed campaign stage in save");
             state.campaignIndex = index; state.unlockedThrough = unlocked; state.campaignCounts = [...counts];
             state.introductionSeen = data.introductionSeen && data.welcomeVersion === 2;

@@ -43,6 +43,10 @@ export function installPersistence(mod: Engine): void {
         refreshGoal(root);
     });
     mod.signals.gameStarted.add((root: Engine) => {
+        // 原版 AchievementProxy.onMamFailure 只监听实体新增与销毁。开始游玩后再挂接，跳过载入建图。
+        const onManualOperation = (): void => { if (progress(root).markManualOperation()) refreshGoal(root) };
+        root.signals.entityAdded.add(onManualOperation);
+        root.signals.entityDestroyed.add(onManualOperation);
         if (migrated.delete(root)) root.hud.signals.notification.dispatch(text(root, "mam.migrated"), game.enumNotificationType.info);
         const state = progress(root);
         if (!state.introductionSeen) {

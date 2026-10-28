@@ -1,7 +1,8 @@
 import { Shape, HUES, RAW_SHAPES, paint, type Dye } from "./shape.ts";
 import { open, erase, sculpt, planForTarget } from "./crafting.ts";
 export const GENERATOR_VERSION = 7;
-export const TARGET_REQUIRED = 1000;
+export const TARGET_REQUIRED = 100;
+export const MANUAL_TARGET_REQUIRED = 1000;
 export class Random {
     private state: number;
     constructor(seed: string | number) {
