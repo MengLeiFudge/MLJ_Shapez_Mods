@@ -1,4 +1,4 @@
-import { isColor, decodeColor, PIECES, COLOR_HEX, type Color, type Piece } from "../domain/shape.ts";
+import { isColor, decodeColor, PIECES, COLORS, COLOR_HEX, type Color, type Piece } from "../domain/shape.ts";
 import { game, patch, boolItem, inputPin, type Engine } from "./api.ts";
 import { colorCode, engineColor } from "./shapes.ts";
 export type ScalarKind = "integer" | "color" | "piece";
@@ -47,6 +47,17 @@ export function installScalars(mod: Engine): void {
     mod.modInterface.registerItem(ScalarItem, (data: string) => {
         const item = new ScalarItem(), error = item.deserialize(data); if (error) throw new Error(error);
         return item.kind === "color" ? colorSignal(item.value as Color) : item;
+    });
+    const colorOrder = new Map(COLORS.map((color, index) => [engineColor(color), index]));
+    // 只重排常量选择器中的颜色项，布尔与图形位置不变；其他模组的颜色排在十五态之后。
+    patch(mod, game.FormElementItemChooser, "bindEvents", function (original, args) {
+        if (this.id === "signalItem") {
+            const colors = (this.items as Engine[]).filter(item => item.getItemType() === "color")
+                .sort((a, b) => (colorOrder.get(a.color) ?? COLORS.length) - (colorOrder.get(b.color) ?? COLORS.length));
+            let index = 0;
+            this.items = (this.items as Engine[]).map(item => item.getItemType() === "color" ? colors[index++]! : item);
+        }
+        return original(...args);
     });
     // 原版常量编辑器继续处理布尔、原色和图形；只补充模组标量短码。
     patch(mod, game.HUDConstantSignalEdit, "parseSignalCode", function (original, args) {

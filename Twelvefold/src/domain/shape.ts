@@ -3,7 +3,7 @@ export const PIECES = ["E", "N", "D", "A"] as const;
 export type Piece = (typeof PIECES)[number];
 export const HUES = ["r", "g", "b", "y", "c", "p", "w"] as const;
 export type Dye = (typeof HUES)[number];
-export const COLORS = ["u", ...HUES, "R", "G", "B", "Y", "C", "P", "W"] as const;
+export const COLORS = ["u", "r", "R", "g", "G", "b", "B", "c", "C", "p", "P", "y", "Y", "w", "W"] as const;
 export type Color = (typeof COLORS)[number];
 
 /** seam 是本角与逆时针前角间的缝；空角仅用于分析信号。 */
