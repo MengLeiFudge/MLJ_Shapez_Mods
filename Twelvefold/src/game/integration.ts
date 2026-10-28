@@ -70,8 +70,10 @@ export function installIntegration(mod: Engine): void {
     patch(mod, game.HubGoals, "getProcessorBaseSpeed", function (_original, args) {
         const type = args[0], types = game.enumItemProcessorTypes;
         if ([types.hub, types.trash, types.goal].includes(type)) return 1e9;
-        const category = [types.balancer, types.reader].includes(type) ? "belt"
-            : [types.mixer, types.painter, types.painterDouble, types.painterQuad].includes(type) ? "painting" : "processing";
+        // 原版平衡器按两倍带速调度，避免两路错峰来料只能共用一条带的处理额度。
+        if (type === types.balancer) return 2 * this.getBeltBaseSpeed();
+        if (type === types.reader) return this.getBeltBaseSpeed();
+        const category = [types.mixer, types.painter, types.painterDouble, types.painterQuad].includes(type) ? "painting" : "processing";
         return BASE_BELT_SPEED * upgradeMultiplier(this.root, category);
     });
     patch(mod, game.HubGoals, "handleDefinitionDelivered", function (_original, args) {

@@ -7,28 +7,17 @@ import { registerBuilding } from "./buildings.ts";
 
 import { progress } from "./state.ts";
 import { itemShape } from "./shapes.ts";
-import type { MachineSystem } from "./machine-system.ts";
 const byKind = new Map(specs.map(spec => [spec.kind, spec]));
 const hyper = (kind: string): boolean => kind.startsWith("hyper");
-/** 输出缓存空闲与下游可接受分开判断，轮询物流跳过已堵塞端口。 */
+/** 先填充空闲出口，出料动画与下游腾位并行；实际交接由原版出口检查背压。 */
 export function canOutput(root: Engine, entity: Engine, index: number, item: Engine): boolean {
     const slot = entity.components.ItemEjector?.slots[index];
     if (!slot || slot.item) return false;
-    if (slot.cachedBeltPath) return slot.cachedBeltPath.spacingToFirstItem >= game.globalConfig.itemSpacingOnBelts;
+    if (slot.cachedBeltPath) return true;
     const target = slot.cachedTargetEntity, dest = slot.cachedDestSlot;
     if (!target || !dest || !target.components.ItemAcceptor.canAcceptItem(dest.index, item)) return false;
     if (target.components.Hub) { const shape = itemShape(item); return item.getItemType() === "shape" && (!shape || progress(root).canDeliver(shape)) }
-    const machine = machineOf(target);
-    if (target.components.Miner) return !!target.components.Miner.chainable && !!machine && !machine.inputs[0];
-    if (machine) {
-        const logistics: LogisticsSystem = root.systemMgr.systems.twelvefoldLogistics;
-        return byKind.has(machine.kind) ? logistics.canAccept(target, dest.index) : (root.systemMgr.systems.twelvefoldMachines as MachineSystem).canAccept(target, dest.index, item);
-    }
-    if (target.components.Belt) return target.components.Belt.assignedPath.canAcceptItem();
-    if (target.components.Storage) return target.components.Storage.canAcceptItem(item);
-    if (target.components.UndergroundBelt) return target.components.UndergroundBelt.mode === game.enumUndergroundBeltMode.sender && target.components.UndergroundBelt.pendingItems.length === 0;
-    const processor = target.components.ItemProcessor;
-    return !!processor && !processor.inputSlots.has(dest.index) && root.systemMgr.systems.itemProcessor.checkRequirements(target, item, dest.index);
+    return true;
 }
 export class LogisticsSystem extends game.GameSystemWithFilter {
     private graph = new Map<number, Engine[]>();
@@ -44,8 +33,10 @@ export class LogisticsSystem extends game.GameSystemWithFilter {
         const entities = (this.allEntities as Engine[]).filter(entity => byKind.has(machineOf(entity)!.kind));
         for (const entity of entities) {
             const machine = machineOf(entity)!, spec = byKind.get(machine.kind)!;
-            machine.transportCredit = Math.min(hyper(machine.kind) ? 3 : 1, machine.transportCredit + delta * rate * (hyper(machine.kind) ? 3 : 1));
-            machine.channelCredits = machine.channelCredits.map(value => Math.min(1, value + delta * rate));
+            const lanes = hyper(machine.kind) ? 3 : 1;
+            // 先限制积存额度，再加入本帧时间，保留跨越发货时刻的零头。
+            machine.transportCredit = Math.min(lanes, machine.transportCredit) + delta * rate * lanes;
+            machine.channelCredits = machine.channelCredits.map(value => Math.min(1, value) + delta * rate);
             if (!state.isBuildingUnlocked(spec.kind)) continue;
             if (machine.kind === "hyperline" || machine.kind === "hyperIn") continue;
             if (machine.kind === "crossing") {
@@ -127,7 +118,7 @@ export class LogisticsSystem extends game.GameSystemWithFilter {
                 const index = (start + offset) % machine.inputs.length, item = machine.inputs[index]; if (!item) continue;
                 for (let n = 0; n < exits.length; n++) {
                     const target = exits[(this.exitCursor + n) % exits.length]!, dest = machineOf(target)!, free = dest.inputs.findIndex(value => !value);
-                    if (free < 0 || !target.components.ItemEjector.slots.some((_: Engine, output: number) => dest.channelCredits[output]! >= 1 && canOutput(this.root, target, output, item))) continue;
+                    if (free < 0) continue;
                     const route = this.path(source, target);
                     if (!route || route.slice(0, -1).some(node => machineOf(node)!.transportCredit < 1)) continue;
                     for (const node of route.slice(0, -1)) machineOf(node)!.transportCredit--;

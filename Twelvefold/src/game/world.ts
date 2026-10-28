@@ -51,7 +51,8 @@ export function installWorld(mod: Engine): void {
             const ore = miner.cachedMinedItem;
             // 转运与出口背压不暂停开采计时；完成一轮后等待，避免堵塞期间积累多轮产量。
             if (ore && machine.progress < 1) machine.progress += delta * this.root.hubGoals.getMinerBaseSpeed();
-            machine.transportCredit = Math.min(1, machine.transportCredit + delta * rate);
+            // 保留本帧越过一个传送带周期的余量，串联转运不因逐帧截断而降速。
+            machine.transportCredit = Math.min(1, machine.transportCredit) + delta * rate;
             if (ejector.slots[0].item) continue;
             const transit = machine.inputs[0] ?? miner.itemChainBuffer[0];
             if (transit) {
