@@ -1,8 +1,8 @@
 export const SLOT_COUNT = 12;
 export const PIECES = ["E", "N", "D", "A"] as const;
 export type Piece = (typeof PIECES)[number];
-export const HUES = ["r", "g", "b", "y", "c", "p", "w"] as const;
-export type Dye = (typeof HUES)[number];
+export const DYES = ["r", "g", "b"] as const;
+export type Dye = (typeof DYES)[number];
 export const COLORS = ["u", "r", "g", "b", "c", "p", "y", "w"] as const;
 export type Color = (typeof COLORS)[number];
 
@@ -15,7 +15,7 @@ export const COLOR_HEX: Record<Color, string> = {
 export const mod12 = (n: number): number => ((n % SLOT_COUNT) + SLOT_COUNT) % SLOT_COUNT;
 const isPiece = (value: string): value is Piece => (PIECES as readonly string[]).includes(value);
 export const isColor = (value: unknown): value is Color => typeof value === "string" && (COLORS as readonly string[]).includes(value);
-export const isDye = (value: unknown): value is Dye => typeof value === "string" && (HUES as readonly string[]).includes(value);
+export const isDye = (value: unknown): value is Dye => typeof value === "string" && (DYES as readonly string[]).includes(value);
 export const dyeHue = (color: unknown): Dye | null => typeof color === "string" && isDye(color.toLowerCase()) ? color.toLowerCase() as Dye : null;
 /** 旧深浅色折叠到同一色相，旧偏色迁移到最近的 RGB 组合色。 */
 export function decodeColor(code: string): Color | null {

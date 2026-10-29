@@ -69,7 +69,7 @@ export class TwelvefoldToolbar extends game.BaseHUDPart {
         return ids.map(id => BUILDING_BY_ID.get(id)!).filter(entry => {
             const meta = metaFor(entry);
             // 沙盒模式+通过游戏的排除规则开放原版生成器；无需依赖模组加载顺序。
-            return state.isBuildingUnlocked(entry.id) && meta.getIsUnlocked(this.root) && !this.root.gameMode.isBuildingExcluded(meta.constructor);
+            return state.isBuildingUnlocked(entry.id, this.root.hubGoals.upgradeLevels) && meta.getIsUnlocked(this.root) && !this.root.gameMode.isBuildingExcluded(meta.constructor);
         });
     }
     private current(): BuildingEntry | undefined {

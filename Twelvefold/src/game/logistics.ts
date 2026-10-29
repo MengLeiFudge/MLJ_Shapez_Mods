@@ -37,7 +37,7 @@ export class LogisticsSystem extends game.GameSystemWithFilter {
             // 先限制积存额度，再加入本帧时间，保留跨越发货时刻的零头。
             machine.transportCredit = Math.min(lanes, machine.transportCredit) + delta * rate * lanes;
             machine.channelCredits = machine.channelCredits.map(value => Math.min(1, value) + delta * rate);
-            if (!state.isBuildingUnlocked(spec.kind)) continue;
+            if (!state.isBuildingUnlocked(spec.kind, this.root.hubGoals.upgradeLevels)) continue;
             if (machine.kind === "hyperline" || machine.kind === "hyperIn") continue;
             if (machine.kind === "crossing") {
                 for (let i = 0; i < 2; i++) if (machine.channelCredits[i]! >= 1 && machine.inputs[i] && canOutput(this.root, entity, i, machine.inputs[i]) && entity.components.ItemEjector.tryEject(i, machine.inputs[i])) {
@@ -67,7 +67,7 @@ export class LogisticsSystem extends game.GameSystemWithFilter {
     }
     canAccept(entity: Engine, index: number): boolean {
         const machine = machineOf(entity), spec = machine && byKind.get(machine.kind);
-        if (!machine || !spec || !progress(this.root).isBuildingUnlocked(spec.kind) || index < 0 || index >= spec.inputs.length) return false;
+        if (!machine || !spec || !progress(this.root).isBuildingUnlocked(spec.kind, this.root.hubGoals.upgradeLevels) || index < 0 || index >= spec.inputs.length) return false;
         if (machine.kind === "hyperIn") return machine.channelCredits[index]! >= 1 && machine.inputs.some(value => !value);
         return !machine.inputs[index];
     }

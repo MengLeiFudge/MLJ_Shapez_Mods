@@ -56,7 +56,7 @@ export const CATEGORIES: readonly BuildingCategory[] = [
     { id: "transport", digit: 2, accent: "#659fa6", buildings: ["belt", "balancer", "merger", "splitter", "merge", "split", "crossing", "tunnel1", "tunnel2", "smartTunnel", "hyperline", "hyperIn", "hyperOut", "storage", "nativeFilter", "reader"] },
     { id: "cutting", digit: 3, accent: "#c38578", buildings: ["templateCut", "templateErase", "seamCut", "seamErase", "trimLeft"] },
     { id: "rotation", digit: 4, accent: "#c38578", buildings: ["rotate", "rotate2", "rotate3", "rotate6"] },
-    { id: "coloring", digit: 5, accent: "#c68da4", buildings: ["mixer", "seepPaint"] },
+    { id: "coloring", digit: 5, accent: "#c68da4", buildings: ["seepPaint"] },
     { id: "wiring", digit: 6, accent: "#60ac95", buildings: ["wire", "wireSecond", "wireTunnel"] },
     { id: "control", digit: 7, accent: "#c6a569", buildings: ["nativeConstant", "lever", "nativeTransistor", "nativeDisplay", "nativeCompare"] },
     { id: "logic", digit: 8, accent: "#60ac95", icon: "logic_gate", buildings: ["nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor", "maskAnd", "maskOr", "maskNot", "integerLess"] },
@@ -76,7 +76,6 @@ export const CLASSIC_GROUPS: Record<"regular" | "wires", readonly ToolbarGroup[]
         { digit: 4, buildings: ["miner"] },
         { digit: 5, buildings: ["templateCut", "templateErase", "seamCut", "seamErase"] },
         { digit: 6, buildings: ["rotate", "rotate2", "rotate3", "rotate6"] },
-        { digit: 7, buildings: ["mixer"] },
         { digit: 8, buildings: ["trimLeft"] },
         { digit: 9, buildings: ["seepPaint"] },
         { digit: 0, buildings: ["trash"] },
@@ -120,7 +119,7 @@ const machine = (spec: MachineSpec): BuildingEntry => {
 export const BUILDINGS: readonly BuildingEntry[] = [
     native("belt", "belt"), native("balancer", "balancer", "default", 2), native("merger", "balancer", "merger"), native("splitter", "balancer", "splitter"),
     native("tunnel1", "underground_belt"), native("tunnel2", "underground_belt", "tier2"), { ...native("storage", "storage", "default", 2), height: 2 }, native("miner", "miner"),
-    native("mixer", "mixer", "default", 2), native("itemProducer", "item_producer"), native("smartTunnel", "underground_belt", "twelvefoldSmart"),
+    native("itemProducer", "item_producer"), native("smartTunnel", "underground_belt", "twelvefoldSmart"),
     { ...native("trash", "trash"), outputs: [], label: "×" },
     native("wire", "wire", "default", 1, 3), native("wireSecond", "wire", "second", 1, 3), native("wireTunnel", "wire_tunnel", "default", 1, 3),
     native("nativeFilter", "filter", "default", 2), native("reader", "reader"), native("nativeDisplay", "display"), native("lever", "lever"),
@@ -155,7 +154,7 @@ export function isCircuitRelated(entry: BuildingEntry): boolean {
     return entry.layer === "wires" || entry.kind === "circuit" || entry.signals.length > 0 || !!entry.placementLayers?.includes("wires");
 }
 /** 其余原版建筑的水平接口对称，反射可由朝向表示；这些建筑另需独立镜像态。 */
-const NATIVE_MIRRORS = ["merger", "splitter", "nativeTransistor", "nativeFilter", "storage", "reader", "mixer"];
+const NATIVE_MIRRORS = ["merger", "splitter", "nativeTransistor", "nativeFilter", "storage", "reader"];
 export function hasMirror(entry: BuildingEntry): boolean { return entry.kind !== "native" || NATIVE_MIRRORS.includes(entry.id) }
 export function mirrorChangesPorts(entry: BuildingEntry): boolean {
     if (entry.kind === "native") return NATIVE_MIRRORS.includes(entry.id);

@@ -1,10 +1,10 @@
 {
   "id": "mlj-twelvefold",
   "name": "Twelvefold MAM / 十二工坊",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "author": "MengLei",
   "website": "https://github.com/MengLeiFudge",
-  "description": "Twelve-corner RGB automation with signal-controlled cutters and whole-shape mask circuits. Five MAM difficulties of ten levels each lead to endless difficulty six. Every target admits a direct construction. Includes teaching milestones, optional speed research and migration of MAM saves from 0.2.0 onwards.",
+  "description": "Twelve-corner automation using only red, green and blue dyes. Six milestones teach the rules in twelve targets; 36 side-challenge shapes unlock utility buildings and raise belt speed from 2.5/s to 30/s. Freeplay starts at level 1 with five ten-level difficulties and an endless sixth. Includes signal-controlled cutters and whole-shape circuits.",
   "minimumGameVersion": ">=1.5.6",
   "settings": { "toolbarMode": "categorized" },
   "doesNotAffectSavegame": false

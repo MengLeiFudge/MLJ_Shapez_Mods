@@ -4,9 +4,9 @@ import { colorCode, engineColor } from "./colors.ts";
 
 /** 原版中被十二角加工替代的建筑；保留引擎定义，只排除放置与旧档实体。 */
 export const REPLACED_BUILDINGS = [game.MetaCutterBuilding, game.MetaRotaterBuilding, game.MetaStackerBuilding,
-    game.MetaPainterBuilding, game.MetaVirtualProcessorBuilding, game.MetaAnalyzerBuilding];
+    game.MetaPainterBuilding, game.MetaVirtualProcessorBuilding, game.MetaAnalyzerBuilding, game.MetaMixerBuilding];
 const retiredIds = [
-    "tf_machine_paint", "tf_machine_swap", "tf_node_simulateSwap", "tf_node_target2",
+    "tf_machine_paint", "tf_machine_swap", "tf_node_simulateSwap", "tf_node_target2", "tf_native_mixer_mirror",
     ...["priority", "filter", "smartTunnelIn", "smartTunnelOut"].map(id => `tf_logistics_${id}`),
     ...["shapeConstant", "boolConstant", "compare", "and", "or", "not", "sensor", "display", "integerConstant", "colorConstant", "pieceConstant",
         "layerCount", "takeLayer", "takeSlot", "add", "subtract", "multiply", "divide", "modulo", "less", "greater", "select", "register", "rising", "orderSource", "orderRegister",

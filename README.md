@@ -2,7 +2,7 @@
 
 面向 shapez（第一代）的独立模组仓库，使用 TypeScript 开发，输出游戏可加载的 JavaScript。按模组分目录、共用 AfterBuildEvent 和版本化 ModZips 的组织方式参考 MLJ_DSPmods。
 
-当前模组为 **十二工坊 MAM / Twelvefold**，标识 `mlj-twelvefold`，面向shapez第一代1.5.6，版本见 `Twelvefold/mod.json`。基础教学后挑战六档MAM：前五档各10关，第51关起无限第六档。RGB叠色配合整图模板切割和选区电路，目标均有直接构造工艺。F支线科研提供有限统一提速。玩法合同见 [NEW-MOD-DESIGN.md](NEW-MOD-DESIGN.md)，安装与玩法见 [Twelvefold/README.md](Twelvefold/README.md)。旧版保存在 [reference/Twelvefold-0.1.0](reference/Twelvefold-0.1.0/README.md)。
+当前模组为 **十二工坊 MAM / Twelvefold**，标识 `mlj-twelvefold`，面向shapez第一代1.5.6，版本见 `Twelvefold/mod.json`。六个里程碑共12个主线目标，另有36个困难支线作品。三原色复染配合整图模板切割和选区电路；自由模式从关卡1开始，前五档各10关，第51关起无限第六档。F支线解锁辅助建筑，并将基准带速从2.5/s提升至30/s。玩法合同见 [NEW-MOD-DESIGN.md](NEW-MOD-DESIGN.md)，安装与玩法见 [Twelvefold/README.md](Twelvefold/README.md)。旧版保存在 [reference/Twelvefold-0.1.0](reference/Twelvefold-0.1.0/README.md)。
 
 ## 仓库结构
 
@@ -42,7 +42,7 @@ npm run pack -- --mod Twelvefold
 
 ## 实现与验证边界
 
-Twelvefold实现单层十二角、RGB叠色、模板切割／消缝和整图选区电路。每道新MAM目标默认100件，本关建造或拆除后提高到1000件。生成器按六档固定构造规则核对可制作性，详见 [直接构造工艺](Twelvefold/mam/FIXED-ROUTE.md)。科研四组各三档，统一提速至多2.2倍。存档v6兼容0.2.0起的MAM；旧目标重置、建筑库存保留，深浅色归并为RGB色相。
+Twelvefold实现单层十二角、RGB叠色、模板切割／消缝和整图选区电路。每道新MAM目标默认100件，本关建造或拆除后提高到1000件。生成器按六档固定构造规则核对可制作性，详见 [直接构造工艺](Twelvefold/mam/FIXED-ROUTE.md)。支线四组各三档，绝对速率与建筑奖励由research.ts定义。存档v7兼容0.2.0起的MAM；0.4自由模式保留当前进度，旧教学重新开始并保留工具。混色器及内部物料在载入时移除，其余建筑库存保留。
 
 通用界面保留shapez1.5.6的24语言资源和静态键校验。新机制及教学文案位于 `i18n/mam.ts`、`i18n/teaching.ts`、`i18n/progression.ts`、`i18n/automation.ts`，提供简体中文和英文，其他语言回退英文。
 

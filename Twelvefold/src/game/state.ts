@@ -1,5 +1,5 @@
 import { Progress } from "../domain/progress.ts";
-import { researchMultiplier } from "../domain/research.ts";
+import { researchSpeed, RESEARCH_SPEEDS } from "../domain/research.ts";
 import type { SpeedCategory } from "../domain/content.ts";
 import { installSaveCleanup } from "./save-cleanup.ts";
 import { game, patch, type Engine } from "./api.ts";
@@ -12,9 +12,9 @@ export function progress(root: Engine): Progress {
     if (!state) { state = new Progress(root.map?.seed ?? 0); states.set(root, state) }
     return state;
 }
-/** 各支线奖励同等提升所有机器；倍率从原版保存的科研等级直接计算。 */
+/** 领域层保存绝对速率；这里换算为既有加工调度需要的相对系数。 */
 export function upgradeMultiplier(root: Engine, _category: SpeedCategory): number {
-    return researchMultiplier(root.hubGoals.upgradeLevels);
+    return researchSpeed(root.hubGoals.upgradeLevels) / RESEARCH_SPEEDS[0];
 }
 /** 中心与左侧卡片只显示当前短链节点或唯一随机目标。 */
 export function refreshGoal(root: Engine, goals: Engine = root.hubGoals): void {
@@ -25,6 +25,7 @@ export function refreshGoal(root: Engine, goals: Engine = root.hubGoals): void {
     game.T.storyRewards.tf_current = { title: text(root, state.freeplay ? "campaign.freeplayReward" : `campaign.reward.${state.milestone!.id}`) };
     goals.currentGoal = { definition: toDefinition(goal.shape), required: goal.required, reward: "tf_current", throughputOnly: false };
     root.hud?.parts?.pinnedShapes?.rerenderFull();
+    if (root.hud?.parts?.shop?.upgradeToElements) root.hud.parts.shop.rerenderFull();
 }
 export function installPersistence(mod: Engine): void {
     installSaveCleanup(mod);
@@ -39,7 +40,7 @@ export function installPersistence(mod: Engine): void {
         if (!saved) throw new Error(text(root, "ui.newSave"));
         try { states.set(root, Progress.restore(saved)) }
         catch (error) { throw Object.assign(new Error(text(root, "ui.newSave")), { cause: error }) }
-        if (saved.version !== 6) migrated.add(root);
+        if (saved.version !== 7) migrated.add(root);
         refreshGoal(root);
     });
     mod.signals.gameStarted.add((root: Engine) => {

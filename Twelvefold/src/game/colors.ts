@@ -7,7 +7,7 @@ const legacy: Record<string, Color> = { orange: "y", light_green: "g", mint: "c"
     tf_deep_red: "r", tf_deep_green: "g", tf_deep_blue: "b", tf_deep_yellow: "y", tf_deep_cyan: "c", tf_deep_purple: "p", tf_deep_white: "w" };
 export const engineColor = (color: Color): string => names[color];
 export const colorCode = (name: string): Color | null => COLORS.find(code => names[code] === name) ?? legacy[name] ?? (typeof name === "string" && /^tf_.$/.test(name) ? decodeColor(name.slice(3)) : null);
-/** 图形与原版混色机共用 RGB 并集；旧颜色名称只作为反序列化别名。 */
+/** 颜色信号保留全部RGB组合；旧颜色名称只作为反序列化别名，染料入口另限三原色。 */
 export function installColors(mod: Engine): void {
     const configure = (): void => {
         for (const color of COLORS) {

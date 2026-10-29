@@ -1,12 +1,12 @@
 import { Shape, RAW_SHAPES } from "../domain/shape.ts";
 import { TARGET_REQUIRED } from "../domain/orders.ts";
-import { researchUpgrades, researchMultiplier, RESEARCH_CATEGORIES, RESEARCH_TIERS } from "../domain/research.ts";
+import { researchUpgrades, researchSpeed, completedResearch, RESEARCH_SPEEDS, RESEARCH_CATEGORIES, RESEARCH_TIERS } from "../domain/research.ts";
 import { campaign } from "../domain/campaign.ts";
-import { BUILDINGS, catalogEntry } from "./catalog.ts";
+import { BUILDINGS, BUILDING_BY_ID, catalogEntry } from "./catalog.ts";
 import { game, patch, type Engine } from "./api.ts";
 import { progress, refreshGoal, upgradeMultiplier } from "./state.ts";
 import { REPLACED_BUILDINGS } from "./save-cleanup.ts";
-import { text } from "../i18n/index.ts";
+import { text, buildingName } from "../i18n/index.ts";
 import { fromDefinition } from "./shapes.ts";
 import { BASE_BELT_SPEED } from "./machine-system.ts";
 import { WorkshopGoalsHUD, CSS } from "./hud.ts";
@@ -30,9 +30,22 @@ export function installIntegration(mod: Engine): void {
     patch(mod, game.HUDShop, "rerenderFull", function (original, args) {
         const goals = this.root.hubGoals;
         for (const category of RESEARCH_CATEGORIES) goals.upgradeLevels[category] = Math.min(goals.upgradeLevels[category] ?? 0, RESEARCH_TIERS);
-        const multiplier = researchMultiplier(goals.upgradeLevels);
-        for (const category of RESEARCH_CATEGORIES) goals.upgradeImprovements[category] = multiplier;
-        return original(...args);
+        const result = original(...args), state = progress(this.root);
+        const rate = researchSpeed(goals.upgradeLevels), next = RESEARCH_SPEEDS[Math.min(12, completedResearch(goals.upgradeLevels) + 1)]!;
+        for (const category of RESEARCH_CATEGORIES) {
+            const entry = this.upgradeToElements[category], tier = researchUpgrades()[category]![goals.upgradeLevels[category]];
+            if (!entry) continue;
+            const speed = text(this.root, tier ? "research.speed" : "research.finished").replace("<current>", String(rate)).replace("<next>", String(next));
+            if (!tier) { entry.elemDescription.textContent = speed; continue }
+            const names = tier.unlocks.map(id => id === "minerChain" ? text(this.root, "research.chainMiner") : buildingName(this.root, BUILDING_BY_ID.get(id)!));
+            const prerequisite = tier.milestone < campaign().length ? text(this.root, `campaign.${campaign()[tier.milestone]!.id}.name`) : text(this.root, "campaign.freeplay");
+            entry.elemDescription.textContent = `${speed}\n${text(this.root, "research.unlocks").replace("<tools>", names.join(" / "))}${state.campaignIndex < tier.milestone ? `\n${text(this.root, "research.requires").replace("<stage>", prerequisite)}` : ""}`;
+        }
+        return result;
+    });
+    patch(mod, game.HubGoals, "canUnlockUpgrade", function (original, args) {
+        const category = args[0], tier = researchUpgrades()[category]?.[this.getUpgradeLevel(category)];
+        return !!tier && progress(this.root).campaignIndex >= tier.milestone && original(...args);
     });
     patch(mod, game.BufferMaintainer, "getForKey", function (original, args) {
         const options = args[0];
@@ -56,6 +69,17 @@ export function installIntegration(mod: Engine): void {
     });
     // 原版 HubSystem.update 只写中心目标信号，移除端口后无需更新。
     patch(mod, game.HubSystem, "update", function () {});
+    patch(mod, game.HubSystem, "redrawHubBaseTexture", function (original, args) {
+        const context = args[1] as CanvasRenderingContext2D, fillText = context.fillText, state = progress(this.root);
+        const stageLabel = text(this.root, state.freeplay ? "ui.level" : "ui.milestone");
+        // 只改原版中心的编号与标题，内部关号仍用于引擎进度与存档。
+        context.fillText = function (label, x, y, maxWidth) {
+            const value = x === 27 && y === 32 ? String(state.freeplay ? state.order.id : state.campaignIndex + 1)
+                : x === 27 && y === 22 ? stageLabel : label;
+            if (maxWidth === undefined) fillText.call(this, value, x, y); else fillText.call(this, value, x, y, maxWidth);
+        };
+        try { return original(...args) } finally { context.fillText = fillText }
+    });
     patch(mod, game.GameMode, "getBlueprintShapeKey", function () { return RAW_SHAPES[0].key });
     patch(mod, game.HubGoals, "computeNextGoal", function () {
         const state = progress(this.root);
@@ -99,19 +123,20 @@ export function installIntegration(mod: Engine): void {
     for (const id of nativeIds) {
         const meta = game.gMetaBuildingRegistry.findById(id);
         patch(mod, meta.constructor, "getIsUnlocked", function (original, args) {
-            return original(...args) && BUILDINGS.some(entry => entry.metaId === id && progress(args[0]).isBuildingUnlocked(entry.id));
+            return original(...args) && BUILDINGS.some(entry => entry.metaId === id && progress(args[0]).isBuildingUnlocked(entry.id, args[0].hubGoals.upgradeLevels));
         });
         patch(mod, meta.constructor, "getAvailableVariants", function (original, args) {
+            if (id === "miner") return [progress(args[0]).isBuildingUnlocked("minerChain", args[0].hubGoals.upgradeLevels) ? "chainable" : "default"];
             return original(...args).filter((variant: string) => {
                 const entry = catalogEntry(id, variant);
-                return !entry || progress(args[0]).isBuildingUnlocked(entry.id);
+                return !entry || progress(args[0]).isBuildingUnlocked(entry.id, args[0].hubGoals.upgradeLevels);
             });
         });
     }
     mod.signals.gameInitialized.add((root: Engine) => root.signals.prePlacementCheck.add((entity: Engine) => {
         const component = entity.components.StaticMapEntity;
         const entry = catalogEntry(component.getMetaBuilding().getId(), component.getVariant());
-        if (entry && !progress(root).isBuildingUnlocked(entry.id)) return game.STOP_PROPAGATION;
+        if (entry && !progress(root).isBuildingUnlocked(entry.id, root.hubGoals.upgradeLevels)) return game.STOP_PROPAGATION;
     }));
     const excluded = REPLACED_BUILDINGS;
     for (const meta of excluded) patch(mod, meta, "getIsUnlocked", function () { return false });

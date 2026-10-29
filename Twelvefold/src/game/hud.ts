@@ -5,7 +5,7 @@ import { difficultyForLevel } from "../domain/orders.ts";
 const element = <K extends keyof HTMLElementTagNameMap>(tag: K, parent: Node, label?: string, className?: string): HTMLElementTagNameMap[K] => {
     const node = document.createElement(tag); if (label !== undefined) node.textContent = label; if (className) node.className = className; parent.appendChild(node); return node;
 };
-export const CSS = `.tf-milestone-heading{font:inherit;max-width:calc(140px * var(--ui-scale));margin-bottom:calc(8px * var(--ui-scale));color:var(--tf-fg)}`;
+export const CSS = `.tf-milestone-heading{font:inherit;max-width:calc(140px * var(--ui-scale));margin-bottom:calc(8px * var(--ui-scale));color:var(--tf-fg);white-space:pre-line}#ingame_HUD_Shop .content .upgrade{height:auto;min-height:calc(110px * var(--ui-scale));grid-template-rows:auto auto auto;grid-row-gap:calc(6px * var(--ui-scale))}#ingame_HUD_Shop .content .upgrade .description{white-space:pre-line;grid-column:1/4;grid-row:2/3;justify-self:start}`;
 /** 沿用原版卡片显示教学目标或随机单目标，手动固定的图形照常保留。 */
 export class WorkshopGoalsHUD extends game.HUDPinnedShapes {
     private heading?: HTMLElement;
@@ -24,17 +24,18 @@ export class WorkshopGoalsHUD extends game.HUDPinnedShapes {
         const state = progress(this.root), goals = state.goals;
         if (state.milestone) {
             this.heading = element("span", this.element, text(this.root, `campaign.${state.milestone.id}.name`), "tf-milestone-heading");
+            this.heading.title = text(this.root, `campaign.hint.${state.milestone.id}.${state.step}`);
         } else {
             const difficulty = difficultyForLevel(state.order.id);
             const step = difficulty === 6 ? text(this.root, "difficulty.endless") : text(this.root, "difficulty.step").replace("<step>", String((state.order.id - 1) % 10 + 1));
-            this.heading = element("span", this.element, `${text(this.root, `difficulty.${difficulty}`)} · ${step}`, "tf-milestone-heading");
+            this.heading = element("span", this.element, `${text(this.root, "ui.freeplayLevel").replace("<level>", String(state.order.id))}\n${text(this.root, `difficulty.${difficulty}`)} · ${step}`, "tf-milestone-heading");
             this.heading.title = text(this.root, "help.automation");
         }
         goals.forEach(goal => {
             this.internalPinShape({ key: goal.shape.key, canUnpin: false, className: "goal", throughputOnly: false });
             const handle = this.handles[this.handles.length - 1];
             const label = state.freeplay ? text(this.root, "ui.target") : `${state.step + 1}/${state.milestone!.goals.length}`;
-            handle.element.title = state.freeplay ? `${label} · MAM ${state.order.id}` : `${label} · ${text(this.root, `campaign.${state.milestone!.id}.name`)}`;
+            handle.element.title = state.freeplay ? text(this.root, "ui.freeplayLevel").replace("<level>", String(state.order.id)) : text(this.root, `campaign.hint.${state.milestone!.id}.${state.step}`);
             const quota = handle.element.querySelector(".goalLabel");
             if (quota) quota.textContent = `${label} / ${game.formatBigNumber(goal.required)}`;
         });
