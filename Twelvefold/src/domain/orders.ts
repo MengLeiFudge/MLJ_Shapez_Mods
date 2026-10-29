@@ -1,6 +1,7 @@
-import { Shape, HUES, RAW_SHAPES, paint, type Dye } from "./shape.ts";
-import { open, erase, sculpt, planForTarget } from "./crafting.ts";
-export const GENERATOR_VERSION = 7;
+import { Shape, BIT_COLORS, COLOR_BITS, type Piece } from "./shape.ts";
+import { planForTarget, craftPlan, type Difficulty } from "./crafting.ts";
+export type { Difficulty } from "./crafting.ts";
+export const GENERATOR_VERSION = 8;
 export const TARGET_REQUIRED = 100;
 export const MANUAL_TARGET_REQUIRED = 1000;
 export class Random {
@@ -20,33 +21,37 @@ export class Random {
     pick<T>(values: readonly T[]): T { if (!values.length) throw new Error("Empty random selection"); return values[this.int(values.length)]! }
 }
 export interface Order { id: number; key: string; delivered: number; generator: number; required: number }
-export type Difficulty = 1 | 2 | 3 | 4;
-/** 随机序号独立于教学关数；后期也不增加颜色历史或加工轮数。 */
-export function difficultyForLevel(id: number): Difficulty { return id <= 10 ? 1 : id <= 25 ? 2 : id <= 50 ? 3 : 4 }
+/** 教学之后的 MAM：前五档各十题，第五十题之后永久使用第六档。 */
+export function difficultyForLevel(id: number): Difficulty { return Math.min(6, Math.floor((id - 1) / 10) + 1) as Difficulty }
+/** 各档的构造种子都超出前一档的固定工艺；变体仍须通过本档直接构造。 */
+const SEEDS = [
+    "nudunbdbdbDbabNbEbAbnbnb", "dcacAcageunudunuaueuduau", "AyaynynueuNydydrdudyayny",
+    "nwabnueunuduaueunbncaunu", "arnungacdbnunudrnrapDwnw", "DuNgdyDueuaununparEbDwEc",
+] as const;
 export function generateOrder(seed: number, id: number): Order {
     if (!Number.isSafeInteger(id) || id < 1) throw new Error("Invalid order id");
-    const stage = difficultyForLevel(id), random = new Random(`${seed}:${id}:${GENERATOR_VERSION}`);
-    const hue = random.pick<Dye>(stage === 1 ? ["r", "g", "b"] : stage === 2 ? HUES.filter(color => color !== "w") : HUES);
-    const make = (shape: Shape): Order => ({ id, key: shape.rotate(random.int(12)).key, delivered: 0, generator: GENERATOR_VERSION, required: TARGET_REQUIRED });
-    for (let attempt = 0; attempt < 48; attempt++) {
-        // 成组的圆弧、三角与尖角组成连续轮廓，不独立随机每个角。
-        const period = random.pick(["DA", "DNA", "EDA", "EEDA", "EEEDNA"]);
-        const offset = random.int(3), working = random.pick([[0, 3, 6, 9], [0, 4, 8], [0, 2, 6, 8]]).map(i => (i + offset) % 12);
-        const raw = open(RAW_SHAPES[0], ...working);
-        let shape = stage >= 3 ? sculpt(period, paint(raw, hue)) : sculpt(period, raw);
-        shape = paint(shape, hue);
-        if (stage === 2 && random.int(2)) shape = paint(shape, hue);
-        if (stage === 4) shape = erase(shape, ...random.pick([[working[0]!], [working[0]!, working[2]!]]));
-        const colors = shape.layers[0]!.map(slot => slot!.color);
-        if (colors.filter(color => color !== "u").length < 6 || !planForTarget(shape)) continue;
-        if (stage >= 3 && (!colors.includes(hue) || !colors.includes(hue.toUpperCase() as typeof colors[number]))) continue;
-        return make(shape);
+    const difficulty = difficultyForLevel(id), random = new Random(`${seed}:${id}:${GENERATOR_VERSION}`);
+    let target = Shape.parse(SEEDS[difficulty - 1]!);
+    const initial = planForTarget(target, difficulty);
+    if (!initial || craftPlan(target, initial).key !== target.key) throw new Error("Invalid direct-construction seed");
+    for (let attempt = 0; attempt < 64; attempt++) {
+        // 出题端从合法目标逐次变形，拒绝的改动不影响已接受目标；玩家不执行这段搜索。
+        const index = random.int(12), change = random.int(4);
+        const permutation = random.pick([[1, 2, 4], [1, 4, 2], [2, 1, 4], [2, 4, 1], [4, 1, 2], [4, 2, 1]]);
+        const candidate = new Shape([target.layers[0]!.map((slot, i) => {
+            if (change === 3) {
+                const bits = COLOR_BITS[slot!.color], swapped = (bits & 1 ? permutation[0]! : 0) | (bits & 2 ? permutation[1]! : 0) | (bits & 4 ? permutation[2]! : 0);
+                return { ...slot!, color: BIT_COLORS[swapped]! };
+            }
+            if (i !== index) return slot;
+            return { ...slot!, piece: change === 0 ? random.pick<Piece>(["E", "A", "D", "N"]) : slot!.piece,
+                color: change === 1 ? random.pick(BIT_COLORS) : slot!.color, seam: change === 2 ? !slot!.seam : slot!.seam };
+        })]);
+        const plan = planForTarget(candidate, difficulty);
+        if (!plan || plan.steps.length !== (difficulty === 1 ? 1 : difficulty <= 3 ? 2 : 3)) continue;
+        if (difficulty === 2 && plan.steps[0]!.geometry.key === plan.steps[1]!.geometry.key) continue;
+        if ((difficulty > 1 && planForTarget(candidate, (difficulty - 1) as Difficulty)) || craftPlan(candidate, plan).key !== candidate.key) continue;
+        target = candidate;
     }
-    // 六角块的两端深、中间浅，临时中缝消除后留下相邻无色角。
-    const raw = open(RAW_SHAPES[0], 0, 3, 6, 9);
-    let fallback = paint(sculpt("DA", stage >= 3 ? paint(raw, hue) : raw), hue);
-    if (stage === 2) fallback = paint(fallback, hue);
-    if (stage === 4) fallback = erase(fallback, 3, 9);
-    if (!planForTarget(fallback)) throw new Error("Invalid fixed-route fallback");
-    return make(fallback);
+    return { id, key: target.rotate(random.int(12)).key, delivered: 0, generator: GENERATOR_VERSION, required: TARGET_REQUIRED };
 }

@@ -1,6 +1,7 @@
 import { game, type Engine } from "./api.ts";
 import { progress } from "./state.ts";
 import { text } from "../i18n/index.ts";
+import { difficultyForLevel } from "../domain/orders.ts";
 const element = <K extends keyof HTMLElementTagNameMap>(tag: K, parent: Node, label?: string, className?: string): HTMLElementTagNameMap[K] => {
     const node = document.createElement(tag); if (label !== undefined) node.textContent = label; if (className) node.className = className; parent.appendChild(node); return node;
 };
@@ -23,6 +24,11 @@ export class WorkshopGoalsHUD extends game.HUDPinnedShapes {
         const state = progress(this.root), goals = state.goals;
         if (state.milestone) {
             this.heading = element("span", this.element, text(this.root, `campaign.${state.milestone.id}.name`), "tf-milestone-heading");
+        } else {
+            const difficulty = difficultyForLevel(state.order.id);
+            const step = difficulty === 6 ? text(this.root, "difficulty.endless") : text(this.root, "difficulty.step").replace("<step>", String((state.order.id - 1) % 10 + 1));
+            this.heading = element("span", this.element, `${text(this.root, `difficulty.${difficulty}`)} · ${step}`, "tf-milestone-heading");
+            this.heading.title = text(this.root, "help.automation");
         }
         goals.forEach(goal => {
             this.internalPinShape({ key: goal.shape.key, canUnpin: false, className: "goal", throughputOnly: false });

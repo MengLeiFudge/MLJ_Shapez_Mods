@@ -9,7 +9,7 @@ let upgrades: Record<string, ResearchTier[]> | undefined;
 function artwork(period: string, first: Dye, second: Dye, tier: number, offset: number): Shape {
     const raw = open(RAW_SHAPES[0], offset, offset + 6);
     let shape = paint(raw, first);
-    if (tier > 0) shape = paint(shape, first);
+    if (tier > 0) shape = paint(open(shape, offset + 3), first);
     shape = sculpt(period, shape);
     shape = paint(open(shape, offset + 3, offset + 9), second);
     if (tier === 2) {

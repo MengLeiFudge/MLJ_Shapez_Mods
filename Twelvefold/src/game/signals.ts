@@ -49,9 +49,15 @@ export function installScalars(mod: Engine): void {
         return item.kind === "color" ? colorSignal(item.value as Color) : item;
     });
     const colorOrder = new Map(COLORS.map((color, index) => [engineColor(color), index]));
-    // 只重排常量选择器中的颜色项，布尔与图形位置不变；其他模组的颜色排在十五态之后。
+    // 旧颜色别名共用同一物品；选择器去重后按八态顺序显示。
     patch(mod, game.FormElementItemChooser, "bindEvents", function (original, args) {
         if (this.id === "signalItem") {
+            const seen = new Set<string>();
+            this.items = (this.items as Engine[]).filter(item => {
+                if (item.getItemType() !== "color") return true;
+                if (seen.has(item.color)) return false;
+                seen.add(item.color); return true;
+            });
             const colors = (this.items as Engine[]).filter(item => item.getItemType() === "color")
                 .sort((a, b) => (colorOrder.get(a.color) ?? COLORS.length) - (colorOrder.get(b.color) ?? COLORS.length));
             let index = 0;

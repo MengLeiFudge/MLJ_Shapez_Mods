@@ -39,7 +39,7 @@ export function installPersistence(mod: Engine): void {
         if (!saved) throw new Error(text(root, "ui.newSave"));
         try { states.set(root, Progress.restore(saved)) }
         catch (error) { throw Object.assign(new Error(text(root, "ui.newSave")), { cause: error }) }
-        if (saved.version !== 5) migrated.add(root);
+        if (saved.version !== 6) migrated.add(root);
         refreshGoal(root);
     });
     mod.signals.gameStarted.add((root: Engine) => {

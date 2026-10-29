@@ -13,9 +13,11 @@ function examples(entry: BuildingEntry): { inputs: Example[]; outputs: Example[]
     const circle = RAW_SHAPES[0], colored = paint(seam(circle, true), "r"), asymmetric = trim(colored, true);
     const operation = entry.machine?.operation ?? virtual[entry.id];
     if (operation) {
-        const shapes = [operation === "seamErase" ? colored : operation === "rotate" ? asymmetric : operation === "paint" ? seam(circle, true) : circle];
-        const products = operate(operation, { shapes, dye: "b", steps: entry.machine?.steps ?? 1 }).products;
-        return { inputs: operation === "paint" ? [...shapes, "b"] : shapes, outputs: products.filter((shape): shape is Shape => shape !== null) };
+        const templated = operation === "templateCut" || operation === "templateErase";
+        const shapes = [operation === "seamErase" || operation === "templateErase" ? colored : operation === "rotate" ? asymmetric : operation === "paint" ? seam(circle, true) : circle];
+        const template = trim(seam(circle, true), true);
+        const products = operate(operation, { shapes, dye: "b", steps: entry.machine?.steps ?? 1, template }).products;
+        return { inputs: operation === "paint" ? [...shapes, "b"] : templated ? [...shapes, template] : shapes, outputs: products.filter((shape): shape is Shape => shape !== null) };
     }
     if (entry.id === "analyzePiece") return { inputs: [asymmetric], outputs: [ring(asymmetric.layers[0]![0]!.piece)] };
     if (entry.id === "analyzeColor") return { inputs: [asymmetric], outputs: [asymmetric.layers[0]![0]!.color] };

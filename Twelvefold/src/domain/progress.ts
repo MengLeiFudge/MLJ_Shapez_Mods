@@ -59,21 +59,21 @@ export class Progress {
         this.revision++; return true;
     }
     serialize(): object {
-        return { version: 5, seed: this.seed, order: this.order, seenBuildings: [...this.seenBuildings], campaignIndex: this.campaignIndex,
+        return { version: 6, seed: this.seed, order: this.order, seenBuildings: [...this.seenBuildings], campaignIndex: this.campaignIndex,
             campaignCounts: this.campaignCounts, unlockedThrough: this.unlockedThrough, introductionSeen: this.introductionSeen, welcomeVersion: 2 };
     }
     static restore(value: unknown): Progress {
         if (!value || typeof value !== "object") throw new Error("Invalid workshop save");
         const data = value as Record<string, unknown>, order = data.order as Order | undefined;
         const countsValid = (counts: unknown): counts is number[] => Array.isArray(counts) && counts.every(n => Number.isSafeInteger(n) && n >= 0);
-        if (![3, 4, 5].includes(data.version as number) || !Number.isSafeInteger(data.seed) || !order || !Number.isSafeInteger(order.id) || order.id < 1 ||
+        if (![3, 4, 5, 6].includes(data.version as number) || !Number.isSafeInteger(data.seed) || !order || !Number.isSafeInteger(order.id) || order.id < 1 ||
             !Array.isArray(data.seenBuildings) || !data.seenBuildings.every(id => typeof id === "string")) throw new Error("Invalid workshop save fields");
         const state = new Progress(data.seed as number);
-        if (data.version !== 5) {
-            // 旧自动化档继续随机序号；旧教学重走新短链，保留全部旧机器的使用权。
-            state.campaignIndex = data.version === 3 || (typeof data.campaignIndex === "number" && data.campaignIndex >= 10) ? campaign().length : 0;
+        if (data.version !== 6) {
+            // 染色规则改变后重置目标，旧自由模式从第一档开始；保留建筑使用权与世界库存。
+            const wasFreeplay = data.version === 3 || (typeof data.campaignIndex === "number" && data.campaignIndex >= (data.version === 4 ? 10 : 11));
+            state.campaignIndex = wasFreeplay ? campaign().length : 0;
             state.unlockedThrough = campaign().length; state.resetCampaignCounts();
-            state.order = generateOrder(state.seed, order.id); state.randomTarget = Shape.parse(state.order.key);
         } else {
             const index = data.campaignIndex as number, unlocked = data.unlockedThrough as number, counts = data.campaignCounts;
             if (!Number.isSafeInteger(index) || index < 0 || index > campaign().length || !Number.isSafeInteger(unlocked) || unlocked < index || unlocked > campaign().length ||

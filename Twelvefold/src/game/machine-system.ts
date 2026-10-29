@@ -1,7 +1,7 @@
 import { dyeHue } from "../domain/shape.ts";
 import { MACHINES } from "../domain/content.ts";
 import { operate, OPERATION_ARITY } from "../domain/operations.ts";
-import { game, type Engine } from "./api.ts";
+import { game, inputPin, type Engine } from "./api.ts";
 import { MachineComponent, machineOf } from "./components.ts";
 import { itemShape, shapeItem, colorCode } from "./shapes.ts";
 import { progress, upgradeMultiplier } from "./state.ts";
@@ -18,7 +18,8 @@ export class MachineSystem extends game.GameSystemWithFilter {
             if (!machine.outputs.some(Boolean)) {
                 const [shapeCount] = OPERATION_ARITY[spec.operation];
                 const color = spec.category === "painting" ? colorCode(machine.inputs[shapeCount]?.color) : null;
-                const result = operate(spec.operation, { shapes: machine.inputs.slice(0, shapeCount).map(itemShape), dye: dyeHue(color), steps: spec.steps });
+                const result = operate(spec.operation, { shapes: machine.inputs.slice(0, shapeCount).map(itemShape), dye: dyeHue(color), steps: spec.steps,
+                    template: itemShape(inputPin(entity, 0)) });
                 if (!result.canProcess) { machine.progress = 0; continue }
                 machine.inputs.fill(null); machine.outputs = result.products.map(product => product ? shapeItem(this.root, product) : null);
                 machine.progress = Math.max(0, machine.progress - 1);

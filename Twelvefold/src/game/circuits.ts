@@ -1,5 +1,6 @@
 import { operate } from "../domain/operations.ts";
-import { ring, dyeHue } from "../domain/shape.ts";
+import { ring, dyeHue, type Color } from "../domain/shape.ts";
+import { ALL_ANGLES, colorMask, seamMask, maskShape, shapeMask, countMask, adjacentEdges, edgeVertices, geometryTemplate, seamTemplate, safeSeams } from "../domain/templates.ts";
 import { game, boolItem, inputPin, type Engine } from "./api.ts";
 import { registerBuilding } from "./buildings.ts";
 import { BUILDINGS, NODES, type NodeSpec } from "./catalog.ts";
@@ -54,6 +55,33 @@ export class CircuitSystem extends game.GameSystemWithFilter {
                 // 与原版门一致：无信号和布尔 false 为假，其他物品信号为真。
                 const x = game.isTruthyItem(a), y = game.isTruthyItem(b);
                 return [boolItem(spec.kind === "nand" ? !(x && y) : spec.kind === "nor" ? !(x || y) : x === y)];
+            }
+            case "integerLess": {
+                const x = integerValue(a), y = integerValue(b);
+                return [x === null || y === null ? null : boolItem(x < y)];
+            }
+            case "maskColor": case "maskSeams": case "maskAnd": case "maskOr": case "maskNot": case "maskCount":
+            case "maskEdges": case "maskVertices": case "makeGeometry": case "makeSeams": case "safeSeams": {
+                const shape = itemShape(a); if (!shape?.whole) return [null];
+                const selected = shapeMask(shape);
+                if (spec.kind === "maskCount") return [scalar("integer", countMask(selected))];
+                let mask: number;
+                if (spec.kind === "maskColor") {
+                    const color = b instanceof ScalarItem && b.kind === "color" ? b.value as Color : b?.getItemType() === "color" ? colorCode(b.color) : null;
+                    if (color === null) return [null];
+                    mask = colorMask(shape, color);
+                } else if (spec.kind === "maskSeams") mask = seamMask(shape);
+                else if (spec.kind === "maskNot") mask = ALL_ANGLES ^ selected;
+                else if (spec.kind === "maskEdges") mask = adjacentEdges(selected);
+                else if (spec.kind === "maskVertices") mask = edgeVertices(selected);
+                else {
+                    const other = itemShape(b); if (!other?.whole) return [null];
+                    const selection = shapeMask(other);
+                    if (spec.kind === "makeGeometry") return [shapeItem(this.root, geometryTemplate(shape, selection))];
+                    if (spec.kind === "makeSeams") return [shapeItem(this.root, seamTemplate(shape, selection))];
+                    mask = spec.kind === "maskAnd" ? selected & selection : spec.kind === "maskOr" ? selected | selection : safeSeams(shape, selection);
+                }
+                return [shapeItem(this.root, maskShape(mask))];
             }
             case "target1": return [shapeItem(this.root, progress(this.root).target)];
             default: throw new Error("Unsupported Twelvefold circuit");

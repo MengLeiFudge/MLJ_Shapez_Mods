@@ -1,4 +1,5 @@
-import { Shape, RAW_SHAPES, seam, trim, paint, dyeHue, type Dye, type Piece } from "./shape.ts";
+import { Shape, RAW_SHAPES, seam, trim, paint, COLOR_BITS, type Dye, type Piece } from "./shape.ts";
+import { ALL_ANGLES, colorMask, seamMask, countMask, adjacentEdges, edgeVertices, geometryTemplate, seamTemplate, cutTemplate, eraseTemplate, safeSeams, coveredAngles } from "./templates.ts";
 
 export const at = (shape: Shape, index: number, change: (shape: Shape) => Shape): Shape => change(shape.rotate(-index)).rotate(index);
 export const open = (shape: Shape, ...indices: number[]): Shape => indices.reduce((result, index) => at(result, index, value => seam(value, true)), shape);
@@ -13,26 +14,51 @@ export function sculpt(period: string, source: Shape = RAW_SHAPES[0]): Shape {
     }
     return shape;
 }
-export interface PaintingPlan { hue: Dye; seams: number[]; erased: number[]; coloring: "light" | "deep" | "penetrate" }
-/** 每条边只看相邻无色角；三种固定日程共用同一组入口，无制作历史搜索。 */
-export function planForTarget(target: Shape): PaintingPlan | null {
+export type Difficulty = 1 | 2 | 3 | 4 | 5 | 6;
+/** 每轮的切削、开缝及清色信号；全部由最终目标直接计算。 */
+export interface PaintingStep { dye: Dye; geometry: Shape; desired: number; erase: number; safe: number; retained: number; working: number }
+export interface PaintingPlan { steps: readonly PaintingStep[]; difficulty: Difficulty }
+/** 先确定首次染色时机，再用安全入口并集构造路线；不枚举任何制作方案。 */
+export function planForTarget(target: Shape, difficulty: Difficulty = 6): PaintingPlan | null {
     if (!target.whole) return null;
-    const layer = target.layers[0]!, hues = new Set(layer.flatMap(slot => dyeHue(slot!.color) ?? []));
-    if (hues.size !== 1) return null;
-    const hue = [...hues][0]!;
-    const erased = layer.flatMap((slot, index) => !slot!.seam && slot!.color === "u" && layer[(index + 11) % 12]!.color === "u" ? [index] : []);
-    const seams = layer.flatMap((slot, index) => slot!.seam || erased.includes(index) ? [index] : []);
-    for (const coloring of ["light", "deep", "penetrate"] as const) {
-        const plan = { hue, seams, erased, coloring };
-        if (craftPlan(target, plan).key === target.key) return plan;
+    const colors = (["r", "g", "b"] as const).map(dye => ({ dye, mask: colorMask(target, dye) }))
+        .filter(value => value.mask).sort((a, b) => countMask(a.mask) - countMask(b.mask) || COLOR_BITS[a.dye] - COLOR_BITS[b.dye]);
+    if (!colors.length || colors.length > (difficulty === 1 ? 1 : difficulty <= 3 ? 2 : 3)) return null;
+    const uncolored = colorMask(target, "u"), finalSeams = seamMask(target);
+    let prefix = 0;
+    const steps: PaintingStep[] = colors.map(({ dye, mask }) => {
+        prefix |= mask;
+        const geometry = geometryTemplate(target, uncolored | prefix);
+        const erased = difficulty >= 5 ? adjacentEdges(ALL_ANGLES ^ prefix) : difficulty >= 3 ? adjacentEdges(uncolored) : 0;
+        const safe = safeSeams(geometry, ALL_ANGLES ^ (mask | edgeVertices(erased)));
+        return { dye, geometry, desired: mask, erase: erased, safe, retained: 0, working: 0 };
+    });
+    let futureSafe = ALL_ANGLES;
+    for (let i = steps.length - 1; i >= 0; i--) {
+        const step = steps[i]!; futureSafe &= step.safe;
+        step.retained = difficulty === 6 ? finalSeams & futureSafe : finalSeams;
     }
-    return null;
+    const commonSafe = steps.reduce((mask, step) => mask & step.safe, ALL_ANGLES);
+    if (difficulty < 6 && (finalSeams & ~commonSafe)) return null;
+    for (const step of steps) {
+        step.working = step.retained | (step.erase & (difficulty <= 4 ? commonSafe : step.safe));
+        if (step.desired & ~coveredAngles(step.geometry, step.working)) return null;
+    }
+    return { steps, difficulty };
 }
+/** 沿实体原语执行已算出的方案；生成器用结果一致性守住出题边界。 */
 export function craftPlan(target: Shape, plan: PaintingPlan): Shape {
-    const period = target.layers[0]!.map(slot => slot!.piece).join("");
-    const raw = open(RAW_SHAPES[0], ...plan.seams);
-    let shape = plan.coloring === "penetrate" ? sculpt(period, paint(raw, plan.hue)) : sculpt(period, raw);
-    shape = paint(shape, plan.hue);
-    if (plan.coloring === "deep") shape = paint(shape, plan.hue);
-    return erase(shape, ...plan.erased);
+    let shape = RAW_SHAPES[0];
+    for (const step of plan.steps) {
+        shape = paint(cutTemplate(shape, seamTemplate(step.geometry, step.working)), step.dye);
+        if (plan.difficulty >= 5) {
+            const eraser = seamTemplate(RAW_SHAPES[0], step.erase);
+            shape = eraseTemplate(cutTemplate(shape, eraser), eraser);
+        }
+    }
+    if (plan.difficulty === 3 || plan.difficulty === 4) {
+        const eraser = seamTemplate(RAW_SHAPES[0], plan.steps[plan.steps.length - 1]!.erase);
+        shape = eraseTemplate(cutTemplate(shape, eraser), eraser);
+    }
+    return cutTemplate(shape, seamTemplate(RAW_SHAPES[0], seamMask(target)));
 }
