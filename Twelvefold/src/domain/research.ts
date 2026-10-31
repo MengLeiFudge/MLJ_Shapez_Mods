@@ -68,7 +68,7 @@ export function researchUpgrades(): Record<string, ResearchTier[]> {
             tier(5, ["smartTunnel"], 140,
                 erase(greenPatch, 2), erase(bluePatch, 1), erase(paint(open(hidden, 2, 6), "g"), 2, 6),
                 erase(paint(open(yellowBlank, 2), "b"), 2, 4)),
-            tier(6, ["nativeFilter", "itemProducer"], 200,
+            tier(6, ["nativeFilter"], 200,
                 paint(open(finalPattern, 10), "r"), open(erase(bluePatch, 1, 6), 3, 10),
                 open(erase(paint(open(hidden, 2, 6, 10), "r"), 2, 6, 10), 3, 7),
                 open(erase(paint(open(hiddenPurple, 0, 6), "g"), 0, 6), 2, 8)),

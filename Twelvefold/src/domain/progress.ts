@@ -27,6 +27,8 @@ export class Progress {
     }
     get target(): Shape { return this.goals[0]!.shape }
     isBuildingUnlocked(id: string, researchLevels: Record<string, number>): boolean {
+        // 沙盒工具由游戏模式控制可用性，不附加主线或科研门槛。
+        if (id === "itemProducer") return true;
         const requirement = researchRequirement(id);
         return requirement ? this.legacyResearch || (researchLevels[requirement.category] ?? 0) >= requirement.tier : this.unlockedThrough >= unlockStage(id);
     }
