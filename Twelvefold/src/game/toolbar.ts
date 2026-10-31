@@ -1,7 +1,7 @@
 import { game, patch, type Engine } from "./api.ts";
 import { BUILDING_BY_ID, CATEGORIES, CLASSIC_GROUPS, SHARED_TOOLS, catalogEntry, toolbarEntry, isCircuitRelated, type BuildingEntry, type BuildingCategory, type ToolbarGroup } from "./catalog.ts";
 import { toolbarArtwork, hasVariantIcon } from "./artwork.ts";
-import { progress } from "./state.ts";
+import { isBuildingUnlocked } from "./state.ts";
 import { buildingName, buildingDescription, text } from "../i18n/index.ts";
 import { CIRCUIT_BADGE_URI } from "./circuit-badge.ts";
 
@@ -65,11 +65,10 @@ export class TwelvefoldToolbar extends game.BaseHUDPart {
     }
     private blocked(): boolean { return this.root.hud.hasBlockingOverlayOpen() || this.root.camera.getIsMapOverlayActive() }
     private available(ids: readonly string[]): BuildingEntry[] {
-        const state = progress(this.root);
         return ids.map(id => BUILDING_BY_ID.get(id)!).filter(entry => {
             const meta = metaFor(entry);
-            // 沙盒模式+通过游戏的排除规则开放原版生成器；无需依赖模组加载顺序。
-            return state.isBuildingUnlocked(entry.id) && meta.getIsUnlocked(this.root) && !this.root.gameMode.isBuildingExcluded(meta.constructor);
+            // 游戏模式决定沙盒工具范围，普通模式再按里程碑过滤。
+            return isBuildingUnlocked(this.root, entry.id) && meta.getIsUnlocked(this.root) && !this.root.gameMode.isBuildingExcluded(meta.constructor);
         });
     }
     private current(): BuildingEntry | undefined {

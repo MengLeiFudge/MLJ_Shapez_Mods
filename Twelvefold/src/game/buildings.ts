@@ -3,7 +3,7 @@ import { addMachineComponents, setRolePorts } from "./components.ts";
 import { BUILDINGS, mirrorChangesPorts, type BuildingEntry } from "./catalog.ts";
 import { buildingArtwork, toolbarArtwork } from "./artwork.ts";
 import { BORROWED } from "./borrowed-assets.ts";
-import { progress } from "./state.ts";
+import { isBuildingUnlocked } from "./state.ts";
 
 export function spritePath(entry: BuildingEntry, mirror = 0, blueprint = false): string {
     return `sprites/${blueprint ? "blueprints" : "buildings"}/${entry.metaId}${mirror ? "-1" : ""}.png`;
@@ -19,7 +19,7 @@ export function registerBuilding(mod: Engine, entry: BuildingEntry, setup: (enti
         }
         getLayer(): string { return entry.layer }
         getDimensions(): Engine { return vector(entry.width, entry.height) }
-        getIsUnlocked(root: Engine): boolean { return progress(root).isBuildingUnlocked(entry.id) }
+        getIsUnlocked(root: Engine): boolean { return isBuildingUnlocked(root, entry.id) }
         getRenderPins(): boolean { return !(entry.kind === "circuit" && BORROWED[entry.id]) }
         getAvailableVariants(root: Engine): string[] { return this.getIsUnlocked(root) ? variants : [] }
         getSilhouetteColor(): string { return entry.layer === "wires" ? "#81aac8" : "#b6c4df" }

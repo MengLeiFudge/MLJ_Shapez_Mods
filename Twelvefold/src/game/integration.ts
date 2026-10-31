@@ -3,7 +3,7 @@ import { TARGET_REQUIRED } from "../domain/orders.ts";
 import { campaign } from "../domain/campaign.ts";
 import { BUILDINGS, catalogEntry } from "./catalog.ts";
 import { game, patch, type Engine } from "./api.ts";
-import { progress, refreshGoal, upgradeMultiplier } from "./state.ts";
+import { progress, isBuildingUnlocked, refreshGoal, upgradeMultiplier } from "./state.ts";
 import { REPLACED_BUILDINGS } from "./save-cleanup.ts";
 import { text } from "../i18n/index.ts";
 import { fromDefinition } from "./shapes.ts";
@@ -104,20 +104,20 @@ export function installIntegration(mod: Engine): void {
     for (const id of nativeIds) {
         const meta = game.gMetaBuildingRegistry.findById(id);
         patch(mod, meta.constructor, "getIsUnlocked", function (original, args) {
-            return original(...args) && BUILDINGS.some(entry => entry.metaId === id && progress(args[0]).isBuildingUnlocked(entry.id));
+            return original(...args) && BUILDINGS.some(entry => entry.metaId === id && isBuildingUnlocked(args[0], entry.id));
         });
         patch(mod, meta.constructor, "getAvailableVariants", function (original, args) {
             if (id === "miner") return ["chainable"];
             return original(...args).filter((variant: string) => {
                 const entry = catalogEntry(id, variant);
-                return !!entry && progress(args[0]).isBuildingUnlocked(entry.id);
+                return !!entry && isBuildingUnlocked(args[0], entry.id);
             });
         });
     }
     mod.signals.gameInitialized.add((root: Engine) => root.signals.prePlacementCheck.add((entity: Engine) => {
         const component = entity.components.StaticMapEntity;
         const entry = catalogEntry(component.getMetaBuilding().getId(), component.getVariant());
-        if (entry && !progress(root).isBuildingUnlocked(entry.id)) return game.STOP_PROPAGATION;
+        if (entry && !isBuildingUnlocked(root, entry.id)) return game.STOP_PROPAGATION;
     }));
     const excluded = REPLACED_BUILDINGS;
     for (const meta of excluded) patch(mod, meta, "getIsUnlocked", function () { return false });

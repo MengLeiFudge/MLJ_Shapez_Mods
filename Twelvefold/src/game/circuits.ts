@@ -4,7 +4,7 @@ import { game, boolItem, inputPin, type Engine } from "./api.ts";
 import { registerBuilding } from "./buildings.ts";
 import { BUILDINGS, NODES, type NodeSpec } from "./catalog.ts";
 import { setRolePorts } from "./components.ts";
-import { progress } from "./state.ts";
+import { progress, isBuildingUnlocked } from "./state.ts";
 import { shapeItem, itemShape, colorCode } from "./shapes.ts";
 import { ScalarItem, scalar, integerValue, colorSignal } from "./signals.ts";
 import { text } from "../i18n/index.ts";
@@ -27,7 +27,7 @@ export class CircuitSystem extends game.GameSystemWithFilter {
     update(): void {
         for (const entity of this.allEntities as Engine[]) {
             const circuit = circuitOf(entity)!, spec = byKind.get(circuit.kind); if (!spec) throw new Error("Unknown Twelvefold circuit");
-            const outputs = progress(this.root).isBuildingUnlocked(spec.kind) ? this.evaluate(entity, circuit, spec) : spec.outputs.map(() => null);
+            const outputs = isBuildingUnlocked(this.root, spec.kind) ? this.evaluate(entity, circuit, spec) : spec.outputs.map(() => null);
             const pins = entity.components.WiredPins.slots;
             outputs.forEach((item, i) => { pins[spec.inputs.length + i].value = item });
         }

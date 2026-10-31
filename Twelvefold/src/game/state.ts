@@ -12,6 +12,10 @@ export function progress(root: Engine): Progress {
     if (!state) { state = new Progress(root.map?.seed ?? 0); states.set(root, state) }
     return state;
 }
+/** 沙盒通过游戏模式开放物品生成器；菜单、放置与运行统一服从该能力，不写入主线解锁记录。 */
+export function isBuildingUnlocked(root: Engine, id: string): boolean {
+    return !root.gameMode.isBuildingExcluded(game.MetaItemProducerBuilding) || progress(root).isBuildingUnlocked(id);
+}
 /** 领域层保存绝对速率；这里换算为既有加工调度需要的相对系数。 */
 export function upgradeMultiplier(root: Engine, _category: SpeedCategory): number {
     return progress(root).speed / MILESTONE_SPEEDS[0];

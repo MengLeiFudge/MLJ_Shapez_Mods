@@ -5,16 +5,16 @@ import { operate, OPERATION_ARITY } from "../domain/operations.ts";
 import { game, inputPin, type Engine } from "./api.ts";
 import { MachineComponent, machineOf } from "./components.ts";
 import { itemShape, shapeItem, colorCode } from "./shapes.ts";
-import { progress, upgradeMultiplier } from "./state.ts";
+import { isBuildingUnlocked, upgradeMultiplier } from "./state.ts";
 export const BASE_BELT_SPEED = MILESTONE_SPEEDS[0];
 /** 待发产物交给原版出口后即可加工下一批；出料动画并行推进，堵塞时最多保留一批待发产物。 */
 export class MachineSystem extends game.GameSystemWithFilter {
     constructor(root: Engine) { super(root, [MachineComponent]) }
     update(): void {
-        const state = progress(this.root), delta = this.root.dynamicTickrate.deltaSeconds;
+        const delta = this.root.dynamicTickrate.deltaSeconds;
         for (const entity of this.allEntities as Engine[]) {
             const machine = machineOf(entity)!, spec = MACHINES.find(item => item.id === machine.kind);
-            if (!spec || !state.isBuildingUnlocked(spec.id)) continue;
+            if (!spec || !isBuildingUnlocked(this.root, spec.id)) continue;
             const ejector = entity.components.ItemEjector;
             if (!machine.outputs.some(Boolean)) {
                 const [shapeCount] = OPERATION_ARITY[spec.operation];
@@ -36,7 +36,7 @@ export class MachineSystem extends game.GameSystemWithFilter {
     canAccept(entity: Engine, index: number, item: Engine): boolean {
         const machine = machineOf(entity); if (!machine || index < 0 || index >= machine.inputs.length || machine.inputs[index]) return false;
         const spec = MACHINES.find(value => value.id === machine.kind);
-        if (!spec || !progress(this.root).isBuildingUnlocked(spec.id)) return false;
+        if (!spec || !isBuildingUnlocked(this.root, spec.id)) return false;
         const [shapes] = OPERATION_ARITY[spec.operation];
         if (index < shapes) return itemShape(item)?.whole === true;
         const color = item?.getItemType() === "color" ? colorCode(item.color) : null;

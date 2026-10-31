@@ -5,7 +5,7 @@ import { registerBuilding } from "./buildings.ts";
 
 
 
-import { progress } from "./state.ts";
+import { progress, isBuildingUnlocked } from "./state.ts";
 import { itemShape } from "./shapes.ts";
 const byKind = new Map(specs.map(spec => [spec.kind, spec]));
 const hyper = (kind: string): boolean => kind.startsWith("hyper");
@@ -29,7 +29,7 @@ export class LogisticsSystem extends game.GameSystemWithFilter {
         for (const signal of [root.signals.entityAdded, root.signals.entityChanged, root.signals.entityDestroyed, root.signals.postLoadHook]) signal.add(invalidate);
     }
     update(): void {
-        const state = progress(this.root), rate = this.root.hubGoals.getBeltBaseSpeed(), delta = this.root.dynamicTickrate.deltaSeconds;
+        const rate = this.root.hubGoals.getBeltBaseSpeed(), delta = this.root.dynamicTickrate.deltaSeconds;
         const entities = (this.allEntities as Engine[]).filter(entity => byKind.has(machineOf(entity)!.kind));
         for (const entity of entities) {
             const machine = machineOf(entity)!, spec = byKind.get(machine.kind)!;
@@ -37,7 +37,7 @@ export class LogisticsSystem extends game.GameSystemWithFilter {
             // 先限制积存额度，再加入本帧时间，保留跨越发货时刻的零头。
             machine.transportCredit = Math.min(lanes, machine.transportCredit) + delta * rate * lanes;
             machine.channelCredits = machine.channelCredits.map(value => Math.min(1, value) + delta * rate);
-            if (!state.isBuildingUnlocked(spec.kind)) continue;
+            if (!isBuildingUnlocked(this.root, spec.kind)) continue;
             if (machine.kind === "hyperline" || machine.kind === "hyperIn") continue;
             if (machine.kind === "crossing") {
                 for (let i = 0; i < 2; i++) if (machine.channelCredits[i]! >= 1 && machine.inputs[i] && canOutput(this.root, entity, i, machine.inputs[i]) && entity.components.ItemEjector.tryEject(i, machine.inputs[i])) {
@@ -68,7 +68,7 @@ export class LogisticsSystem extends game.GameSystemWithFilter {
     }
     canAccept(entity: Engine, index: number): boolean {
         const machine = machineOf(entity), spec = machine && byKind.get(machine.kind);
-        if (!machine || !spec || !progress(this.root).isBuildingUnlocked(spec.kind) || index < 0 || index >= entity.components.ItemAcceptor.slots.length) return false;
+        if (!machine || !spec || !isBuildingUnlocked(this.root, spec.kind) || index < 0 || index >= entity.components.ItemAcceptor.slots.length) return false;
         if (machine.kind === "hyperIn") return machine.channelCredits[index]! >= 1 && machine.inputs.some(value => !value);
         return !machine.inputs[index];
     }
