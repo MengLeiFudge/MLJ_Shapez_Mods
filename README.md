@@ -36,7 +36,8 @@ npm run pack -- --mod Twelvefold
 
 `check` 执行 TypeScript 静态诊断、元数据和语言数据校验；`build` 检查后生成单文件 `Twelvefold/dist/Twelvefold_<版本>.js`，将图片与译文内嵌；`pack` 检查并重新构建，生成 `ModZips/Twelvefold_<版本>.js`、`ModZips/Twelvefold-<版本>.zip`、同名 `.sha256` 和 `.manifest.json`，并按本机配置将 JS 复制到游戏模组目录。省略 `--mod` 或使用 `--all` 会处理全部模组。
 
-版本唯一来自各模组的 `mod.json`。自动安装将本工具生成且模组ID一致的其他版本JS移至 `.codex/trash/`，避免重复加载。ZIP包含本次JS、元数据、安装说明、更新记录和哈希清单。脚本说明见 [AfterBuildEvent/README.md](AfterBuildEvent/README.md)。
+版本唯一来自各模组的 `mod.json`。自动安装将本工具生成且模组ID一致的其他版本JS移至 `.codex/trash/`，避免重复加载。ZIP包含本次JS、元数据、安装说明、更新记录和哈希清单。
+每次完成改动后都必须提交、打包、本地更新并发布指定QQ群，核对安装文件与发布回执后才算交付完成；除非用户明确暂停或跳过，否则每次直接执行。固定命令与验收见 [提交与 QQ 发布](AfterBuildEvent/README.md#提交与-qq-发布)。
 
 可把 `DefaultPath.example.json` 复制为被 Git 忽略的 `DefaultPath.json`：`packageOutput` 指定 ZIP 与独立 JS 的输出目录，`modsDirectory` 指定自动复制 JS 的游戏模组目录。示例为 `C:\Users\MLJ\AppData\Roaming\shapez.io\mods`，Windows 和 WSL 均支持。打包时的 `--output` 只覆盖产物输出目录，保留配置的 JS 复制行为；省略 `modsDirectory` 时只生成产物。没有本机配置时默认输出到 `ModZips`。
 

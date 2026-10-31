@@ -90,6 +90,6 @@ E 切换观察层。建筑支持当前层时保持，否则切换。H、V 水平
 
 上述兼容仅作源码静态核对。实际游戏显示、旧档与组合模组交互、节奏和 MAM 电路规模待试玩。
 
-根目录执行 `npm run pack -- --mod Twelvefold` 生成版本化 JS、ZIP 和哈希，并按本机配置安装。同 ID 旧构建归档到 `.codex/trash/`。提交后 `npm run publish -- --mod Twelvefold` 推送指定 QQ 群文件夹。
+每次完成改动后都必须提交、打包、本地安装更新，并发布指定QQ群文件夹及发送说明。提交后在根目录执行 `npm run publish -- --mod Twelvefold`，统一完成后续步骤；同ID旧构建归档到 `.codex/trash/`。核对安装文件与发布回执后才算交付完成，除非用户明确暂停或跳过，否则每次直接执行。具体流程见 [提交与 QQ 发布](../AfterBuildEvent/README.md#提交与-qq-发布)。
 
 验证使用静态重读、LSP／TypeScript、本地化检查及构建打包，不运行测试、游戏或浏览器。新内容提供中英文，其他语言暂回退英文。开发合同见 `NEW-MOD-DESIGN.md`，素材来源见 `assets/SOURCES.md`。
