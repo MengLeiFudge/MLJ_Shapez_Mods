@@ -38,44 +38,32 @@ export const NODES: readonly NodeSpec[] = [
     { kind: "xnor", stage: 1, inputs: ["boolean", "boolean"], outputs: ["boolean"], label: "XNOR" },
     { kind: "simulateTrimLeft", stage: 1, inputs: ["shape"], outputs: ["shape"], label: "◩ L" },
     { kind: "simulateTrimRight", stage: 1, inputs: ["shape"], outputs: ["shape"], label: "R ◪" },
-    { kind: "maskColor", stage: 1, inputs: ["shape", "color"], outputs: ["shape"], label: "RGB∈" },
-    { kind: "maskSeams", stage: 1, inputs: ["shape"], outputs: ["shape"], label: "│?" },
-    { kind: "maskAnd", stage: 1, inputs: ["shape", "shape"], outputs: ["shape"], label: "∩" },
-    { kind: "maskOr", stage: 1, inputs: ["shape", "shape"], outputs: ["shape"], label: "∪" },
-    { kind: "maskNot", stage: 1, inputs: ["shape"], outputs: ["shape"], label: "¬◇" },
-    { kind: "maskCount", stage: 1, inputs: ["shape"], outputs: ["integer"], label: "#" },
-    { kind: "integerLess", stage: 1, inputs: ["integer", "integer"], outputs: ["boolean"], label: "<" },
-    { kind: "maskEdges", stage: 1, inputs: ["shape"], outputs: ["shape"], label: "◇→│" },
-    { kind: "maskVertices", stage: 1, inputs: ["shape"], outputs: ["shape"], label: "│→◇" },
-    { kind: "makeGeometry", stage: 1, inputs: ["shape", "shape"], outputs: ["shape"], label: "Q" },
-    { kind: "makeSeams", stage: 1, inputs: ["shape", "shape"], outputs: ["shape"], label: "W" },
-    { kind: "safeSeams", stage: 1, inputs: ["shape", "shape"], outputs: ["shape"], label: "≤8" },
 ];
 export const CATEGORIES: readonly BuildingCategory[] = [
     { id: "mining", digit: 1, accent: "#c6a569", buildings: ["miner", "itemProducer", "trash"] },
-    { id: "transport", digit: 2, accent: "#659fa6", buildings: ["belt", "balancer", "merger", "splitter", "merge", "split", "crossing", "tunnel1", "tunnel2", "smartTunnel", "hyperline", "hyperIn", "hyperOut", "storage", "nativeFilter", "reader"] },
+    { id: "transport", digit: 2, accent: "#659fa6", buildings: ["belt", "balancer", "merge", "split", "crossing", "tunnel1", "tunnel2", "hyperline", "hyperIn", "hyperOut", "storage", "nativeFilter", "reader"] },
     { id: "cutting", digit: 3, accent: "#c38578", buildings: ["templateCut", "templateErase", "seamCut", "seamErase", "trimLeft"] },
-    { id: "rotation", digit: 4, accent: "#c38578", buildings: ["rotate", "rotate2", "rotate3", "rotate6"] },
+    { id: "rotation", digit: 4, accent: "#c38578", buildings: ["rotate", "rotate2", "rotate3", "rotate4", "rotate5", "rotate6"] },
     { id: "coloring", digit: 5, accent: "#c68da4", buildings: ["seepPaint"] },
     { id: "wiring", digit: 6, accent: "#60ac95", buildings: ["wire", "wireSecond", "wireTunnel"] },
     { id: "control", digit: 7, accent: "#c6a569", buildings: ["nativeConstant", "lever", "nativeTransistor", "nativeDisplay", "nativeCompare"] },
-    { id: "logic", digit: 8, accent: "#60ac95", icon: "logic_gate", buildings: ["nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor", "maskAnd", "maskOr", "maskNot", "integerLess"] },
-    { id: "analysis", digit: 9, accent: "#ba8baf", icon: "analyzer", buildings: ["maskColor", "maskSeams", "maskCount", "maskEdges", "maskVertices", "makeGeometry", "makeSeams", "safeSeams", "analyzePiece", "analyzeColor", "analyzeSeam", "target1", "simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulatePaint"] },
+    { id: "logic", digit: 8, accent: "#60ac95", icon: "logic_gate", buildings: ["nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor"] },
+    { id: "analysis", digit: 9, accent: "#ba8baf", icon: "analyzer", buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "target1", "simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulatePaint"] },
 ];
-const labels: Record<string, string> = { templateCut: "Q+│", templateErase: "│−◇", seamCut: "│+", seamErase: "│−", trimLeft: "◩ L", trimRight: "R ◪", rotate: "+30°", rotateCCW: "−30°", rotate2: "+60°", rotateMinus2: "−60°", rotate3: "+90°", rotateMinus3: "−90°", rotate6: "180°", paint: "8" };
+const labels: Record<string, string> = { templateCut: "Q+│", templateErase: "│−◇", seamCut: "│+", seamErase: "│−", trimLeft: "◩ L", trimRight: "R ◪", rotate: "+30°", rotateCCW: "−30°", rotate2: "+60°", rotateMinus2: "−60°", rotate3: "+90°", rotateMinus3: "−90°", rotate4: "+120°", rotateMinus4: "−120°", rotate5: "+150°", rotateMinus5: "−150°", rotate6: "180°", paint: "8" };
 /** 两个方向共用菜单入口；加工与旧档仍使用各自的建筑编号。 */
-const MENU_ALIASES: Record<string, string> = { trimRight: "trimLeft", simulateTrimRight: "simulateTrimLeft", rotateCCW: "rotate", rotateMinus2: "rotate2", rotateMinus3: "rotate3" };
-const OPPOSITE_IDS: Record<string, string> = { trimLeft: "trimRight", trimRight: "trimLeft", simulateTrimLeft: "simulateTrimRight", simulateTrimRight: "simulateTrimLeft", rotate: "rotateCCW", rotateCCW: "rotate", rotate2: "rotateMinus2", rotateMinus2: "rotate2", rotate3: "rotateMinus3", rotateMinus3: "rotate3" };
+const MENU_ALIASES: Record<string, string> = { trimRight: "trimLeft", simulateTrimRight: "simulateTrimLeft", rotateCCW: "rotate", rotateMinus2: "rotate2", rotateMinus3: "rotate3", rotateMinus4: "rotate4", rotateMinus5: "rotate5" };
+const OPPOSITE_IDS: Record<string, string> = { trimLeft: "trimRight", trimRight: "trimLeft", simulateTrimLeft: "simulateTrimRight", simulateTrimRight: "simulateTrimLeft", rotate: "rotateCCW", rotateCCW: "rotate", rotate2: "rotateMinus2", rotateMinus2: "rotate2", rotate3: "rotateMinus3", rotateMinus3: "rotate3", rotate4: "rotateMinus4", rotateMinus4: "rotate4", rotate5: "rotateMinus5", rotateMinus5: "rotate5" };
 /** 原版模式每个数字键固定选择首项，其余项在右侧或通过 T 选择。 */
 export interface ToolbarGroup { digit: number; buildings: readonly string[] }
 export const CLASSIC_GROUPS: Record<"regular" | "wires", readonly ToolbarGroup[]> = {
     regular: [
         { digit: 1, buildings: ["belt", "crossing", "hyperline", "hyperIn", "hyperOut"] },
-        { digit: 2, buildings: ["balancer", "merger", "splitter", "merge", "split"] },
-        { digit: 3, buildings: ["tunnel1", "tunnel2", "smartTunnel"] },
+        { digit: 2, buildings: ["balancer", "merge", "split"] },
+        { digit: 3, buildings: ["tunnel1", "tunnel2"] },
         { digit: 4, buildings: ["miner"] },
         { digit: 5, buildings: ["templateCut", "templateErase", "seamCut", "seamErase"] },
-        { digit: 6, buildings: ["rotate", "rotate2", "rotate3", "rotate6"] },
+        { digit: 6, buildings: ["rotate", "rotate2", "rotate3", "rotate4", "rotate5", "rotate6"] },
         { digit: 8, buildings: ["trimLeft"] },
         { digit: 9, buildings: ["seepPaint"] },
         { digit: 0, buildings: ["trash"] },
@@ -84,9 +72,9 @@ export const CLASSIC_GROUPS: Record<"regular" | "wires", readonly ToolbarGroup[]
         { digit: 1, buildings: ["wire", "wireSecond"] },
         { digit: 2, buildings: ["wireTunnel"] },
         { digit: 3, buildings: ["nativeConstant"] },
-        { digit: 4, buildings: ["nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor", "maskAnd", "maskOr", "maskNot", "integerLess"] },
+        { digit: 4, buildings: ["nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor"] },
         { digit: 5, buildings: ["simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulatePaint"] },
-        { digit: 6, buildings: ["maskColor", "maskSeams", "maskCount", "maskEdges", "maskVertices", "makeGeometry", "makeSeams", "safeSeams", "analyzePiece", "analyzeColor", "analyzeSeam", "target1"] },
+        { digit: 6, buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "target1"] },
         { digit: 7, buildings: ["nativeCompare"] },
         { digit: 8, buildings: ["nativeTransistor"] },
     ],
@@ -103,8 +91,8 @@ const native = (id: string, metaId: string, variant = "default", width = 1, stag
     // 原版共享栏建筑可在两个视图放置；实体仍保存在 meta.getLayer() 指定的层。
     ...(["storage", "reader", "lever", "filter", "display", "item_producer"].includes(metaId) ? { placementLayers: ["regular", "wires"] as const } : {}),
     key: `native.${id}`, tip: "tip.native", label: "",
-    inputs: id === "balancer" ? [port("A", "bottom"), port("B", "bottom", 1)] : id === "merger" ? [port("main", "bottom"), port("sideA", "right")] : id === "splitter" ? [port("main", "bottom")] : [],
-    outputs: id === "balancer" ? [port("A", "top"), port("B", "top", 1)] : id === "splitter" ? [port("straight", "top"), port("sideA", "right")] : id === "merger" ? [port("product", "top")] : [], signals: [],
+    inputs: id === "balancer" ? [port("A", "bottom"), port("B", "bottom", 1)] : [],
+    outputs: id === "balancer" ? [port("A", "top"), port("B", "top", 1)] : [], signals: [],
 });
 const machine = (spec: MachineSpec): BuildingEntry => {
     const [count, outputs] = OPERATION_ARITY[spec.operation], dye = spec.category === "painting";
@@ -117,9 +105,9 @@ const machine = (spec: MachineSpec): BuildingEntry => {
 };
 /** 工具栏、注册、端口、解锁和资源均只消费这份目录。原版建筑的实际组件仍归游戏所有。 */
 export const BUILDINGS: readonly BuildingEntry[] = [
-    native("belt", "belt"), native("balancer", "balancer", "default", 2), native("merger", "balancer", "merger"), native("splitter", "balancer", "splitter"),
-    native("tunnel1", "underground_belt"), native("tunnel2", "underground_belt", "tier2"), { ...native("storage", "storage", "default", 2), height: 2 }, native("miner", "miner"),
-    native("itemProducer", "item_producer"), native("smartTunnel", "underground_belt", "twelvefoldSmart"),
+    native("belt", "belt"), native("balancer", "balancer", "default", 2),
+    native("tunnel1", "underground_belt", "twelvefoldSmart"), native("tunnel2", "underground_belt", "twelvefoldSmart2"), { ...native("storage", "storage", "default", 2), height: 2 }, native("miner", "miner"),
+    native("itemProducer", "item_producer"),
     { ...native("trash", "trash"), outputs: [], label: "×" },
     native("wire", "wire", "default", 1, 3), native("wireSecond", "wire", "second", 1, 3), native("wireTunnel", "wire_tunnel", "default", 1, 3),
     native("nativeFilter", "filter", "default", 2), native("reader", "reader"), native("nativeDisplay", "display"), native("lever", "lever"),
@@ -138,7 +126,11 @@ export const BUILDINGS: readonly BuildingEntry[] = [
 export const BUILDING_BY_ID = new Map(BUILDINGS.map(entry => [entry.id, entry]));
 export function catalogEntry(metaId: string, variant: string): BuildingEntry | undefined {
     if (metaId === "miner") variant = "default";
-    if (metaId === "balancer") variant = variant.replace("-inverse", "");
+    if ((metaId === "tf_logistics_merge" || metaId === "tf_logistics_split") && variant === "twoPorts") {
+        const entry = BUILDINGS.find(entry => entry.metaId === metaId)!;
+        return { ...entry, variant, tip: `tip.${entry.id}Two`, label: entry.id === "merge" ? "2→1" : "1→2",
+            inputs: entry.inputs.filter(port => port.side !== "left"), outputs: entry.outputs.filter(port => port.side !== "left") };
+    }
     if (metaId === "transistor" && variant === "mirrored") variant = "default";
     return BUILDINGS.find(entry => entry.metaId === metaId && entry.variant === variant);
 }
@@ -154,7 +146,7 @@ export function isCircuitRelated(entry: BuildingEntry): boolean {
     return entry.layer === "wires" || entry.kind === "circuit" || entry.signals.length > 0 || !!entry.placementLayers?.includes("wires");
 }
 /** 其余原版建筑的水平接口对称，反射可由朝向表示；这些建筑另需独立镜像态。 */
-const NATIVE_MIRRORS = ["merger", "splitter", "nativeTransistor", "nativeFilter", "storage", "reader"];
+const NATIVE_MIRRORS = ["nativeTransistor", "nativeFilter", "storage", "reader"];
 export function hasMirror(entry: BuildingEntry): boolean { return entry.kind !== "native" || NATIVE_MIRRORS.includes(entry.id) }
 export function mirrorChangesPorts(entry: BuildingEntry): boolean {
     if (entry.kind === "native") return NATIVE_MIRRORS.includes(entry.id);

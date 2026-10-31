@@ -10,7 +10,8 @@ const retiredIds = [
     ...["priority", "filter", "smartTunnelIn", "smartTunnelOut"].map(id => `tf_logistics_${id}`),
     ...["shapeConstant", "boolConstant", "compare", "and", "or", "not", "sensor", "display", "integerConstant", "colorConstant", "pieceConstant",
         "layerCount", "takeLayer", "takeSlot", "add", "subtract", "multiply", "divide", "modulo", "less", "greater", "select", "register", "rising", "orderSource", "orderRegister",
-        "virtual_rotate", "virtual_paint", "virtual_seamCut", "virtual_seamErase", "virtual_trimLeft", "virtual_trimRight", "virtual_swap"].map(id => `tf_node_${id}`),
+        "virtual_rotate", "virtual_paint", "virtual_seamCut", "virtual_seamErase", "virtual_trimLeft", "virtual_trimRight", "virtual_swap",
+        "maskColor", "maskSeams", "maskAnd", "maskOr", "maskNot", "maskCount", "integerLess", "maskEdges", "maskVertices", "makeGeometry", "makeSeams", "safeSeams"].map(id => `tf_node_${id}`),
 ];
 const retiredCodes = new Set(retiredIds.flatMap(id => [id, `${id}-1`]));
 
@@ -25,7 +26,23 @@ function migrateColors(value: Engine): Engine {
     return Object.fromEntries(Object.entries(value).map(([key, field]) => [key, migrateColors(field)]));
 }
 
-/** 先清除已退出目录的实体，再交给原版验证及载入；原始存档对象和磁盘文件不修改。 */
+/** 仅替换建筑编号，保留位置、镜像、原生出口物料和地下队列。 */
+function migrateLogistics(entity: Engine): Engine {
+    const map = entity.components.StaticMapEntity, data = game.getBuildingDataFromCode(map.code);
+    if (!data) return entity;
+    let code = map.code;
+    if (data.metaClass === game.MetaBalancerBuilding && ["merger", "splitter"].includes(data.variant)) {
+        const kind = data.variant === "merger" ? "merge" : "split";
+        code = game.getCodeFromBuildingData(game.gMetaBuildingRegistry.findById(`tf_logistics_${kind}`), "twoPorts", data.rotationVariant ?? 0);
+    } else if (data.metaClass === game.MetaUndergroundBeltBuilding && ["default", "tier2"].includes(data.variant)) {
+        code = game.getCodeFromBuildingData(data.metaInstance, data.variant === "tier2" ? "twelvefoldSmart2" : "twelvefoldSmart", data.rotationVariant);
+    } else if (data.metaClass === game.MetaMinerBuilding && data.variant !== "chainable") {
+        code = game.getCodeFromBuildingData(data.metaInstance, "chainable", 0);
+    }
+    return code === map.code ? entity : { ...entity, components: { ...entity.components, StaticMapEntity: { ...map, code } } };
+}
+
+/** 先迁移物流并清除已退出目录的实体，再交给原版载入；原存档对象和磁盘文件不修改。 */
 export function installSaveCleanup(mod: Engine): void {
     const removed = new WeakMap<object, number>();
     patch(mod, game.SavegameSerializer, "deserialize", function (original, args) {
@@ -36,7 +53,7 @@ export function installSaveCleanup(mod: Engine): void {
             if (retiredCodes.has(code)) return false;
             const building = game.getBuildingDataFromCode(code);
             return !building || !REPLACED_BUILDINGS.includes(building.metaClass);
-        });
+        }).map(migrateLogistics);
         const cleaned = { ...data, entities };
         const result = original(data.modExtraData[metadata.id].version === 5 ? cleaned : migrateColors(cleaned), root);
 

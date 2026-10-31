@@ -64,12 +64,20 @@ export function drawShape(shape: Shape, context: CanvasRenderingContext2D, width
             context.beginPath(); boundary(i, slot);
             const angle = i * Math.PI / 6, nextAngle = (i + 1) * Math.PI / 6, [start, end] = radii(slot.piece);
             const previous = layer[(i + 11) % 12], next = layer[(i + 1) % 12];
-            // 接缝延伸到两侧较长的径向边，包含切削后露出的外轮廓。
-            if (slot.seam || !previous) { context.moveTo(0, 0); context.lineTo(...point(angle, Math.max(start, previous ? radii(previous.piece)[1] : 0))) }
+            if (!previous) { context.moveTo(0, 0); context.lineTo(...point(angle, start)) }
             else if (radii(previous.piece)[1] !== start) { context.moveTo(...point(angle, radii(previous.piece)[1])); context.lineTo(...point(angle, start)) }
             if (!next) { context.moveTo(0, 0); context.lineTo(...point(nextAngle, end)) }
             context.stroke();
         });
+        // 真实接缝独立叠画：深线配浅边区分双色边界，端点越过原始圆轮廓且留在画布内。
+        context.beginPath();
+        layer.forEach((slot, i) => {
+            if (!slot?.seam) return;
+            context.moveTo(0, 0); context.lineTo(...point(i * Math.PI / 6, 1.06));
+        });
+        context.lineCap = "round"; context.lineJoin = "round";
+        context.strokeStyle = "#eef1f5"; context.lineWidth = .075 / scale; context.stroke();
+        context.strokeStyle = "#252936"; context.lineWidth = .04 / scale; context.stroke();
         context.restore();
     });
     context.restore();

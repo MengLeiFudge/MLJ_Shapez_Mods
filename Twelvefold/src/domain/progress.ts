@@ -1,16 +1,16 @@
 import { Shape } from "./shape.ts";
 import { generateOrder, TARGET_REQUIRED, MANUAL_TARGET_REQUIRED, type Order } from "./orders.ts";
 import { campaign, unlockStage, type Milestone } from "./campaign.ts";
-import { researchRequirement } from "./research.ts";
+import { productionSpeed } from "./speed.ts";
 export interface ActiveGoal { shape: Shape; required: number; delivered: number }
-/** 教学短链与单目标自动化共用进度；科研库存独立。 */
+/** 教学与自动化共用进度；生产速率只由当前里程碑或自由模式档位决定。 */
 export class Progress {
     order: Order;
     private randomTarget: Shape;
     campaignIndex = 0;
     private campaignCounts: number[] = [];
     private unlockedThrough = 0;
-    private legacyResearch = false;
+    private legacyResearch = false; // 只往返保留v7存档字段，不参与解锁或速率。
     introductionSeen = false;
     revision = 0;
     readonly seenBuildings = new Set<string>();
@@ -26,11 +26,11 @@ export class Progress {
         return [goal ? { ...goal, delivered: this.campaignCounts[this.step]! } : { shape: this.randomTarget, required: this.order.required, delivered: this.order.delivered }];
     }
     get target(): Shape { return this.goals[0]!.shape }
-    isBuildingUnlocked(id: string, researchLevels: Record<string, number>): boolean {
+    get speed(): number { return productionSpeed(this.campaignIndex, this.order.id) }
+    isBuildingUnlocked(id: string): boolean {
         // 沙盒工具由游戏模式控制可用性，不附加主线或科研门槛。
         if (id === "itemProducer") return true;
-        const requirement = researchRequirement(id);
-        return requirement ? this.legacyResearch || (researchLevels[requirement.category] ?? 0) >= requirement.tier : this.unlockedThrough >= unlockStage(id);
+        return this.unlockedThrough >= unlockStage(id);
     }
     private resetCampaignCounts(): void { this.campaignCounts = this.milestone?.goals.map(() => 0) ?? [] }
     selectLevel(id: number): void {
@@ -77,7 +77,7 @@ export class Progress {
             !Array.isArray(data.seenBuildings) || !data.seenBuildings.every(id => typeof id === "string")) throw new Error("Invalid workshop save fields");
         const state = new Progress(data.seed as number);
         if (data.version !== 7) {
-            // 旧教学从新里程碑起步；0.4自由模式保留目标进度，旧工具与科研购买记录继续可用。
+            // 旧教学从新里程碑起步；0.4自由模式保留目标进度，旧主线工具继续可用。
             const wasFreeplay = data.version === 3 || (typeof data.campaignIndex === "number" && data.campaignIndex >= (data.version === 4 ? 10 : 11));
             state.campaignIndex = wasFreeplay ? campaign().length : 0;
             state.unlockedThrough = campaign().length; state.legacyResearch = true; state.resetCampaignCounts();

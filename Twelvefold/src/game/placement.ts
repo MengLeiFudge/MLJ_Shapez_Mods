@@ -113,10 +113,8 @@ function installCenteredPlacement(mod: Engine): void {
         context.lineWidth = 1; context.strokeStyle = valid ? "rgba(56, 235, 111, 0.5)" : "rgba(255, 0, 0, 0.2)";
         context.beginRoundedRect(32 * bounds.x + 3, 32 * bounds.y + 3, 32 * bounds.w - 6, 32 * bounds.h - 6, 4);
         context.stroke(); context.globalAlpha = 1;
-        const offset = vector((size.x - 1) / 2, (size.y - 1) / 2).rotateFastMultipleOf90(rotation);
-        map.origin = world.divideScalar(32).subScalars(.5, .5).sub(offset);
+        // 机身、占格边框和接口提示共用吸附后的 origin，避免多格预览偏离实际落点。
         map.drawSpriteOnBoundsClipped(parameters, meta.getBlueprintSprite(rotationVariant, variant));
-        map.origin = origin;
         if (valid) this.drawMatchingAcceptorsAndEjectors(parameters);
     });
 }
@@ -140,11 +138,11 @@ export function installPlacement(mod: Engine): void {
         const entry = data ? catalogEntry(data.metaInstance.getId(), data.variant) : undefined;
         if (!entry || !hasMirror(entry)) return original(...args);
         const mirror = data.rotationVariant ?? 0;
-        if (this.currentMetaBuilding.get()?.getId() === entry.metaId && this.currentVariant.get() === entry.variant && (mirrorChangesPorts(entry) ? this.twelvefoldMirror ?? 0 : 0) === mirror) { this.abortPlacement(); return }
+        if (this.currentMetaBuilding.get()?.getId() === entry.metaId && this.currentVariant.get() === data.variant && (mirrorChangesPorts(entry) ? this.twelvefoldMirror ?? 0 : 0) === mirror) { this.abortPlacement(); return }
         this.twelvefoldMirror = mirror;
-        this.preferredVariants[entry.metaId] = entry.variant;
+        this.preferredVariants[entry.metaId] = data.variant;
         root.hud.signals.buildingSelectedForPlacement.dispatch(data.metaInstance);
-        this.currentVariant.set(entry.variant); this.currentBaseRotation = entity.components.StaticMapEntity.rotation;
+        this.currentVariant.set(data.variant); this.currentBaseRotation = entity.components.StaticMapEntity.rotation;
         syncPreview(this);
     });
 }

@@ -3,8 +3,7 @@ import { Random } from "../domain/orders.ts";
 import { game, patch, vector, direction, type Engine } from "./api.ts";
 import { MachineComponent, machineOf } from "./components.ts";
 import { shapeItem } from "./shapes.ts";
-import { progress } from "./state.ts";
-/** 串联支线完成后为已有开采器补齐四向入口，保留转运缓存。 */
+/** 开采器统一串联并补齐四向入口，保留转运缓存。 */
 function prepareMiner(entity: Engine, root: Engine): void {
     if (!machineOf(entity)) {
         const machine = new MachineComponent(); machine.configure("miner", 1, 0);
@@ -12,19 +11,17 @@ function prepareMiner(entity: Engine, root: Engine): void {
         entity.addComponent(machine);
     }
     if (!entity.components.ItemAcceptor) entity.addComponent(new game.ItemAcceptorComponent({ slots: [] }));
-    if (!root) return;
     // 原版串联不要求接收方朝向一致；四个方向共用同一个转运缓冲。
-    const chained = !!root.hubGoals && progress(root).isBuildingUnlocked("minerChain", root.hubGoals.upgradeLevels);
-    const entrances = chained ? [direction.bottom, direction.left, direction.right, direction.top] : [];
-    if (entity.components.Miner.chainable !== chained || entity.components.ItemAcceptor.slots.length !== entrances.length) {
-        entity.components.Miner.chainable = chained;
+    const entrances = [direction.bottom, direction.left, direction.right, direction.top];
+    if (!entity.components.Miner.chainable || entity.components.ItemAcceptor.slots.length !== entrances.length) {
+        entity.components.Miner.chainable = true;
         entity.components.ItemAcceptor.setSlots(entrances.map(side => ({ pos: vector(0, 0), direction: side, filter: null })));
         const staticMap = entity.components.StaticMapEntity;
         if (staticMap) {
             const meta = game.gMetaBuildingRegistry.findByClass(game.MetaMinerBuilding);
-            staticMap.code = game.getCodeFromBuildingData(meta, chained ? "chainable" : "default", 0);
+            staticMap.code = game.getCodeFromBuildingData(meta, "chainable", 0);
         }
-        if (entity.registered) root.signals.entityChanged.dispatch(entity);
+        if (root && entity.registered) root.signals.entityChanged.dispatch(entity);
     }
 }
 export function installWorld(mod: Engine): void {

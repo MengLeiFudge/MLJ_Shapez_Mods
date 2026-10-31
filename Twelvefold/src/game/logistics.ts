@@ -1,6 +1,6 @@
 import { game, vector, type Engine } from "./api.ts";
 import { addMachineComponents, MachineComponent, machineOf, setRolePorts } from "./components.ts";
-import { BUILDINGS, LOGISTICS as specs, type LogisticsSpec } from "./catalog.ts";
+import { BUILDINGS, LOGISTICS as specs, catalogEntry } from "./catalog.ts";
 import { registerBuilding } from "./buildings.ts";
 
 
@@ -37,7 +37,7 @@ export class LogisticsSystem extends game.GameSystemWithFilter {
             // 先限制积存额度，再加入本帧时间，保留跨越发货时刻的零头。
             machine.transportCredit = Math.min(lanes, machine.transportCredit) + delta * rate * lanes;
             machine.channelCredits = machine.channelCredits.map(value => Math.min(1, value) + delta * rate);
-            if (!state.isBuildingUnlocked(spec.kind, this.root.hubGoals.upgradeLevels)) continue;
+            if (!state.isBuildingUnlocked(spec.kind)) continue;
             if (machine.kind === "hyperline" || machine.kind === "hyperIn") continue;
             if (machine.kind === "crossing") {
                 for (let i = 0; i < 2; i++) if (machine.channelCredits[i]! >= 1 && machine.inputs[i] && canOutput(this.root, entity, i, machine.inputs[i]) && entity.components.ItemEjector.tryEject(i, machine.inputs[i])) {
@@ -45,29 +45,30 @@ export class LogisticsSystem extends game.GameSystemWithFilter {
                 }
                 continue;
             }
-            for (let attempt = 0; attempt < (machine.kind === "hyperOut" ? 3 : 1); attempt++) this.route(entity, spec);
+            for (let attempt = 0; attempt < (machine.kind === "hyperOut" ? 3 : 1); attempt++) this.route(entity);
         }
         if (this.dirty) this.rebuildGraph(entities);
         this.moveHyperlinks(entities);
     }
-    private route(entity: Engine, spec: LogisticsSpec): void {
+    private route(entity: Engine): void {
         const machine = machineOf(entity)!;
         if (machine.transportCredit < 1) return;
         const indices = Array.from({ length: machine.inputs.length }, (_, i) => (machine.cursor + i) % machine.inputs.length);
         for (const input of indices) {
             const item = machine.inputs[input]; if (!item) continue;
-            const outputs = Array.from({ length: spec.outputs.length }, (_, i) => (machine.cursor + i) % spec.outputs.length);
+            const count = entity.components.ItemEjector.slots.length;
+            const outputs = Array.from({ length: count }, (_, i) => (machine.cursor + i) % count);
             const output = outputs.find(index => index >= 0 && (!hyper(machine.kind) || machine.channelCredits[index]! >= 1) && canOutput(this.root, entity, index, item));
             if (output === undefined || !entity.components.ItemEjector.tryEject(output, item)) continue;
             machine.inputs[input] = null; machine.transportCredit--;
             if (hyper(machine.kind)) machine.channelCredits[output]!--;
-            machine.cursor = machine.kind === "merge" ? (input + 1) % machine.inputs.length : (output + 1) % Math.max(1, spec.outputs.length);
+            machine.cursor = machine.kind === "merge" ? (input + 1) % machine.inputs.length : (output + 1) % Math.max(1, count);
             return;
         }
     }
     canAccept(entity: Engine, index: number): boolean {
         const machine = machineOf(entity), spec = machine && byKind.get(machine.kind);
-        if (!machine || !spec || !progress(this.root).isBuildingUnlocked(spec.kind, this.root.hubGoals.upgradeLevels) || index < 0 || index >= spec.inputs.length) return false;
+        if (!machine || !spec || !progress(this.root).isBuildingUnlocked(spec.kind) || index < 0 || index >= entity.components.ItemAcceptor.slots.length) return false;
         if (machine.kind === "hyperIn") return machine.channelCredits[index]! >= 1 && machine.inputs.some(value => !value);
         return !machine.inputs[index];
     }
@@ -132,9 +133,11 @@ export class LogisticsSystem extends game.GameSystemWithFilter {
 export function installLogistics(mod: Engine): void {
     for (const entry of BUILDINGS.filter(entry => entry.kind === "logistics")) {
         const spec = entry.logistics!;
-        registerBuilding(mod, entry, entity => addMachineComponents(entity, !!spec.signal), (entity, mirror) => {
-            entity.components.TwelvefoldMachine.configure(spec.kind, hyper(spec.kind) ? 6 : spec.inputs.length, spec.outputs.length);
-            setRolePorts(entity, entry, mirror);
+        registerBuilding(mod, entry, entity => addMachineComponents(entity, !!spec.signal), (entity, mirror, variant) => {
+            // 两口变体保留旧合并、分离器的槽位顺序与方向，读档后不会新增侧面连接。
+            const ports = catalogEntry(entry.metaId, variant)!;
+            entity.components.TwelvefoldMachine.configure(spec.kind, hyper(spec.kind) ? 6 : ports.inputs.length, ports.outputs.length);
+            setRolePorts(entity, ports, mirror);
         });
     }
     mod.modInterface.registerGameSystem({ id: "twelvefoldLogistics", systemClass: LogisticsSystem, before: "itemEjector" });

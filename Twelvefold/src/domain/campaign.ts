@@ -5,13 +5,13 @@ export interface Milestone { id: string; goals: readonly CampaignGoal[]; unlocks
 const goal = (shape: Shape, required: number): CampaignGoal => ({ shape, required });
 let milestones: readonly Milestone[] | undefined;
 const unlocks = new Map<string, number>();
-/** 六个里程碑之后开放MAM必需工具；辅助建筑由支线解锁。 */
+/** 物流开局开放；加工按里程碑引入，电路在主线结束后开放。 */
+const logistics = ["belt", "miner", "minerChain", "trash", "balancer", "merge", "split", "crossing", "tunnel1", "tunnel2", "storage", "hyperline", "hyperIn", "hyperOut", "reader", "nativeFilter"];
 const automation = [
-    "wire", "nativeConstant", "lever", "nativeTransistor", "nativeCompare",
+    "wire", "wireSecond", "wireTunnel", "nativeConstant", "lever", "nativeTransistor", "nativeCompare", "nativeDisplay",
     "nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor", "analyzePiece", "analyzeColor", "analyzeSeam", "target1",
     "simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulateTrimRight", "simulatePaint",
-    "templateCut", "templateErase", "maskColor", "maskSeams", "maskAnd", "maskOr", "maskNot", "maskCount", "integerLess",
-    "maskEdges", "maskVertices", "makeGeometry", "makeSeams", "safeSeams",
+    "templateCut", "templateErase",
 ];
 /** 主线只引导必要机制；相邻目标优先复用已有作品和生产线。 */
 export function campaign(): readonly Milestone[] {
@@ -25,8 +25,8 @@ export function campaign(): readonly Milestone[] {
     const first = paint(open(circle, 0), "r"), second = paint(cutCorners(first, "N", 0), "b");
     const third = paint(cutCorners(second, "N", 11), "g");
     milestones = [
-        { id: "supply", goals: [goal(circle, 20)], unlocks: ["belt", "miner"] },
-        { id: "seams", goals: [goal(opposed, 30)], unlocks: ["seamCut", "rotate", "rotateCCW", "trash"] },
+        { id: "supply", goals: [goal(circle, 20)], unlocks: logistics },
+        { id: "seams", goals: [goal(opposed, 30)], unlocks: ["seamCut", "rotate", "rotateCCW", "rotate2", "rotateMinus2", "rotate3", "rotateMinus3", "rotate4", "rotateMinus4", "rotate5", "rotateMinus5", "rotate6"] },
         { id: "dye", goals: [goal(red, 30), goal(paint(red, "b"), 40)], unlocks: ["seepPaint"] },
         { id: "corners", goals: [goal(leftRight, 30), goal(cutCorners(leftRight, "N", 0, 6), 40)], unlocks: ["trimLeft", "trimRight"] },
         { id: "penetrate", goals: [goal(halves, 40), goal(points, 50), goal(mixed, 50), goal(second, 60), goal(third, 80)], unlocks: [] },

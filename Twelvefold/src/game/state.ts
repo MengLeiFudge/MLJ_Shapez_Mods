@@ -1,5 +1,5 @@
 import { Progress } from "../domain/progress.ts";
-import { researchSpeed, RESEARCH_SPEEDS } from "../domain/research.ts";
+import { MILESTONE_SPEEDS, productionSpeed } from "../domain/speed.ts";
 import type { SpeedCategory } from "../domain/content.ts";
 import { installSaveCleanup } from "./save-cleanup.ts";
 import { game, patch, type Engine } from "./api.ts";
@@ -14,7 +14,7 @@ export function progress(root: Engine): Progress {
 }
 /** 领域层保存绝对速率；这里换算为既有加工调度需要的相对系数。 */
 export function upgradeMultiplier(root: Engine, _category: SpeedCategory): number {
-    return researchSpeed(root.hubGoals.upgradeLevels) / RESEARCH_SPEEDS[0];
+    return progress(root).speed / MILESTONE_SPEEDS[0];
 }
 /** 中心与左侧卡片只显示当前短链节点或唯一随机目标。 */
 export function refreshGoal(root: Engine, goals: Engine = root.hubGoals): void {
@@ -22,10 +22,11 @@ export function refreshGoal(root: Engine, goals: Engine = root.hubGoals): void {
     const state = progress(root);
     const goal = state.goals[0]!;
     goals.level = state.level;
-    game.T.storyRewards.tf_current = { title: text(root, state.freeplay ? "campaign.freeplayReward" : `campaign.reward.${state.milestone!.id}`) };
+    const tools = text(root, state.freeplay ? "campaign.freeplayReward" : `campaign.reward.${state.milestone!.id}`);
+    const speed = state.freeplay ? productionSpeed(state.campaignIndex, state.order.id + 1) : MILESTONE_SPEEDS[state.campaignIndex + 1]!;
+    game.T.storyRewards.tf_current = { title: text(root, "ui.speedReward").replace("<tools>", tools).replace("<speed>", String(speed)) };
     goals.currentGoal = { definition: toDefinition(goal.shape), required: goal.required, reward: "tf_current", throughputOnly: false };
     root.hud?.parts?.pinnedShapes?.rerenderFull();
-    if (root.hud?.parts?.shop?.upgradeToElements) root.hud.parts.shop.rerenderFull();
 }
 export function installPersistence(mod: Engine): void {
     installSaveCleanup(mod);
@@ -52,7 +53,7 @@ export function installPersistence(mod: Engine): void {
         const state = progress(root);
         if (!state.introductionSeen) {
             const escape = (value: string): string => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-            const paragraphs = [["salutation"], ["welcome"], ["about", "journey", "mirror", "settings", "compatibility", "colors"], ["enjoy", "feedback"], ["signature"]];
+            const paragraphs = [["salutation"], ["welcome"], ["about", "mirror", "settings", "compatibility"], ["enjoy", "feedback"], ["signature"]];
             const html = paragraphs.map(lines => `<p>${lines.map(key => escape(text(root, `intro.${key}`))).join("<br>")}</p>`).join("");
             root.hud.parts.dialogs.showInfo("", html).ok.add(() => { state.introductionSeen = true });
         }

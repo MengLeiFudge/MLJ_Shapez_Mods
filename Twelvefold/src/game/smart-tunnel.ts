@@ -1,9 +1,9 @@
 import { game, patch, vector, direction, type Engine } from "./api.ts";
 import { SMART_TUNNEL_SPRITES, SMART_TUNNEL_BLUEPRINTS } from "./borrowed-assets.ts";
 
-const VARIANT = "twelvefoldSmart";
-const TIER = 2;
-const RANGE = 7;
+const VARIANTS = ["twelvefoldSmart", "twelvefoldSmart2"] as const;
+const RANGES = [5, 9] as const;
+const tierFor = (variant: string): number => VARIANTS.indexOf(variant as typeof VARIANTS[number]) + 2;
 // SI 的六种贴图：直入、直出、左入、左出、右入、右出。
 const sides = [direction.bottom, direction.top, direction.left, direction.left, direction.right, direction.right];
 const matrices = [
@@ -11,8 +11,8 @@ const matrices = [
     [1, 1, 1, 1, 1, 0, 0, 0, 0], [0, 0, 0, 1, 1, 0, 1, 1, 1],
     [1, 1, 1, 0, 1, 1, 0, 0, 0], [0, 0, 0, 0, 1, 1, 1, 1, 1],
 ].map(matrix => game.generateMatrixRotations(matrix));
-const spritePath = (variant: number, blueprint = false): string => `sprites/${blueprint ? "blueprints" : "buildings"}/tf_smart_tunnel_${variant}.png`;
-const isSmart = (entity: Engine): boolean => entity?.components.UndergroundBelt?.tier === TIER;
+const spritePath = (rotation: number, blueprint = false, tier = 2): string => `sprites/${blueprint ? "blueprints" : "buildings"}/tf_smart_tunnel_${tier}_${rotation}.png`;
+const isSmart = (entity: Engine): boolean => [2, 3].includes(entity?.components.UndergroundBelt?.tier);
 
 /** 以地下运输的实际朝向判断地面端口；已有有效连接优先，背压不触发改道。 */
 function selectPort(root: Engine, tile: Engine, rotation: number, receiver: boolean, current?: number): number {
@@ -30,16 +30,17 @@ function selectPort(root: Engine, tile: Engine, rotation: number, receiver: bool
     return candidates.find(connected) ?? candidates[0]!;
 }
 
-function placement({ root, tile, rotation }: Engine): Engine {
+function placement({ root, tile, rotation, variant }: Engine): Engine {
+    const tier = tierFor(variant), range = RANGES[tier - 2]!;
     const receiverMode = game.enumUndergroundBeltMode.receiver;
     const existing = root.map.getTileContent(tile, "regular");
-    const mode = isSmart(existing) ? existing.components.UndergroundBelt.mode : null;
+    const mode = isSmart(existing) && existing.components.UndergroundBelt.tier === tier ? existing.components.UndergroundBelt.mode : null;
     const step = game.enumDirectionToVector[game.enumAngleToDirection[rotation]];
     let position = tile;
-    for (let distance = 1; distance <= RANGE; distance++) {
+    for (let distance = 1; distance <= range; distance++) {
         position = position.add(step);
         const other = root.map.getTileContent(position, "regular");
-        if (!isSmart(other)) continue;
+        if (!isSmart(other) || other.components.UndergroundBelt.tier !== tier) continue;
         const otherRotation = other.components.StaticMapEntity.rotation;
         const otherReceiver = other.components.UndergroundBelt.mode === receiverMode;
         if (otherRotation === (rotation + 180) % 360 && mode !== receiverMode) {
@@ -55,9 +56,9 @@ function placement({ root, tile, rotation }: Engine): Engine {
 }
 
 /** 动态选口只改变接口方向，保留正在输出的物料及地下队列。 */
-function configure(entity: Engine, rotationVariant: number): void {
+function configure(entity: Engine, rotationVariant: number, variant: string): void {
     const receiver = rotationVariant % 2 === 1, tunnel = entity.components.UndergroundBelt;
-    tunnel.tier = TIER;
+    tunnel.tier = tierFor(variant);
     tunnel.mode = receiver ? game.enumUndergroundBeltMode.receiver : game.enumUndergroundBeltMode.sender;
     const acceptor = entity.components.ItemAcceptor, ejector = entity.components.ItemEjector;
     const side = sides[rotationVariant];
@@ -100,41 +101,48 @@ class SmartTunnelSystem extends game.GameSystem {
             const current = game.getBuildingDataFromCode(map.code).rotationVariant;
             const selected = selectPort(this.root, map.origin, map.rotation, entity.components.UndergroundBelt.mode === game.enumUndergroundBeltMode.receiver, current);
             if (selected === current) continue;
-            configure(entity, selected);
-            map.code = game.getCodeFromBuildingData(meta, VARIANT, selected);
+            const variant = VARIANTS[entity.components.UndergroundBelt.tier - 2]!;
+            configure(entity, selected, variant);
+            map.code = game.getCodeFromBuildingData(meta, variant, selected);
             this.root.signals.entityChanged.dispatch(entity);
         }
     }
 }
 
 export function installSmartTunnel(mod: Engine): void {
-    game.globalConfig.undergroundBeltMaxTilesByTier[TIER] = RANGE;
-    game.enumUndergroundBeltVariantToTier[VARIANT] = TIER;
     const owner = game.MetaUndergroundBeltBuilding;
-    mod.modInterface.addVariantToExistingBuilding(owner, VARIANT, {
-        name: "Smart tunnel", description: "Automatically chooses one straight or side connection at each end. Range: 7 tiles.",
-        rotationVariants: [0, 1, 2, 3, 4, 5], dimensions: vector(1, 1), isUnlocked: () => true,
-    });
-    for (let variant = 0; variant < 6; variant++) {
-        mod.modInterface.registerSprite(spritePath(variant), SMART_TUNNEL_SPRITES[variant]);
-        mod.modInterface.registerSprite(spritePath(variant, true), SMART_TUNNEL_BLUEPRINTS[variant]);
+    for (const [index, variant] of VARIANTS.entries()) {
+        const tier = index + 2;
+        game.globalConfig.undergroundBeltMaxTilesByTier[tier] = RANGES[index];
+        game.enumUndergroundBeltVariantToTier[variant] = tier;
+        mod.modInterface.addVariantToExistingBuilding(owner, variant, {
+            name: `Smart tunnel ${index + 1}`, description: `Range: ${RANGES[index]} tiles.`,
+            rotationVariants: [0, 1, 2, 3, 4, 5], dimensions: vector(1, 1), isUnlocked: () => true,
+        });
+    }
+    for (const tier of [2, 3]) for (let rotation = 0; rotation < 6; rotation++) {
+        for (const blueprint of [false, true]) {
+            const source = (blueprint ? SMART_TUNNEL_BLUEPRINTS : SMART_TUNNEL_SPRITES)[rotation]!;
+            const marked = tier === 2 ? source : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192"><image href="${source}" width="192" height="192"/><text x="160" y="164" text-anchor="end" font-family="sans-serif" font-size="32" font-weight="bold" stroke="#edf1f1" stroke-width="5" paint-order="stroke" fill="#363b47">II</text></svg>`)}`;
+            mod.modInterface.registerSprite(spritePath(rotation, blueprint, tier), marked);
+        }
     }
     for (const method of ["getSprite", "getPreviewSprite", "getBlueprintSprite"]) patch(mod, owner, method, function (original, args) {
-        return args[1] === VARIANT ? game.Loader.getSprite(spritePath(args[0], method === "getBlueprintSprite")) : original(...args);
+        return VARIANTS.includes(args[1]) ? game.Loader.getSprite(spritePath(args[0], method === "getBlueprintSprite", tierFor(args[1]))) : original(...args);
     });
     patch(mod, owner, "getSilhouetteColor", function (original, args) {
-        return args[0] === VARIANT ? ["#6d9dff", "#71ff9c"][args[1] % 2] : original(...args);
+        return VARIANTS.includes(args[0]) ? ["#6d9dff", "#71ff9c"][args[1] % 2] : original(...args);
     });
     patch(mod, owner, "getSpecialOverlayRenderMatrix", function (original, args) {
-        return args[2] === VARIANT ? matrices[args[1]][args[0]] : original(...args);
+        return VARIANTS.includes(args[2]) ? matrices[args[1]][args[0]] : original(...args);
     });
     patch(mod, owner, "updateVariants", function (original, args) {
-        return args[2] === VARIANT ? configure(args[0], args[1]) : original(...args);
+        return VARIANTS.includes(args[2]) ? configure(args[0], args[1], args[2]) : original(...args);
     });
     patch(mod, owner, "computeOptimalDirectionAndRotationVariantAtTile", function (original, args) {
-        return args[0].variant === VARIANT ? placement(args[0]) : original(...args);
+        return VARIANTS.includes(args[0].variant) ? placement(args[0]) : original(...args);
     });
-    // 原版取最后一档作为失效半径；SI 的 7 格小于二级的 9 格，仍需覆盖最长一档。
+    // 按所有隧道的最大射程刷新连接缓存。
     patch(mod, game.StaleAreaDetector, "recomputeOnComponentsChanged", function (original, args) {
         if (this.name === "underground-belt") args[1] = Math.max(...game.globalConfig.undergroundBeltMaxTilesByTier);
         return original(...args);

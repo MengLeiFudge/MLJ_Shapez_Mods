@@ -5,10 +5,12 @@ import { fromDefinition, drawShape } from "./shapes.ts";
 /** 单层详情按真实连续块分组，包括跨主轴相连的角。 */
 export function installViewer(mod: Engine): void {
     mod.modInterface.registerCss(`
-#ingame_HUD_ShapeViewer{z-index:320}
-#ingame_HUD_ShapeViewer .dialogInner{max-width:90vw}
-#ingame_HUD_ShapeViewer .content[data-layers]{width:auto;max-width:88vw}
-#ingame_HUD_ShapeViewer .renderArea.tf-shape{display:flex;flex-direction:column;align-items:center;gap:12px;max-height:65vh;overflow:auto;padding:12px;color:var(--tf-fg)}
+#ingame_HUD_ShapeViewer .dialogInner{max-width:90vw;box-sizing:border-box}
+#ingame_HUD_ShapeViewer .title{flex-shrink:0;color:var(--tf-fg)}
+#ingame_HUD_ShapeViewer .content[data-layers]{width:auto;max-width:88vw;min-height:0;overflow:hidden}
+#ingame_HUD_ShapeViewer .content .infoArea{flex-shrink:0}
+#ingame_HUD_ShapeViewer .renderArea.tf-shape{display:flex;flex-direction:column;align-items:center;gap:12px;min-height:0;max-height:65vh;overflow:auto;pointer-events:auto;box-sizing:border-box;padding:12px;color:var(--tf-fg)}
+#ingame_HUD_ShapeViewer .tf-shape>*{flex-shrink:0}
 #ingame_HUD_ShapeViewer .tf-shape canvas{width:180px;height:180px;flex-shrink:0}
 #ingame_HUD_ShapeViewer .tf-shape code{direction:ltr;unicode-bidi:isolate;font:18px monospace;user-select:text;word-break:break-all;max-width:100%;color:var(--tf-fg)}
 #ingame_HUD_ShapeViewer .tf-blocks{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}

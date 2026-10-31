@@ -6,7 +6,6 @@ import { mamEnglish, mamChinese } from "./mam.ts";
 import { progressionEnglish, progressionChinese } from "./progression.ts";
 import { COLORS } from "../domain/shape.ts";
 import { engineColor } from "../game/colors.ts";
-import { RESEARCH_CATEGORIES } from "../domain/research.ts";
 import { teachingEnglish, teachingChinese } from "./teaching.ts";
 import { automationEnglish, automationChinese } from "./automation.ts";
 import { BUILDINGS, type BuildingEntry } from "../game/catalog.ts";
@@ -14,7 +13,8 @@ export const SUPPORTED_LANGUAGES = schema.languages;
 export type Catalog = Record<string, string>;
 const catalogs: Record<string, Catalog> = {};
 const aliases: Record<string, readonly [string, string]> = {
-    rotateCCW: ["rotate", "↶30°"], rotate2: ["rotate", "↷60°"], rotateMinus2: ["rotate", "↶60°"], rotate3: ["rotate", "↷90°"], rotateMinus3: ["rotate", "↶90°"], rotate6: ["rotate", "180°"],
+    rotateCCW: ["rotate", "↶30°"], rotate2: ["rotate", "↷60°"], rotateMinus2: ["rotate", "↶60°"], rotate3: ["rotate", "↷90°"], rotateMinus3: ["rotate", "↶90°"],
+    rotate4: ["rotate", "↷120°"], rotateMinus4: ["rotate", "↶120°"], rotate5: ["rotate", "↷150°"], rotateMinus5: ["rotate", "↶150°"], rotate6: ["rotate", "180°"],
     sector1: ["cut", "30°"], sector2: ["cut", "60°"], sector3: ["cut", "90°"], cut3: ["cut", "×3"], cut4: ["cut", "×4"], cutSignal: ["cut", "◇"], swapMirror: ["swap", "⇄"], stack3: ["stack", "×3"],
     smartTunnelIn: ["smartTunnel", "↓"], smartTunnelOut: ["smartTunnel", "↑"], hyperlink: ["hyperline", "⇔"],
 };
@@ -22,7 +22,6 @@ const helpKeys: Record<string, string> = { virtual: "circuits", cut: "processing
 for (const language of SUPPORTED_LANGUAGES) {
     const rows = (source as Record<string, Record<string, string[]>>)[language]!, catalog: Catalog = {};
     for (const [group, keys] of Object.entries(schema.groups)) keys.forEach((key, i) => { catalog[`${group}.${key}`] = rows[group]![i]! });
-    for (const [key, [base, detail]] of Object.entries(aliases)) catalog[`machine.${key}`] = `${catalog[`machine.${base}`]} ${detail}`;
     const extra = (experience.catalogs as Record<string, Record<string, string[]>>)[language]!;
     for (const [group, keys] of Object.entries(experience.groups)) keys.forEach((key, i) => { catalog[`${group}.${key}`] = extra[group]![i]! });
     for (const entry of BUILDINGS) catalog[entry.tip] = catalog[`tip.${entry.kind === "circuit" ? "circuits" : entry.kind === "machine" ? "machine" : "logistics"}`]!;
@@ -35,6 +34,7 @@ for (const language of SUPPORTED_LANGUAGES) {
     catalog["ui.ports"] = catalog["tip.circuits"]!;
     for (const [key, base] of Object.entries(helpKeys)) catalog[`help.${key}`] = catalog[`help.${base}`]!;
     Object.assign(catalog, language === "zh-CN" ? mamChinese : mamEnglish, language === "zh-CN" ? teachingChinese : teachingEnglish, language === "zh-CN" ? progressionChinese : progressionEnglish, language === "zh-CN" ? automationChinese : automationEnglish);
+    for (const [key, [base, detail]] of Object.entries(aliases)) catalog[`machine.${key}`] = `${catalog[`machine.${base}`]} ${detail}`;
     catalog["help.circuits"] = catalog["tip.circuits"]!;
     for (const operation of ["seamCut", "seamErase", "trimLeft", "trimRight", "paint", "swap", "rotate", "templateCut", "templateErase"]) catalog[`help.${operation}`] = catalog[`tip.${operation}`]!;
     catalogs[language] = catalog;
@@ -76,13 +76,18 @@ export function installTranslations(mod: Engine): void {
             const name = catalog[entry.key], description = describe(catalog, entry);
             if (!name || !description) throw new Error(`Missing ${code}: ${entry.key}/${entry.tip}`);
             buildings[entry.metaId] ??= {}; buildings[entry.metaId][entry.variant] = { name, description };
+            if (["merge", "split"].includes(entry.id)) {
+                const ports = entry.id === "merge" ? "2 → 1" : "1 → 2";
+                buildings[entry.metaId].twoPorts = { name: `${name} · ${ports}`, description: ports };
+            }
         }
-        buildings.underground_belt = { twelvefoldSmart: { name: catalog["machine.smartTunnel"], description: catalog["tip.smartTunnel"] } };
+        buildings.underground_belt = Object.fromEntries(["twelvefoldSmart", "twelvefoldSmart2"].map((variant, index) => [variant, {
+            name: `${catalog["machine.smartTunnel"]} ${index + 1}`, description: catalog["tip.tunnelRange"]!.replace("<range>", String(index ? 9 : 5)),
+        }]));
         const mappings: Record<string, string> = { twelvefold_cycle: catalog["toolbar.cycle"]!, twelvefold_flip_h: catalog["toolbar.horizontal"]!, twelvefold_flip_v: catalog["toolbar.vertical"]! };
         for (let digit = 0; digit <= 9; digit++) mappings[`twelvefold_category_${digit}`] = `${catalog["toolbar.shortcut"]} ${digit}`;
-        const shopUpgrades = Object.fromEntries(RESEARCH_CATEGORIES.map(category => [category, { name: catalog[`research.${category}`], description: catalog["research.description"] }]));
-        mod.modInterface.registerTranslations(code, { twelvefold: catalog, buildings, keybindings: { mappings }, shopUpgrades,
-            ingame: { shop: { title: catalog["research.title"] }, colors: Object.fromEntries(COLORS.map(color => [engineColor(color), catalog[`color.${color}`]])) },
+        mod.modInterface.registerTranslations(code, { twelvefold: catalog, buildings, keybindings: { mappings },
+            ingame: { colors: Object.fromEntries(COLORS.map(color => [engineColor(color), catalog[`color.${color}`]])) },
             settings: { labels: { twelvefoldToolbarMode: { title: `Twelvefold · ${catalog["toolbar.mode"]}`, description: catalog["toolbar.settingDescription"] } } } });
     }
 }

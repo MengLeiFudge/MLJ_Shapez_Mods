@@ -1,12 +1,11 @@
 import { Shape, RAW_SHAPES } from "../domain/shape.ts";
 import { TARGET_REQUIRED } from "../domain/orders.ts";
-import { researchUpgrades, researchSpeed, completedResearch, RESEARCH_SPEEDS, RESEARCH_CATEGORIES, RESEARCH_TIERS } from "../domain/research.ts";
 import { campaign } from "../domain/campaign.ts";
-import { BUILDINGS, BUILDING_BY_ID, catalogEntry } from "./catalog.ts";
+import { BUILDINGS, catalogEntry } from "./catalog.ts";
 import { game, patch, type Engine } from "./api.ts";
 import { progress, refreshGoal, upgradeMultiplier } from "./state.ts";
 import { REPLACED_BUILDINGS } from "./save-cleanup.ts";
-import { text, buildingName } from "../i18n/index.ts";
+import { text } from "../i18n/index.ts";
 import { fromDefinition } from "./shapes.ts";
 import { BASE_BELT_SPEED } from "./machine-system.ts";
 import { WorkshopGoalsHUD, CSS } from "./hud.ts";
@@ -21,32 +20,14 @@ export function installIntegration(mod: Engine): void {
     });
     patch(mod, game.HubGoals, "deserialize", function (original, args) {
         const data = args[0], levels = { ...data.upgradeLevels }, stored: Record<string, number> = {};
-        for (const category of RESEARCH_CATEGORIES) if (Number.isSafeInteger(levels[category])) levels[category] = Math.min(levels[category], RESEARCH_TIERS);
+        for (const category of Object.keys(levels)) levels[category] = 0;
         for (const [key, count] of Object.entries(data.storedShapes as Record<string, number>)) {
             const normalized = storedKey(key); stored[normalized] = (stored[normalized] ?? 0) + count;
         }
         return original({ ...data, upgradeLevels: levels, storedShapes: stored }, args[1]);
     });
-    patch(mod, game.HUDShop, "rerenderFull", function (original, args) {
-        const goals = this.root.hubGoals;
-        for (const category of RESEARCH_CATEGORIES) goals.upgradeLevels[category] = Math.min(goals.upgradeLevels[category] ?? 0, RESEARCH_TIERS);
-        const result = original(...args), state = progress(this.root);
-        const rate = researchSpeed(goals.upgradeLevels), next = RESEARCH_SPEEDS[Math.min(12, completedResearch(goals.upgradeLevels) + 1)]!;
-        for (const category of RESEARCH_CATEGORIES) {
-            const entry = this.upgradeToElements[category], tier = researchUpgrades()[category]![goals.upgradeLevels[category]];
-            if (!entry) continue;
-            const speed = text(this.root, tier ? "research.speed" : "research.finished").replace("<current>", String(rate)).replace("<next>", String(next));
-            if (!tier) { entry.elemDescription.textContent = speed; continue }
-            const names = tier.unlocks.map(id => id === "minerChain" ? text(this.root, "research.chainMiner") : buildingName(this.root, BUILDING_BY_ID.get(id)!));
-            const prerequisite = tier.milestone < campaign().length ? text(this.root, `campaign.${campaign()[tier.milestone]!.id}.name`) : text(this.root, "campaign.freeplay");
-            entry.elemDescription.textContent = `${speed}\n${text(this.root, "research.unlocks").replace("<tools>", names.join(" / "))}${state.campaignIndex < tier.milestone ? `\n${text(this.root, "research.requires").replace("<stage>", prerequisite)}` : ""}`;
-        }
-        return result;
-    });
-    patch(mod, game.HubGoals, "canUnlockUpgrade", function (original, args) {
-        const category = args[0], tier = researchUpgrades()[category]?.[this.getUpgradeLevel(category)];
-        return !!tier && progress(this.root).campaignIndex >= tier.milestone && original(...args);
-    });
+    // 原版菜单仍绑定商店快捷键；保留空处理，隐藏入口后也不能打开研究窗口。
+    patch(mod, game.HUDShop, "show", function () {});
     patch(mod, game.BufferMaintainer, "getForKey", function (original, args) {
         const options = args[0];
         return options.key === "hub" ? original({ ...options, subKey: `${options.subKey}/${progress(this.root).target.key}/${progress(this.root).goals[0]!.required}` }) : original(...args);
@@ -56,10 +37,10 @@ export function installIntegration(mod: Engine): void {
             { shape: RAW_SHAPES[0].key, required: TARGET_REQUIRED, reward: game.enumHubGoalRewards.no_reward, throughputOnly: false }];
     });
     patch(mod, game.RegularGameMode, "getUpgrades", function () {
-        // HubGoals 构造时调用，比 HUD 初始化早；保留原版商店和目标卡片。
+        // HubGoals 构造时调用，比 HUD 初始化早。
         this.additionalHudParts.pinnedShapes = WorkshopGoalsHUD;
         for (const part of ["tutorialHints", "interactiveTutorial", "tutorialVideoOffer", "unlockNotification"]) delete this.additionalHudParts[part];
-        return researchUpgrades();
+        return { belt: [], miner: [], processors: [], painting: [] };
     });
     patch(mod, game.RegularGameMode, "hasAchievements", function () { return false });
     patch(mod, game.MetaHubBuilding, "setupEntityComponents", function (original, args) {
@@ -90,7 +71,7 @@ export function installIntegration(mod: Engine): void {
     patch(mod, game.HubGoals, "isRewardUnlocked", function () { return true });
     patch(mod, game.HubGoals, "getBeltBaseSpeed", function () { return BASE_BELT_SPEED * upgradeMultiplier(this.root, "belt") });
     patch(mod, game.HubGoals, "getUndergroundBeltBaseSpeed", function () { return this.getBeltBaseSpeed() });
-    patch(mod, game.HubGoals, "getMinerBaseSpeed", function () { return BASE_BELT_SPEED / 4 * upgradeMultiplier(this.root, "mining") });
+    patch(mod, game.HubGoals, "getMinerBaseSpeed", function () { return this.getBeltBaseSpeed() / 5 });
     patch(mod, game.HubGoals, "getProcessorBaseSpeed", function (_original, args) {
         const type = args[0], types = game.enumItemProcessorTypes;
         if ([types.hub, types.trash, types.goal].includes(type)) return 1e9;
@@ -104,7 +85,7 @@ export function installIntegration(mod: Engine): void {
         const shape = fromDefinition(args[0]), state = progress(this.root);
         if (shape ? !state.canDeliver(shape) : args[0].layers[0]?.length !== 4) return false;
         const level = state.level, step = state.step;
-        // 科研库存按旋转等价累计，消费不扣主线进度。
+        // 交付库存按旋转等价累计。
         const key = shape?.canonical ?? args[0].getHash();
         this.storedShapes[key] = (this.storedShapes[key] || 0) + 1;
         if (shape) state.deliver(shape);
@@ -123,20 +104,20 @@ export function installIntegration(mod: Engine): void {
     for (const id of nativeIds) {
         const meta = game.gMetaBuildingRegistry.findById(id);
         patch(mod, meta.constructor, "getIsUnlocked", function (original, args) {
-            return original(...args) && BUILDINGS.some(entry => entry.metaId === id && progress(args[0]).isBuildingUnlocked(entry.id, args[0].hubGoals.upgradeLevels));
+            return original(...args) && BUILDINGS.some(entry => entry.metaId === id && progress(args[0]).isBuildingUnlocked(entry.id));
         });
         patch(mod, meta.constructor, "getAvailableVariants", function (original, args) {
-            if (id === "miner") return [progress(args[0]).isBuildingUnlocked("minerChain", args[0].hubGoals.upgradeLevels) ? "chainable" : "default"];
+            if (id === "miner") return ["chainable"];
             return original(...args).filter((variant: string) => {
                 const entry = catalogEntry(id, variant);
-                return !entry || progress(args[0]).isBuildingUnlocked(entry.id, args[0].hubGoals.upgradeLevels);
+                return !!entry && progress(args[0]).isBuildingUnlocked(entry.id);
             });
         });
     }
     mod.signals.gameInitialized.add((root: Engine) => root.signals.prePlacementCheck.add((entity: Engine) => {
         const component = entity.components.StaticMapEntity;
         const entry = catalogEntry(component.getMetaBuilding().getId(), component.getVariant());
-        if (entry && !progress(root).isBuildingUnlocked(entry.id, root.hubGoals.upgradeLevels)) return game.STOP_PROPAGATION;
+        if (entry && !progress(root).isBuildingUnlocked(entry.id)) return game.STOP_PROPAGATION;
     }));
     const excluded = REPLACED_BUILDINGS;
     for (const meta of excluded) patch(mod, meta, "getIsUnlocked", function () { return false });
