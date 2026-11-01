@@ -18,7 +18,7 @@ export function registerBuilding(mod: Engine, entry: BuildingEntry, setup: (enti
         getLayer(): string { return entry.layer }
         getDimensions(): Engine { return vector(entry.width, entry.height) }
         getIsUnlocked(root: Engine): boolean { return isBuildingUnlocked(root, entry.id) }
-        getRenderPins(): boolean { return !(entry.kind === "circuit" && BORROWED[entry.id]) }
+        getRenderPins(): boolean { return !(entry.kind === "circuit" && BORROWED[entry.artwork ?? entry.id]) }
         getAvailableVariants(root: Engine): string[] { return this.getIsUnlocked(root) ? ["default"] : [] }
         getSilhouetteColor(): string { return entry.layer === "wires" ? "#81aac8" : "#b6c4df" }
         getSprite(mirror = 0): Engine { return game.Loader.getSprite(spritePath(entry, mirror)) }

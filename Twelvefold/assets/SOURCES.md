@@ -129,3 +129,23 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 `twelvefold/simulateTemplateCut.png`、`simulateTemplateErase.png` 及对应蓝图，共4张144×144图片，基于已入库的 `vanilla/virtual_processor-painter.png` 和 `virtual_processor-painter-blueprint.png`。原图来源见0.2.7记录。保留原版外壳、顶部输出显示框、底部输入及右侧输入，只替换中央(48,62)–(97,108)的滚筒标识，矩形外保留原像素。
 
 仍由 `build-template-artwork.py` 生成：以原图(35,85)的背景色填充局部矩形，在4倍画布上绘制切角加开缝／向内消缝符号，再以Lanczos缩小后粘回。实体与蓝图沿用既有虚拟机符号的灰蓝配色；菜单分别复用 `templateCut-icon.png`、`seamErase-icon.png`，不增加另一套图标。
+
+## 整图选区与比较（0.5.12）
+
+生成命令：`python3 Twelvefold/assets/build-selection-artwork.py`。需要Pillow和DejaVuSans字体；原图读取 `.codex/reference/shapez/sprites/{buildings,blueprints}/` 中已提取的shapez 1.5.6素材，来源仍为上文游戏图集。生成物位于 `twelvefold/`，由 `borrowed-assets.ts` 逐项登记，没有通用绘图回退。
+
+| 新建筑 | 原版机身 | 修改范围 |
+| --- | --- | --- |
+| maskColor | virtual_processor-painter | (48,62)–(97,108)，滚筒替换为色滴 |
+| maskPiece、makeSeams | virtual_processor-stacker | (48,76)–(96,113)，层叠符号替换为片型／径向缝 |
+| maskSeams | virtual_processor-rotater | (51,61)–(93,122)，沿用内侧多边形遮罩，替换旋转符号 |
+| maskAnd | logic_gate | (51,64)–(94,108)，&替换为∩ |
+| maskOr | logic_gate-or | (51,64)–(94,98)，+替换为∪，保留底部弧线 |
+| maskNot | logic_gate-not | (50,83)–(94,119)，三角内部添加¬ |
+| compareGreater、compareLess | comparator | (49,83)–(97,120)，=替换为>／< |
+
+九台新机器保持144×144；上述区域外保留原版像素。局部符号采用4倍绘制、Lanczos缩小；实体灰蓝填色与深灰描边，蓝图沿用原版蓝色系。九张128×128专用菜单图标使用对应功能符号，不缩放整张建筑图。
+
+旧档布局单独生成 `legacy_{maskColor,maskAnd,maskOr,makeSeams,integerLess,maskCount,maskEdges,maskVertices,makeGeometry}` 建筑及蓝图。原型为原版comparator，保留左格顶部显示窗，移除侧端口并修复边框；两格布局只横向延长x=100处的机身中段，右侧外框平移144像素，成图288×144。底部端口取virtual_processor-painter的(56,109)–(88,144)，分别放在原来的输入格底部；单输入保持144×144。这保留旧存档的端口坐标，不把一格图拉伸充当两格建筑。兼容布局菜单图标复用对应新工具，仅旧计数器另生成#图标。
+
+脚本合计生成18张建筑、18张蓝图、10张菜单图标。镜像仍由加载层水平翻转；素材键包含兼容布局标识，避免与新一格机器共用错误尺寸的缓存。

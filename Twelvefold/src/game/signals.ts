@@ -1,18 +1,19 @@
 import { isColor, decodeColor, PIECES, COLORS, COLOR_HEX, type Color, type Piece } from "../domain/shape.ts";
+import { maskShape, countMask, shapeMask } from "../domain/templates.ts";
 import { game, patch, boolItem, inputPin, type Engine } from "./api.ts";
-import { colorCode, engineColor } from "./shapes.ts";
-export type ScalarKind = "integer" | "color" | "piece";
-/** 整数、片型及未注册颜色的后备信号；保留旧颜色标量的存档读取。 */
+import { colorCode, engineColor, itemShape, shapeItem } from "./shapes.ts";
+export type ScalarKind = "color" | "piece";
+/** 仅保留旧颜色、片型标量的兼容；整数存档在读取时转换为图形。 */
 export class ScalarItem extends game.BaseItem {
     kind: ScalarKind;
-    value: number | Color | Piece;
-    constructor(kind: ScalarKind = "integer", value: number | Color | Piece = 0) {
+    value: Color | Piece;
+    constructor(kind: ScalarKind = "color", value: Color | Piece = "u") {
         super(); this.kind = kind; this.value = value; this._type = this.getItemType(); this.validate();
     }
     static getId(): string { return "twelvefold_scalar" }
     static getSchema(): Engine { return game.types.string }
     private validate(): void {
-        const valid = this.kind === "integer" ? Number.isSafeInteger(this.value) : this.kind === "color" ? isColor(this.value) : this.kind === "piece" && (PIECES as readonly unknown[]).includes(this.value);
+        const valid = this.kind === "color" ? isColor(this.value) : this.kind === "piece" && (PIECES as readonly unknown[]).includes(this.value);
         if (!valid) throw new Error("Invalid Twelvefold scalar signal");
     }
     getItemType(): string { return `tf_${this.kind}` }
@@ -22,9 +23,9 @@ export class ScalarItem extends game.BaseItem {
     deserialize(data: string): string | undefined {
         try {
             const parts = data.split(":");
-            if (parts.length !== 2 || (parts[0] === "integer" && !/^-?(0|[1-9][0-9]*)$/.test(parts[1]!))) throw new Error("Invalid serialized scalar");
+            if (parts.length !== 2) throw new Error("Invalid serialized scalar");
             const [kind, text] = parts;
-            this.kind = kind as ScalarKind; this.value = kind === "integer" ? Number(text) : kind === "color" ? (decodeColor(text!) ?? text) as Color : text as Piece; this.validate(); this._type = this.getItemType();
+            this.kind = kind as ScalarKind; this.value = kind === "color" ? (decodeColor(text!) ?? text) as Color : text as Piece; this.validate(); this._type = this.getItemType();
         } catch (error) { return String(error) }
     }
     drawFullSizeOnCanvas(context: CanvasRenderingContext2D, size: number): void {
@@ -39,12 +40,21 @@ export class ScalarItem extends game.BaseItem {
     }
     getBackgroundColorAsResource(): string { return "#364959" }
 }
-export function scalar(kind: ScalarKind, value: number | Color | Piece | null): ScalarItem | null { return value === null ? null : new ScalarItem(kind, value) }
-export function integerValue(item: Engine): number | null { return item instanceof ScalarItem && item.kind === "integer" ? item.value as number : null }
+export function scalar(kind: ScalarKind, value: Color | Piece | null): ScalarItem | null { return value === null ? null : new ScalarItem(kind, value) }
+/** 比较器只读取布尔值或完整图形的有色角数；无信号、冲突和其他类型均无结果。 */
+export function signalQuantity(item: Engine): number | null {
+    if (item?.getItemType() === "boolean") return item.value ? 1 : 0;
+    const shape = itemShape(item);
+    return shape?.whole ? countMask(shapeMask(shape)) : null;
+}
 /** 颜色共用游戏物品身份，使过滤、比较、显示与生成器一致；缺失的扩展色保留旧标量。 */
 export function colorSignal(color: Color): Engine { return game.COLOR_ITEM_SINGLETONS[engineColor(color)] ?? scalar("color", color) }
 export function installScalars(mod: Engine): void {
-    mod.modInterface.registerItem(ScalarItem, (data: string) => {
+    mod.modInterface.registerItem(ScalarItem, (data: string, root: Engine) => {
+        if (/^integer:(0|[1-9][0-9]*)$/.test(data)) {
+            const count = Number(data.slice(8));
+            if (count <= 12) return shapeItem(root, maskShape((1 << count) - 1));
+        }
         const item = new ScalarItem(), error = item.deserialize(data); if (error) throw new Error(error);
         return item.kind === "color" ? colorSignal(item.value as Color) : item;
     });
@@ -65,10 +75,11 @@ export function installScalars(mod: Engine): void {
         }
         return original(...args);
     });
-    // 原版常量编辑器继续处理布尔、原色和图形；只补充模组标量短码。
+    // 原版编辑器处理布尔、原色和图形；整数短码不再是可输入的信号。
     patch(mod, game.HUDConstantSignalEdit, "parseSignalCode", function (original, args) {
         const code = String(args[1]).trim();
-        if (!/^(integer|color|piece):/.test(code)) return original(...args);
+        if (code.startsWith("integer:")) return null;
+        if (!/^(color|piece):/.test(code)) return original(...args);
         const item = new ScalarItem();
         if (item.deserialize(code)) return null;
         return item.kind === "color" ? colorSignal(item.value as Color) : item;

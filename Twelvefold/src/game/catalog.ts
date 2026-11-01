@@ -9,7 +9,7 @@ export interface LogisticsSpec { kind: string; research: string; stage: number; 
 export interface BuildingEntry {
     id: string; metaId: string; variant: string; layer: "regular" | "wires"; category: string;
     kind: "native" | "machine" | "logistics" | "circuit"; key: string; tip: string; label: string;
-    width: number; height: number; stage: number; research?: string;
+    width: number; height: number; stage: number; research?: string; artwork?: string;
     placementLayers?: readonly ("regular" | "wires")[];
     inputs: readonly RolePort[]; outputs: readonly RolePort[]; signals: readonly RolePort[];
     machine?: MachineSpec; logistics?: LogisticsSpec; node?: NodeSpec;
@@ -40,7 +40,24 @@ export const NODES: readonly NodeSpec[] = [
     { kind: "xnor", stage: 1, inputs: ["boolean", "boolean"], outputs: ["boolean"], label: "XNOR" },
     { kind: "simulateTrimLeft", stage: 1, inputs: ["shape"], outputs: ["shape"], label: "◩ L" },
     { kind: "simulateTrimRight", stage: 1, inputs: ["shape"], outputs: ["shape"], label: "R ◪" },
+    { kind: "maskColor", stage: 6, inputs: ["shape", "color"], outputs: ["shape"], label: "●" },
+    { kind: "maskPiece", stage: 6, inputs: ["shape", "shape"], outputs: ["shape"], label: "◇" },
+    { kind: "maskSeams", stage: 6, inputs: ["shape"], outputs: ["shape"], label: "│" },
+    { kind: "maskAnd", stage: 6, inputs: ["shape", "shape"], outputs: ["shape"], label: "∩" },
+    { kind: "maskOr", stage: 6, inputs: ["shape", "shape"], outputs: ["shape"], label: "∪" },
+    { kind: "maskNot", stage: 6, inputs: ["shape"], outputs: ["shape"], label: "¬" },
+    { kind: "makeSeams", stage: 6, inputs: ["shape", "shape"], outputs: ["shape"], label: "◇│" },
+    { kind: "compareGreater", stage: 6, inputs: ["quantity", "quantity"], outputs: ["boolean"], label: ">" },
+    { kind: "compareLess", stage: 6, inputs: ["quantity", "quantity"], outputs: ["boolean"], label: "<" },
 ];
+/** 只供旧档与蓝图保留原接线，不加入新工具菜单。 */
+export const LEGACY_NODES: readonly NodeSpec[] = [
+    { kind: "maskCount", stage: 6, inputs: ["shape"], outputs: ["shape"], label: "#" },
+    { kind: "maskEdges", stage: 6, inputs: ["shape"], outputs: ["shape"], label: "∩│" },
+    { kind: "maskVertices", stage: 6, inputs: ["shape"], outputs: ["shape"], label: "│∪" },
+    { kind: "makeGeometry", stage: 6, inputs: ["shape", "shape"], outputs: ["shape"], label: "◇" },
+];
+const COMPACT_NODES = ["maskColor", "maskAnd", "maskOr", "makeSeams"];
 export const CATEGORIES: readonly BuildingCategory[] = [
     { id: "mining", digit: 1, accent: "#c6a569", buildings: ["miner", "itemProducer", "trash"] },
     { id: "transport", digit: 2, accent: "#659fa6", buildings: ["belt", "balancer", "merge", "split", "crossing", "tunnel1", "tunnel2", "hyperline", "hyperIn", "hyperOut", "storage", "nativeFilter", "reader"] },
@@ -48,9 +65,9 @@ export const CATEGORIES: readonly BuildingCategory[] = [
     { id: "rotation", digit: 4, accent: "#c38578", buildings: ["rotate", "rotate2", "rotate3", "rotate4", "rotate5", "rotate6"] },
     { id: "coloring", digit: 5, accent: "#c68da4", buildings: ["seepPaint"] },
     { id: "wiring", digit: 6, accent: "#60ac95", buildings: ["wire", "wireSecond", "wireTunnel"] },
-    { id: "control", digit: 7, accent: "#c6a569", buildings: ["nativeConstant", "lever", "nativeTransistor", "nativeDisplay", "nativeCompare"] },
-    { id: "logic", digit: 8, accent: "#60ac95", icon: "logic_gate", buildings: ["nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor"] },
-    { id: "analysis", digit: 9, accent: "#ba8baf", icon: "analyzer", buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "target1", "simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulatePaint", "simulateTemplateCut", "simulateTemplateErase"] },
+    { id: "control", digit: 7, accent: "#c6a569", buildings: ["nativeConstant", "lever", "nativeTransistor", "nativeDisplay", "nativeCompare", "compareGreater", "compareLess"] },
+    { id: "logic", digit: 8, accent: "#60ac95", icon: "logic_gate", buildings: ["nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor", "maskAnd", "maskOr", "maskNot"] },
+    { id: "analysis", digit: 9, accent: "#ba8baf", icon: "analyzer", buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "target1", "maskColor", "maskPiece", "maskSeams", "makeSeams", "simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulatePaint", "simulateTemplateCut", "simulateTemplateErase"] },
 ];
 const labels: Record<string, string> = { templateCut: "Q+│", templateErase: "│−◇", seamCut: "│+", seamErase: "│−", trimLeft: "◩ L", trimRight: "R ◪", rotate: "+30°", rotateCCW: "−30°", rotate2: "+60°", rotateMinus2: "−60°", rotate3: "+90°", rotateMinus3: "−90°", rotate4: "+120°", rotateMinus4: "−120°", rotate5: "+150°", rotateMinus5: "−150°", rotate6: "180°", paint: "8" };
 /** 两个方向共用菜单入口；加工与旧档仍使用各自的建筑编号。 */
@@ -74,10 +91,10 @@ export const CLASSIC_GROUPS: Record<"regular" | "wires", readonly ToolbarGroup[]
         { digit: 1, buildings: ["wire", "wireSecond"] },
         { digit: 2, buildings: ["wireTunnel"] },
         { digit: 3, buildings: ["nativeConstant"] },
-        { digit: 4, buildings: ["nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor"] },
+        { digit: 4, buildings: ["nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor", "maskAnd", "maskOr", "maskNot"] },
         { digit: 5, buildings: ["simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulatePaint", "simulateTemplateCut", "simulateTemplateErase"] },
-        { digit: 6, buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "target1"] },
-        { digit: 7, buildings: ["nativeCompare"] },
+        { digit: 6, buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "target1", "maskColor", "maskPiece", "maskSeams", "makeSeams"] },
+        { digit: 7, buildings: ["nativeCompare", "compareGreater", "compareLess"] },
         { digit: 8, buildings: ["nativeTransistor"] },
     ],
 };
@@ -118,14 +135,26 @@ export const BUILDINGS: readonly BuildingEntry[] = [
     ...MACHINES.map(machine),
     ...LOGISTICS.map(spec => ({ id: spec.kind, metaId: `tf_logistics_${spec.kind}`, variant: "default", kind: "logistics" as const, logistics: spec, layer: "regular" as const, category: categoryOf(spec.kind), key: `machine.${spec.kind}`, tip: `tip.${spec.kind}`, label: spec.label, width: 1, height: spec.height ?? 1, stage: spec.stage, research: spec.research, inputs: spec.inputs, outputs: spec.outputs, signals: spec.signal ? [port("template", "left")] : [] })),
     ...NODES.map(spec => {
-        const sideInput = ["simulatePaint", "simulateTemplateCut", "simulateTemplateErase"].includes(spec.kind), gate = ["nand", "nor", "xnor"].includes(spec.kind);
-        return { id: spec.kind, metaId: `tf_node_${spec.kind}`, variant: "default", kind: "circuit" as const, node: spec, layer: "wires" as const, category: categoryOf(spec.kind), key: `node.${spec.kind}`,
+        const gate = ["nand", "nor", "xnor", "maskAnd", "maskOr", "compareGreater", "compareLess"].includes(spec.kind);
+        const sideInput = spec.inputs.length === 2 && !gate;
+        return { id: spec.kind, metaId: `tf_node_${spec.kind}${COMPACT_NODES.includes(spec.kind) ? "_compact" : ""}`, variant: "default", kind: "circuit" as const, node: spec, layer: "wires" as const, category: categoryOf(spec.kind), key: `node.${spec.kind}`,
             tip: `tip.${spec.kind}`, label: spec.label,
             width: sideInput || gate ? 1 : Math.max(1, spec.inputs.length, spec.outputs.length), height: 1, stage: spec.stage, ...(spec.research ? { research: spec.research } : {}), inputs: [], outputs: [],
-            signals: gate ? [port("boolean", "left"), port("boolean", "right"), port("boolean", "top")] : sideInput ? [port(spec.inputs[0]!, "bottom"), port(spec.inputs[1]!, "right"), port(spec.outputs[0]!, "top")] : [...spec.inputs.map((role, i) => port(role, "bottom", i)), ...spec.outputs.map((role, i) => port(role, "top", i))] };
+            signals: gate ? [port(spec.inputs[0]!, "left"), port(spec.inputs[1]!, "right"), port(spec.outputs[0]!, "top")] : sideInput ? [port(spec.inputs[0]!, "bottom"), port(spec.inputs[1]!, "right"), port(spec.outputs[0]!, "top")] : [...spec.inputs.map((role, i) => port(role, "bottom", i)), ...spec.outputs.map((role, i) => port(role, "top", i))] };
     }),
 ];
 export const BUILDING_BY_ID = new Map(BUILDINGS.map(entry => [entry.id, entry]));
+export const LEGACY_CIRCUITS: readonly BuildingEntry[] = [
+    ...COMPACT_NODES.map(id => BUILDING_BY_ID.get(id)!.node!),
+    ...LEGACY_NODES,
+    { ...BUILDING_BY_ID.get("compareLess")!.node!, kind: "integerLess" },
+].map(spec => ({
+    id: spec.kind === "integerLess" ? "compareLess" : spec.kind, metaId: `tf_node_${spec.kind}`, variant: "default",
+    kind: "circuit", node: spec.kind === "integerLess" ? BUILDING_BY_ID.get("compareLess")!.node! : spec, layer: "wires", category: "analysis",
+    key: `node.${spec.kind === "integerLess" ? "compareLess" : spec.kind}`, tip: `tip.${spec.kind === "integerLess" ? "compareLess" : spec.kind}`, label: spec.label,
+    width: Math.max(1, spec.inputs.length), height: 1, stage: 6, artwork: `legacy_${spec.kind}`, inputs: [], outputs: [],
+    signals: [...spec.inputs.map((role, i) => port(role, "bottom", i)), ...spec.outputs.map((role, i) => port(role, "top", i))],
+}));
 export function catalogEntry(metaId: string, variant: string): BuildingEntry | undefined {
     if (metaId === "miner") variant = "default";
     if ((metaId === "tf_logistics_merge" || metaId === "tf_logistics_split") && variant === "twoPorts") {
@@ -134,10 +163,10 @@ export function catalogEntry(metaId: string, variant: string): BuildingEntry | u
             inputs: entry.inputs.filter(port => port.side !== "left"), outputs: entry.outputs.filter(port => port.side !== "left") };
     }
     if (metaId === "transistor" && variant === "mirrored") variant = "default";
-    return BUILDINGS.find(entry => entry.metaId === metaId && entry.variant === variant);
+    return [...BUILDINGS, ...LEGACY_CIRCUITS].find(entry => entry.metaId === metaId && entry.variant === variant);
 }
 /** 把吸管或 H/V 选中的反向操作定位到它的菜单入口。 */
-export function toolbarEntry(entry: BuildingEntry): BuildingEntry { return BUILDING_BY_ID.get(MENU_ALIASES[entry.id] ?? entry.id)! }
+export function toolbarEntry(entry: BuildingEntry): BuildingEntry { return BUILDING_BY_ID.get(MENU_ALIASES[entry.id] ?? entry.id) ?? entry }
 /** 接口相同的左右操作通过 H/V 切换，保留当前建筑朝向。 */
 export function oppositeBuilding(entry: BuildingEntry): BuildingEntry | undefined { return BUILDING_BY_ID.get(OPPOSITE_IDS[entry.id] ?? "") }
 export function mirrorPort(port: RolePort, width: number, mirror: number): RolePort {

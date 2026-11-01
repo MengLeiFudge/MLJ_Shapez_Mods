@@ -11,19 +11,24 @@ const retiredIds = [
     ...["shapeConstant", "boolConstant", "compare", "and", "or", "not", "sensor", "display", "integerConstant", "colorConstant", "pieceConstant",
         "layerCount", "takeLayer", "takeSlot", "add", "subtract", "multiply", "divide", "modulo", "less", "greater", "select", "register", "rising", "orderSource", "orderRegister",
         "virtual_rotate", "virtual_paint", "virtual_seamCut", "virtual_seamErase", "virtual_trimLeft", "virtual_trimRight", "virtual_swap",
-        "maskColor", "maskSeams", "maskAnd", "maskOr", "maskNot", "maskCount", "integerLess", "maskEdges", "maskVertices", "makeGeometry", "makeSeams", "safeSeams"].map(id => `tf_node_${id}`),
+        "safeSeams"].map(id => `tf_node_${id}`),
 ];
 const retiredCodes = new Set(retiredIds.flatMap(id => [id, `${id}-1`]));
 
 /** 在原版校验 ColorItem 枚举前归并旧色，卸载颜色扩展后也能读取旧物流缓存。 */
-function migrateColors(value: Engine): Engine {
+function migrateColors(value: Engine, foldColors: boolean): Engine {
     if (!value || typeof value !== "object") return value;
-    if (Array.isArray(value)) return value.map(migrateColors);
-    if (value.$ === "color" && typeof value.data === "string") {
+    if (Array.isArray(value)) return value.map(field => migrateColors(field, foldColors));
+    if (foldColors && value.$ === "color" && typeof value.data === "string") {
         const color = colorCode(value.data);
         if (color) return { ...value, data: engineColor(color) };
     }
-    return Object.fromEntries(Object.entries(value).map(([key, field]) => [key, migrateColors(field)]));
+    // 旧计数范围为0–12；范围外手输整数不再作为信号进入游戏。
+    if (value.$ === "twelvefold_scalar" && typeof value.data === "string" && value.data.startsWith("integer:")) {
+        const count = Number(value.data.slice(8));
+        if (!Number.isInteger(count) || count < 0 || count > 12) return null;
+    }
+    return Object.fromEntries(Object.entries(value).map(([key, field]) => [key, key === "TwelvefoldCircuit" ? field : migrateColors(field, foldColors)]));
 }
 
 /** 仅替换建筑编号，保留位置、镜像、原生出口物料和地下队列。 */
@@ -55,7 +60,7 @@ export function installSaveCleanup(mod: Engine): void {
             return !building || !REPLACED_BUILDINGS.includes(building.metaClass);
         }).map(migrateLogistics);
         const cleaned = { ...data, entities };
-        const result = original(data.modExtraData[metadata.id].version === 5 ? cleaned : migrateColors(cleaned), root);
+        const result = original(migrateColors(cleaned, data.modExtraData[metadata.id].version !== 5), root);
 
         if (result.result && entities.length !== data.entities.length) removed.set(root, data.entities.length - entities.length);
         return result;

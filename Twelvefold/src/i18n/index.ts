@@ -8,7 +8,7 @@ import { COLORS } from "../domain/shape.ts";
 import { engineColor } from "../game/colors.ts";
 import { teachingEnglish, teachingChinese } from "./teaching.ts";
 import { automationEnglish, automationChinese } from "./automation.ts";
-import { BUILDINGS, type BuildingEntry } from "../game/catalog.ts";
+import { BUILDINGS, LEGACY_CIRCUITS, type BuildingEntry } from "../game/catalog.ts";
 export const SUPPORTED_LANGUAGES = schema.languages;
 export type Catalog = Record<string, string>;
 const catalogs: Record<string, Catalog> = {};
@@ -72,7 +72,7 @@ export function installTranslations(mod: Engine): void {
     for (const code of SUPPORTED_LANGUAGES) {
         const catalog = catalogs[code]!;
         const buildings: Record<string, Engine> = {};
-        for (const entry of BUILDINGS.filter(entry => entry.kind !== "native")) {
+        for (const entry of [...BUILDINGS, ...LEGACY_CIRCUITS].filter(entry => entry.kind !== "native")) {
             const name = catalog[entry.key], description = describe(catalog, entry);
             if (!name || !description) throw new Error(`Missing ${code}: ${entry.key}/${entry.tip}`);
             buildings[entry.metaId] ??= {}; buildings[entry.metaId][entry.variant] = { name, description };

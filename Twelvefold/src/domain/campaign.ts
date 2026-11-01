@@ -11,7 +11,8 @@ const automation = [
     "wire", "wireSecond", "wireTunnel", "nativeConstant", "lever", "nativeTransistor", "nativeCompare", "nativeDisplay",
     "nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor", "analyzePiece", "analyzeColor", "analyzeSeam", "target1",
     "simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulateTrimRight", "simulatePaint", "simulateTemplateCut", "simulateTemplateErase",
-    "templateCut", "templateErase",
+    "templateCut", "templateErase", "maskColor", "maskPiece", "maskSeams", "maskAnd", "maskOr", "maskNot", "makeSeams", "compareGreater", "compareLess",
+    "maskCount", "maskEdges", "maskVertices", "makeGeometry",
 ];
 /** 主线只引导必要机制；相邻目标优先复用已有作品和生产线。 */
 export function campaign(): readonly Milestone[] {

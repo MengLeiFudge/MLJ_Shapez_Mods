@@ -1,6 +1,5 @@
 import { game, type Engine } from "./api.ts";
 import { machineOf } from "./components.ts";
-import { circuitOf } from "./circuits.ts";
 import { itemShape, toDefinition } from "./shapes.ts";
 import type { Shape } from "../domain/shape.ts";
 
@@ -15,11 +14,11 @@ function hoveredShape(root: Engine, tile: Engine): Shape | null {
             position += spacing;
         }
     }
-    const machine = entity && machineOf(entity), circuit = entity && circuitOf(entity);
+    const machine = entity && machineOf(entity);
     const candidates = [
         ...(machine?.outputs ?? []), ...(components?.ItemEjector?.slots ?? []).map((slot: Engine) => slot.item ?? slot.lastItem),
         ...(machine?.inputs ?? []), components?.Storage?.storedItem, components?.Miner?.cachedMinedItem,
-        circuit?.constant, ...(components?.WiredPins?.slots ?? []).map((pin: Engine) => pin.value ?? pin.linkedNetwork?.currentValue), root.map.getLowerLayerContentXY(tile.x, tile.y),
+        ...(components?.WiredPins?.slots ?? []).map((pin: Engine) => pin.value ?? pin.linkedNetwork?.currentValue), root.map.getLowerLayerContentXY(tile.x, tile.y),
     ];
     for (const item of candidates) { const shape = itemShape(item); if (shape) return shape }
     return null;
