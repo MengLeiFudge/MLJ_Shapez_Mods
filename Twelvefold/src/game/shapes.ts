@@ -62,7 +62,8 @@ export function drawShape(shape: Shape, context: CanvasRenderingContext2D, width
                 offset = end;
             }
         }
-        context.strokeStyle = "#383c50"; context.lineWidth = .025 / scale; context.lineJoin = "round";
+        // 分段轮廓用圆头覆盖尖角处的同色补边，避免平头端点露色。
+        context.strokeStyle = "#383c50"; context.lineWidth = .025 / scale; context.lineJoin = "round"; context.lineCap = "round";
         layer.forEach((slot, i) => {
             if (!slot) return;
             context.beginPath(); boundary(i, slot);
