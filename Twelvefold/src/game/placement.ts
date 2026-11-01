@@ -72,7 +72,12 @@ function installExistingMirrors(mod: Engine, owner: Engine, variants: Record<str
         return result;
     });
 }
-/** 引擎 origin 是旋转后的局部第 0 格；鼠标锚点改为建筑中心，偶数边长按格点吸附。 */
+/** 偶数边长的占格中心落在格线，吸附分界因此比原版格线提前半格。 */
+function placementGridOffset(placer: Engine): Engine {
+    const size = placer.currentMetaBuilding.get().getDimensions(placer.currentVariant.get()).rotateFastMultipleOf90(placer.currentBaseRotation);
+    return vector(size.x % 2 === 0 ? 16 : 0, size.y % 2 === 0 ? 16 : 0);
+}
+/** tile 是按建筑中心吸附后的锚点；origin 是旋转后的局部第 0 格。 */
 function centeredPlacement(placer: Engine, tile: Engine): Engine {
     const meta = placer.currentMetaBuilding.get(), variant = placer.currentVariant.get(), size = meta.getDimensions(variant);
     const originAt = (rotation: number): Engine => {
@@ -86,6 +91,15 @@ function centeredPlacement(placer: Engine, tile: Engine): Engine {
 
 /** 多格悬浮预览始终以鼠标为中心；实际放置按网格吸附，一格建筑沿用原版行为。 */
 function installCenteredPlacement(mod: Engine): void {
+    // 仅平移交给原版放置事件的坐标，让点击、拖拽插值与预览共用半格边界。
+    // 实际鼠标位置不变，右键删除仍使用原版地块坐标。
+    for (const method of ["onMouseDown", "onMouseMove"]) patch(mod, game.HUDBuildingPlacerLogic, method, function (original, args) {
+        const meta = this.currentMetaBuilding.get(), size = meta?.getDimensions(this.currentVariant.get());
+        if (!(this.root.gameMode instanceof game.RegularGameMode) || !size || (size.x === 1 && size.y === 1)
+            || (method === "onMouseDown" ? args[1] !== game.enumMouseButton.left : this.currentlyDeleting)) return original(...args);
+        const offset = placementGridOffset(this).multiplyScalar(this.root.camera.zoomLevel);
+        return original(args[0].sub(offset), ...args.slice(1));
+    });
     patch(mod, game.HUDBuildingPlacerLogic, "tryPlaceCurrentBuildingAt", function (original, args) {
         const meta = this.currentMetaBuilding.get(), variant = this.currentVariant.get(), size = meta?.getDimensions(variant);
         if (!(this.root.gameMode instanceof game.RegularGameMode) || !size || (size.x === 1 && size.y === 1)) return original(...args);
@@ -105,7 +119,8 @@ function installCenteredPlacement(mod: Engine): void {
         if (!(this.root.gameMode instanceof game.RegularGameMode) || !size || (size.x === 1 && size.y === 1)) return original(...args);
         const mouse = this.root.app.mousePosition; if (!mouse) return;
         const parameters = args[0], context = parameters.context, world = this.root.camera.screenToWorld(mouse);
-        const { origin, rotation, rotationVariant } = centeredPlacement(this, world.toTileSpace()), map = this.fakeEntity.components.StaticMapEntity;
+        const tile = world.sub(placementGridOffset(this)).toTileSpace();
+        const { origin, rotation, rotationVariant } = centeredPlacement(this, tile), map = this.fakeEntity.components.StaticMapEntity;
         this.fakeEntity.layer = meta.getLayer(); map.origin = origin; map.rotation = rotation;
         meta.updateVariants(this.fakeEntity, rotationVariant, variant);
         map.code = game.getCodeFromBuildingData(meta, variant, rotationVariant);
