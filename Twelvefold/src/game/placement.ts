@@ -110,17 +110,17 @@ function installCenteredPlacement(mod: Engine): void {
         meta.updateVariants(this.fakeEntity, rotationVariant, variant);
         map.code = game.getCodeFromBuildingData(meta, variant, rotationVariant);
         const valid = this.root.logic.checkCanPlaceEntity(this.fakeEntity, {}), bounds = map.getTileSpaceBounds();
+        // 格框与接口标记实际占格，只有机身跟随鼠标。
+        context.lineWidth = 1; context.strokeStyle = valid ? "rgba(56, 235, 111, 0.5)" : "rgba(255, 0, 0, 0.2)";
+        context.beginRoundedRect(32 * bounds.x + 3, 32 * bounds.y + 3, 32 * bounds.w - 6, 32 * bounds.h - 6, 4);
+        context.stroke(); context.globalAlpha = 1;
         const center = bounds.getCenter().toWorldSpace();
         context.save();
         try {
-            // 机身、背框和接口共用显示平移；碰撞与邻接判断仍使用整数网格。
             context.translate(world.x - center.x, world.y - center.y);
-            context.lineWidth = 1; context.strokeStyle = valid ? "rgba(56, 235, 111, 0.5)" : "rgba(255, 0, 0, 0.2)";
-            context.beginRoundedRect(32 * bounds.x + 3, 32 * bounds.y + 3, 32 * bounds.w - 6, 32 * bounds.h - 6, 4);
-            context.stroke(); context.globalAlpha = 1;
             map.drawSpriteOnBoundsClipped(parameters, meta.getBlueprintSprite(rotationVariant, variant));
-            if (valid) this.drawMatchingAcceptorsAndEjectors(parameters);
         } finally { context.restore() }
+        if (valid) this.drawMatchingAcceptorsAndEjectors(parameters);
     });
 }
 
