@@ -84,7 +84,7 @@ function centeredPlacement(placer: Engine, tile: Engine): Engine {
     return { ...result, origin: originAt(result.rotation) };
 }
 
-/** 预览与实际落点共用中心换算；一格建筑继续使用原版自动选向和拖拽。 */
+/** 多格悬浮预览始终以鼠标为中心；实际放置按网格吸附，一格建筑沿用原版行为。 */
 function installCenteredPlacement(mod: Engine): void {
     patch(mod, game.HUDBuildingPlacerLogic, "tryPlaceCurrentBuildingAt", function (original, args) {
         const meta = this.currentMetaBuilding.get(), variant = this.currentVariant.get(), size = meta?.getDimensions(variant);
@@ -110,12 +110,17 @@ function installCenteredPlacement(mod: Engine): void {
         meta.updateVariants(this.fakeEntity, rotationVariant, variant);
         map.code = game.getCodeFromBuildingData(meta, variant, rotationVariant);
         const valid = this.root.logic.checkCanPlaceEntity(this.fakeEntity, {}), bounds = map.getTileSpaceBounds();
-        context.lineWidth = 1; context.strokeStyle = valid ? "rgba(56, 235, 111, 0.5)" : "rgba(255, 0, 0, 0.2)";
-        context.beginRoundedRect(32 * bounds.x + 3, 32 * bounds.y + 3, 32 * bounds.w - 6, 32 * bounds.h - 6, 4);
-        context.stroke(); context.globalAlpha = 1;
-        // 机身、占格边框和接口提示共用吸附后的 origin，避免多格预览偏离实际落点。
-        map.drawSpriteOnBoundsClipped(parameters, meta.getBlueprintSprite(rotationVariant, variant));
-        if (valid) this.drawMatchingAcceptorsAndEjectors(parameters);
+        const center = bounds.getCenter().toWorldSpace();
+        context.save();
+        try {
+            // 机身、背框和接口共用显示平移；碰撞与邻接判断仍使用整数网格。
+            context.translate(world.x - center.x, world.y - center.y);
+            context.lineWidth = 1; context.strokeStyle = valid ? "rgba(56, 235, 111, 0.5)" : "rgba(255, 0, 0, 0.2)";
+            context.beginRoundedRect(32 * bounds.x + 3, 32 * bounds.y + 3, 32 * bounds.w - 6, 32 * bounds.h - 6, 4);
+            context.stroke(); context.globalAlpha = 1;
+            map.drawSpriteOnBoundsClipped(parameters, meta.getBlueprintSprite(rotationVariant, variant));
+            if (valid) this.drawMatchingAcceptorsAndEjectors(parameters);
+        } finally { context.restore() }
     });
 }
 
