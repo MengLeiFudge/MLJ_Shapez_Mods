@@ -134,6 +134,7 @@ export function installCircuits(mod: Engine): void {
         root.camera.downPreHandler.addToTop((position: Engine, button: Engine) => {
             const parts = root.hud.parts;
             if (button !== game.enumMouseButton.left || root.currentLayer !== "wires" || root.hud.hasBlockingOverlayOpen() || root.camera.getIsMapOverlayActive()
+                || root.keyMapper.getBinding(game.KEYMAPPINGS.massSelect.massSelectStart).pressed
                 || parts.buildingPlacer.currentMetaBuilding.get() || parts.blueprintPlacer.currentBlueprint.get()
                 || parts.massSelector.currentSelectionStartWorld || parts.massSelector.selectedUids.size) return;
             const tile = root.camera.screenToWorld(position).toTileSpace(), entity = root.map.getTileContent(tile, "wires");
