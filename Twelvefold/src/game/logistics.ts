@@ -7,7 +7,8 @@ import { registerBuilding } from "./buildings.ts";
 
 import { progress, isBuildingUnlocked } from "./state.ts";
 import { itemShape } from "./shapes.ts";
-const byKind = new Map(specs.map(spec => [spec.kind, spec]));
+import { installSmartBalancers } from "./smart-balancer.ts";
+const byKind = new Map(specs.filter(spec => spec.kind !== "merge" && spec.kind !== "split").map(spec => [spec.kind, spec]));
 const hyper = (kind: string): boolean => kind.startsWith("hyper");
 /** 先填充空闲出口，出料动画与下游腾位并行；实际交接由原版出口检查背压。 */
 export function canOutput(root: Engine, entity: Engine, index: number, item: Engine): boolean {
@@ -131,10 +132,10 @@ export class LogisticsSystem extends game.GameSystemWithFilter {
     }
 }
 export function installLogistics(mod: Engine): void {
-    for (const entry of BUILDINGS.filter(entry => entry.kind === "logistics")) {
+    installSmartBalancers(mod);
+    for (const entry of BUILDINGS.filter(entry => entry.kind === "logistics" && byKind.has(entry.id))) {
         const spec = entry.logistics!;
         registerBuilding(mod, entry, entity => addMachineComponents(entity, !!spec.signal), (entity, mirror, variant) => {
-            // 两口变体保留旧合并、分离器的槽位顺序与方向，读档后不会新增侧面连接。
             const ports = catalogEntry(entry.metaId, variant)!;
             entity.components.TwelvefoldMachine.configure(spec.kind, hyper(spec.kind) ? 6 : ports.inputs.length, ports.outputs.length);
             setRolePorts(entity, ports, mirror);

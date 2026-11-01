@@ -48,6 +48,7 @@ export function installWorld(mod: Engine): void {
             const tile = entity.components.StaticMapEntity.origin;
             miner.cachedMinedItem ??= this.root.map.getLowerLayerContentXY(tile.x, tile.y);
             const ore = miner.cachedMinedItem;
+            if (!ore) continue;
             // 转运与出口背压不暂停开采计时；完成一轮后等待，避免堵塞期间积累多轮产量。
             if (ore && machine.progress < 1) machine.progress += delta * this.root.hubGoals.getMinerBaseSpeed();
             // 保留本帧越过一个传送带周期的余量，串联转运不因逐帧截断而降速。
@@ -58,7 +59,6 @@ export function installWorld(mod: Engine): void {
                 if (machine.transportCredit >= 1 && ejector.tryEject(0, transit)) { if (machine.inputs[0]) machine.inputs[0] = null; else miner.itemChainBuffer.shift(); machine.transportCredit-- }
                 continue;
             }
-            if (!ore) continue;
             if (machine.progress >= 1 && (!miner.chainable || machine.transportCredit >= 1) && ejector.tryEject(0, ore)) {
                 machine.progress -= 1; if (miner.chainable) machine.transportCredit--; miner.lastMiningTime = this.root.time.now(); this.root.signals.itemProduced.dispatch(ore);
             }

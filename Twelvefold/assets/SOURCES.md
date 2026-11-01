@@ -23,7 +23,7 @@ Shapez Industries 原目录：D:\project\shapez\shapez-industries\res\sprites\�
 | industries/crossing-icon.png | Shapez Industries / Sense_101 | ../ui/icons/belt_crossing.png | 128×128 | 交叉菜单图标 |
 | sq-x/swap-icon.png | SQ-X / 梦想天生 | icons/shape_swapper.png | 128×128 | 交换菜单图标 |
 
-按 192px/格核对全部尺寸，并对照参考代码的物料接口位置：智能合并为底/两侧入、顶出，智能分离为底入、顶/两侧出，交叉为底→顶和侧→侧独立通道，超链接入口接口在第 1 行、出口在第 0 行，交换器为两列底入顶出。来源代码的槽索引顺序不作为本模组加工合同，逻辑角色由 src/game/catalog.ts 声明。
+按 192px/格核对全部尺寸，并对照参考代码的物料接口位置：智能合并为底/两侧入、顶出，智能分离为底入、顶/两侧出，交叉为底→顶和侧→侧独立通道，超链接入口接口在第 1 行、出口在第 0 行，交换器为两列底入顶出。物料角色由 src/game/catalog.ts 声明；智能合分流按 SI 行为转运，保留本模组既有槽位索引以兼容旧档。
 
 原版建筑的标准菜单图标通过游戏现有 `building_icons/<id>.png` 样式引用，建筑实体直接使用原版资源。普通／二级隧道共用原版图标，二级在右下角叠加 II。小型合并／分离、部分电路变体提供独立功能图标。超链接出入口按用户要求另制原建筑缩略图文件；其他快捷栏只取专用图标，不自动回退到建筑贴图。镜像只翻转原图；没有专用蓝图的交换器以半透明原图显示。
 
@@ -97,3 +97,9 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 - 上述静态处理由 `build-color-artwork.py` 记录，源为本机原版图集。
 - `twelvefold/target1.png` 及蓝图去掉 I，保留圆内 R，仍仅替换原标识区域。交换、虚拟交换、目标 II 的历史素材保留来源记录，当前构建不再引用。
 - `vanilla/light-white.png`、`display-light-white.png`：同一原版白色物品／显示器素材染成浅白，覆盖白色信号的图像，避免浅白、深白在电路中外观相同；物品身份仍沿用原版 white。
+
+## SI 智能合分流邻接外观（0.5.6）
+
+`industries/merge-{center,left,right,both}.png` 与 `split-{center,left,right,both}.png` 及对应 `-blueprint.png`，共16张192×192原图，逐字节复制自上述SI目录的 `buildings/balancer-smart-{merger,splitter}_{center,left,right,both}.png` 和同名 `blueprints/` 文件。三支外观继续使用表中已有的 `merge.png`／`split.png`。
+
+`src/game/smart-balancer.ts` 沿用SI `js/extensions/balancer_extension.js`、`js/systems/smart_balancer.js` 和 `js/components/hide_slots.js` 的原版加工器、三入口分配、邻接外观、地图缩略图及预览隐藏端口规则。旧镜像编号、两口接口和库存持久化由本模组适配。

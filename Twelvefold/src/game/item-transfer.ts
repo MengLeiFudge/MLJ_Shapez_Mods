@@ -10,7 +10,12 @@ function acceptItem(root: Engine, entity: Engine, index: number, item: Engine): 
     if (entity.components.Hub) return item?.getItemType() === "shape" && !!root.hubGoals.handleDefinitionDelivered(item.definition);
     const machine = machineOf(entity)!;
     if (entity.components.Miner) {
-        if (!entity.components.Miner.chainable || index < 0 || index >= entity.components.ItemAcceptor.slots.length || machine.inputs[0]) return false;
+        const slot = entity.components.ItemAcceptor.slots[index], map = entity.components.StaticMapEntity;
+        if (!entity.components.Miner.chainable || !slot || machine.inputs[0]) return false;
+        const tile = map.origin, sourceTile = map.localTileToWorld(slot.pos).add(game.enumDirectionToVector[map.localDirectionToWorld(slot.direction)]);
+        const source = root.map.getTileContent(sourceTile, "regular");
+        // 原版串联要求两端都在矿区，且只接收相邻链式开采器的来料。
+        if (!root.map.getLowerLayerContentXY(tile.x, tile.y) || !source?.components.Miner?.chainable || !root.map.getLowerLayerContentXY(sourceTile.x, sourceTile.y)) return false;
         machine.inputs[0] = item; return true;
     }
     if (MACHINES.some(spec => spec.id === machine.kind)) {
@@ -25,11 +30,11 @@ function acceptItem(root: Engine, entity: Engine, index: number, item: Engine): 
 export function installItemTransfer(mod: Engine): void {
     patch(mod, game.BeltPath, "computePassOverFunctionWithoutBelts", function (original, args) {
         const [entity, index] = args;
-        if (!entity.components.Hub && !machineOf(entity)) return original(...args);
+        if (!entity.components.Hub && (entity.components.ItemProcessor || !machineOf(entity))) return original(...args);
         return (item: Engine): boolean => acceptItem(this.root, entity, index, item);
     });
     patch(mod, game.ItemEjectorSystem, "tryPassOverItem", function (original, args) {
         const [item, entity, index] = args;
-        return entity.components.Hub || machineOf(entity) ? acceptItem(this.root, entity, index, item) : original(...args);
+        return entity.components.Hub || machineOf(entity) && !entity.components.ItemProcessor ? acceptItem(this.root, entity, index, item) : original(...args);
     });
 }

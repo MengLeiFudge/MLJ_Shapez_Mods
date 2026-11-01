@@ -10,22 +10,20 @@ export function spritePath(entry: BuildingEntry, mirror = 0, blueprint = false):
 }
 /** 每个目录建筑独立注册，镜像只占 code 中的 rotationVariant，不占工具栏格子。 */
 export function registerBuilding(mod: Engine, entry: BuildingEntry, setup: (entity: Engine) => void, update: (entity: Engine, mirror: number, variant: string) => void): void {
-    const variants = ["merge", "split"].includes(entry.id) ? ["default", "twoPorts"] : ["default"];
-    const legacySprite = (method: string, mirror: number): Engine => game.gMetaBuildingRegistry.findById("balancer")[method](mirror, entry.id === "merge" ? "merger" : "splitter");
     class MetaCatalogBuilding extends game.ModMetaBuilding {
         constructor() { super(entry.metaId) }
         static getAllVariantCombinations(): Engine[] {
-            return variants.flatMap(variant => [0, 1].map(rotationVariant => ({ variant, rotationVariant, name: entry.key, description: entry.tip })));
+            return [0, 1].map(rotationVariant => ({ variant: "default", rotationVariant, name: entry.key, description: entry.tip }));
         }
         getLayer(): string { return entry.layer }
         getDimensions(): Engine { return vector(entry.width, entry.height) }
         getIsUnlocked(root: Engine): boolean { return isBuildingUnlocked(root, entry.id) }
         getRenderPins(): boolean { return !(entry.kind === "circuit" && BORROWED[entry.id]) }
-        getAvailableVariants(root: Engine): string[] { return this.getIsUnlocked(root) ? variants : [] }
+        getAvailableVariants(root: Engine): string[] { return this.getIsUnlocked(root) ? ["default"] : [] }
         getSilhouetteColor(): string { return entry.layer === "wires" ? "#81aac8" : "#b6c4df" }
-        getSprite(mirror = 0, variant = "default"): Engine { return variant === "twoPorts" ? legacySprite("getSprite", mirror) : game.Loader.getSprite(spritePath(entry, mirror)) }
-        getPreviewSprite(mirror = 0, variant = "default"): Engine { return this.getSprite(mirror, variant) }
-        getBlueprintSprite(mirror = 0, variant = "default"): Engine { return variant === "twoPorts" ? legacySprite("getBlueprintSprite", mirror) : game.Loader.getSprite(spritePath(entry, mirror, true)) }
+        getSprite(mirror = 0): Engine { return game.Loader.getSprite(spritePath(entry, mirror)) }
+        getPreviewSprite(mirror = 0): Engine { return this.getSprite(mirror) }
+        getBlueprintSprite(mirror = 0): Engine { return game.Loader.getSprite(spritePath(entry, mirror, true)) }
         computeOptimalDirectionAndRotationVariantAtTile({ root, rotation }: Engine): Engine {
             return { rotation, rotationVariant: mirrorChangesPorts(entry) ? root.hud.parts.buildingPlacer.twelvefoldMirror ?? 0 : 0 };
         }

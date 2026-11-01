@@ -142,7 +142,7 @@ export function installPlacement(mod: Engine): void {
         const data = entity?.components.StaticMapEntity ? game.getBuildingDataFromCode(entity.components.StaticMapEntity.code) : null;
         const entry = data ? catalogEntry(data.metaInstance.getId(), data.variant) : undefined;
         if (!entry || !hasMirror(entry)) return original(...args);
-        const mirror = data.rotationVariant ?? 0;
+        const mirror = ["merge", "split"].includes(entry.id) && data.variant === "default" ? data.rotationVariant % 2 : data.rotationVariant ?? 0;
         if (this.currentMetaBuilding.get()?.getId() === entry.metaId && this.currentVariant.get() === data.variant && (mirrorChangesPorts(entry) ? this.twelvefoldMirror ?? 0 : 0) === mirror) { this.abortPlacement(); return }
         this.twelvefoldMirror = mirror;
         this.preferredVariants[entry.metaId] = data.variant;
