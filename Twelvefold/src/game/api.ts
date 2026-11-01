@@ -6,7 +6,7 @@ declare const __MOD_METADATA__: Engine;
 export const game: Engine = shapez;
 export const registerMod = $shapez_registerMod;
 export const metadata = __MOD_METADATA__;
-export type Override = (this: Engine, original: (...args: Engine[]) => Engine, args: Engine[]) => Engine;
+export type Override = (this: Engine, original: (...args: Engine[]) => Engine, args: IArguments) => Engine;
 export function patch(mod: Engine, owner: Engine, method: string, override: Override): void {
     if (!owner || typeof owner.prototype?.[method] !== "function") throw new Error(`Twelvefold: unsupported game API ${owner?.name ?? "?"}.${method}`);
     mod.modInterface.replaceMethod(owner, method, override);

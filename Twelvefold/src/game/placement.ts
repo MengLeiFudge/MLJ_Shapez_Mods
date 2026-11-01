@@ -98,7 +98,8 @@ function installCenteredPlacement(mod: Engine): void {
         if (!(this.root.gameMode instanceof game.RegularGameMode) || !size || (size.x === 1 && size.y === 1)
             || (method === "onMouseDown" ? args[1] !== game.enumMouseButton.left : this.currentlyDeleting)) return original(...args);
         const offset = placementGridOffset(this).multiplyScalar(this.root.camera.zoomLevel);
-        return original(args[0].sub(offset), ...args.slice(1));
+        const [position, ...rest] = args;
+        return original(position.sub(offset), ...rest);
     });
     patch(mod, game.HUDBuildingPlacerLogic, "tryPlaceCurrentBuildingAt", function (original, args) {
         const meta = this.currentMetaBuilding.get(), variant = this.currentVariant.get(), size = meta?.getDimensions(variant);
