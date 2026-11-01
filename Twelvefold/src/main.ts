@@ -18,9 +18,11 @@ import { installTutorials } from "./game/tutorials.ts";
 import { installPersistence } from "./game/state.ts";
 import { installSmartTunnel } from "./game/smart-tunnel.ts";
 import { installSettings } from "./game/settings.ts";
+import { installDiagnostics } from "./game/diagnostics.ts";
 
 class Twelvefold extends game.Mod {
     init(): void {
+        installDiagnostics(this);
         installShapes(this);
         installScalars(this);
         installMachineSystem(this);
