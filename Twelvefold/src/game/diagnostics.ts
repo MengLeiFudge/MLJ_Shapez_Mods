@@ -29,7 +29,11 @@ function placementContext(root: Engine): unknown {
 
 /** 原版逐帧异常只进入 console.error；同时记录未捕获异常，保留原有控制台和事件行为。 */
 export function installDiagnostics(mod: Engine): void {
-    if (!(mod.app.storage instanceof game.StorageImplElectron)) return;
+    if (game.getPlatformName() !== "standalone") return;
+    // Mod.init 早于 app.storage 的创建；与原版模组加载器一样使用独立存储实例。
+    const storage = new game.StorageImplElectron(mod.app);
+    const storageReady: Promise<void> = storage.initialize();
+
     const originalError = console.error.bind(console);
     const startedAt = new Date().toISOString();
     const errors: { time: string; source: string; message: string; placement: unknown }[] = [];
@@ -44,7 +48,8 @@ export function installDiagnostics(mod: Engine): void {
         writing = true;
         dirty = false;
         try {
-            await mod.app.storage.writeFileAsync(LOG_FILE, JSON.stringify({ version: metadata.version, startedAt, errors }, null, 2));
+            await storageReady;
+            await storage.writeFileAsync(LOG_FILE, JSON.stringify({ version: metadata.version, startedAt, errors }, null, 2));
         } catch (error) {
             disabled = true;
             originalError("Twelvefold: 无法保存本地错误日志", error);
@@ -81,6 +86,12 @@ export function installDiagnostics(mod: Engine): void {
         capture("window.error", [event.error ?? event.message, `${event.filename}:${event.lineno}:${event.colno}`]);
     });
     window.addEventListener("unhandledrejection", event => { capture("unhandledrejection", [event.reason]) });
+    void storageReady.then(() => storage.writeFileAsync("twelvefold-diagnostics.json", JSON.stringify({
+        version: metadata.version, startedAt, status: "installed", errorFile: LOG_FILE,
+    }, null, 2))).catch((error: unknown) => {
+        disabled = true;
+        originalError("Twelvefold: 无法初始化本地错误日志", error);
+    });
     mod.signals.gameInitialized.add((gameRoot: Engine) => {
         root = gameRoot;
         gameRoot.signals.aboutToDestruct.add(() => { if (root === gameRoot) root = null });
