@@ -149,3 +149,9 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 旧档布局单独生成 `legacy_{maskColor,maskAnd,maskOr,makeSeams,integerLess,maskCount,maskEdges,maskVertices,makeGeometry}` 建筑及蓝图。原型为原版comparator，保留左格顶部显示窗，移除侧端口并修复边框；两格布局只横向延长x=100处的机身中段，右侧外框平移144像素，成图288×144。底部端口取virtual_processor-painter的(56,109)–(88,144)，分别放在原来的输入格底部；单输入保持144×144。这保留旧存档的端口坐标，不把一格图拉伸充当两格建筑。兼容布局菜单图标复用对应新工具，仅旧计数器另生成#图标。
 
 脚本合计生成18张建筑、18张蓝图、10张菜单图标。镜像仍由加载层水平翻转；素材键包含兼容布局标识，避免与新一格机器共用错误尺寸的缓存。
+
+## 合并／分离菜单图标（0.5.17）
+
+`vanilla/balancer-icon.png` 从本机 `D:\project\shapez\qqbot_shapez\src\plugins\puzzle1\res\building_icons\balancer.png` 原样复制，128×128；作为原版曲线、箭头比例与配色的参考。原像素中主要不透明色为填充 `(142,145,155)` 和外框 `(99,101,107)`。
+
+生成命令为 `python3 Twelvefold/assets/build-logistics-icons.py`，依赖Pillow。以128像素逻辑画布、4倍采样绘制三路汇入与三路分出的连续曲线，通路宽14像素、外描边3像素，箭头宽32像素、高20像素。先合并各支路遮罩，再统一描边，避免交汇处出现重叠内边框；以Lanczos输出192×192的 `twelvefold/merge-icon.png` 和 `split-icon.png`。只替换两张菜单图标，实体与蓝图仍使用SI原图。
