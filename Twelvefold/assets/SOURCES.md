@@ -27,7 +27,7 @@ Shapez Industries 原目录：D:\project\shapez\shapez-industries\res\sprites\�
 
 原版建筑的标准菜单图标通过游戏现有 `building_icons/<id>.png` 样式引用，建筑实体直接使用原版资源。普通／二级隧道共用原版图标，二级在右下角叠加 II。小型合并／分离、部分电路变体提供独立功能图标。超链接出入口按用户要求另制原建筑缩略图文件；其他快捷栏只取专用图标，不自动回退到建筑贴图。镜像只翻转原图；没有专用蓝图的交换器以半透明原图显示。
 
-切缝、消缝与左右切削使用原版旋转器机身，替换中央功能符号。0.2.7 实体渗染与虚拟渗染／旋转使用原版建筑和蓝图原像素；旧渗染适配图保留供旧实体使用。未配置专用贴图的电路由 `src/game/artwork.ts` 绘制。`buildingArtwork` 与 `toolbarArtwork` 分别供建筑和快捷栏调用。
+切缝、消缝与左右切削使用原版旋转器机身，替换中央功能符号。0.2.7 实体渗染与虚拟渗染／旋转使用原版建筑和蓝图原像素；旧渗染适配图保留供旧实体使用。0.5.0以来现用建筑必须明确登记实体、蓝图和独立菜单图标，优先复用原版，仅按功能和端口作局部适配，并记录原图和生成步骤。`src/game/artwork.ts` 只查找专用素材及翻转镜像，不提供通用机身、文字或图标兜底；缺少登记直接报出建筑ID。`buildingArtwork` 与 `toolbarArtwork` 分别供建筑和快捷栏调用。
 
 ## 原版与适配资源（0.2.4）
 
@@ -35,7 +35,7 @@ Shapez Industries 原目录：D:\project\shapez\shapez-industries\res\sprites\�
 - `vanilla/cutter-icon.png`、`painter-icon.png`、`rotater-icon.png`：原版专用菜单图标，取自本机 `D:\project\shapez\qqbot_shapez\src\plugins\puzzle1\res\building_icons\`，每张 128×128。滚筒图直接用于渗染菜单，旋转图用于各旋转变体；剪刀图仅保留来源记录，不再用于切缝。
 - `twelvefold/seamCut*`、`seamErase*`、`trimLeft*`、`trimRight*`：192×192 的建筑、蓝图、独立图标。机身基于原版旋转器；切缝为圆加顶部径向线，消缝为圆与朝内闭合箭头；左右切均为 0–30° 扇形，按实际两条切线区分。对应虚拟节点使用相同符号。
 - `twelvefold/paint.png`、`paint-blueprint.png`：384×192，按实际物料口重绘，中央使用原版滚筒。
-- `twelvefold/rotate*`：七种旋转机身与蓝图基于对应原版资源，在右下角添加角度。菜单复用原版旋转图标，逆时针水平翻转，角度由工具栏按原版 keybinding 样式显示在右下角。
+- `twelvefold/rotate*`：旋转机身与蓝图基于对应原版资源，在右下角添加角度。菜单复用原版旋转图标，逆时针水平翻转，角度由工具栏按原版 keybinding 样式显示在右下角。新增 ±120°、±150° 的生成方式见下文。
 - `twelvefold/hyper-in-icon.png`、`hyper-out-icon.png`：192×192，以表内 SI 出入口建筑图等比缩放、透明留边制作，保持机身轮廓、蓝／绿箭头和白色接口位置。
 - `twelvefold/merger-icon.png`、`splitter-icon.png`、`merge-icon.png`、`split-icon.png`：192×192，独立绘制填充箭头，分别显示两路／三路分合流；建筑仍使用原版或 SI 原图。
 - 本地素材生成记录：`.codex/reference/shapez/extract-artwork.py`、`make-twelvefold-artwork.py`。二者只读取原图数据，不加载游戏或运行模组。
@@ -61,7 +61,7 @@ Shapez Industries 原目录：D:\project\shapez\shapez-industries\res\sprites\�
 
 - `vanilla/painter.png`、`painter-blueprint.png`：从上述原版图集提取的 288×144 原像素图片，对应实体渗染机的左入、右上入色、右出接口。
 - `vanilla/virtual_processor-painter.png`、`virtual_processor-rotater.png` 及对应 `-blueprint.png`：原版图集 `sprites/buildings/` 与 `sprites/blueprints/`，144×144，逐字节复制提取文件。分别用于一格虚拟渗染和虚拟旋转，菜单使用已有原版 painter／rotater 专用图标。
-- 图形分析与逻辑门分类直接引用原版 `building_icons/analyzer.png`、`logic_gate.png` 样式。分析器、圆内 R 和各门的专用菜单符号由 artwork 生成；菜单使用原版 70% 图片区域与留白。I／II 与角度由工具栏独立叠加。
+- 图形分析与逻辑门分类直接引用原版 `building_icons/analyzer.png`、`logic_gate.png` 样式。分析器、圆内 R 和各门的专用菜单符号由 `src/game/catalog-icons.ts` 按建筑ID逐项登记，沿用既有SVG路径与原版灰蓝配色；菜单使用原版 70% 图片区域与留白。I／II 与角度由工具栏独立叠加。
 - 两色导线都使用原版 wire 菜单图标；不再绘制蓝线专用图标。
 - 电线扩展仅做源码评估，没有内嵌或移植 Wires-、Wires+ Community、Wires+ 的代码或素材。
 
@@ -103,3 +103,23 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 `industries/merge-{center,left,right,both}.png` 与 `split-{center,left,right,both}.png` 及对应 `-blueprint.png`，共16张192×192原图，逐字节复制自上述SI目录的 `buildings/balancer-smart-{merger,splitter}_{center,left,right,both}.png` 和同名 `blueprints/` 文件。三支外观继续使用表中已有的 `merge.png`／`split.png`。
 
 `src/game/smart-balancer.ts` 沿用SI `js/extensions/balancer_extension.js`、`js/systems/smart_balancer.js` 和 `js/components/hide_slots.js` 的原版加工器、三入口分配、邻接外观、地图缩略图及预览隐藏端口规则。旧镜像编号、两口接口和库存持久化由本模组适配。
+
+## 旋转器角度补齐（0.5.10）
+
+`twelvefold/rotate4.png`、`rotate5.png` 使用 `vanilla/rotater.png`；`rotateMinus4.png`、`rotateMinus5.png` 使用 `vanilla/rotater-ccw.png`。四种蓝图分别使用对应原版 `-blueprint.png`，共生成8张192×192图片。原图均为上文记录的 shapez 1.5.6 图集提取素材。
+
+生成脚本为本目录的 `build-rotation-artwork.py`。在仓库根目录执行 `python3 Twelvefold/assets/build-rotation-artwork.py`；需要 Pillow 和 `/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf`。脚本仅读取已入库的原版PNG，不需要游戏或外部素材目录。
+
+处理沿用既有30°、60°、90°旋转器的步骤：原图以Lanczos放大到768×768；在192像素逻辑画布的(177,178)处，以右对齐基线、26像素DejaVu Sans Bold叠加120°或150°；最后以Lanczos缩小到192×192。实体角标色为RGBA(100,102,110,255)，蓝图为(46,145,192,255)。除角标外不增删图案，保留原机身轮廓、阴影、旋转箭头和上下物料接口。
+
+菜单直接复用已入库的 `rotate-icon.png`／`rotateCCW-icon.png`，角度仍由工具栏单独显示，不另画一套图标。`src/game/borrowed-assets.ts` 为这四种变体登记实体、蓝图和菜单素材。
+
+## 电路加工机与专用素材登记（0.5.10）
+
+`twelvefold/templateCut.png`、`templateErase.png` 及对应蓝图，分别复用本目录已有的 `seamCut`、`seamErase` 原版适配素材。切割机只在圆内增加(96,69)至(128,101)的切角线，线宽4像素、颜色取原图(96,80)处的接缝色；消缝机保留原符号。两台均保留原机身、阴影和上下物料口。
+
+左侧信号入口取自原版 `sprites/buildings/transistor.png` 和 `sprites/blueprints/transistor.png`，原图各144×144，逐字节保存为 `vanilla/transistor.png`、`transistor-blueprint.png`。裁取(0,57)–(28,88)，以Lanczos缩放为37×41，叠加到机身(0,76)，对应目录定义的左侧输入。镜像由素材加载层水平翻转，端口位置由目录同步镜像。
+
+生成命令为 `python3 Twelvefold/assets/build-template-artwork.py`，依赖Pillow，所有输入均已入库。输出4张192×192建筑／蓝图和1张切割菜单图标。切割菜单基于已有 `seamCut-icon.png`，增加(96,24)至(168,96)的9像素切角线；消缝菜单复用 `seamErase-icon.png`，电路角标继续由快捷栏独立显示。
+
+`src/game/catalog-icons.ts` 仅登记当前仍在用的逻辑门、三个分析器及目标获取的专用SVG菜单符号，保留其既有路径、颜色和留白，不接受任意建筑标签。所有现用加工、物流、电路建筑均由 `borrowed-assets.ts` 登记机身和蓝图；原版建筑继续使用引擎自带资源。历史退役建筑不补素材。

@@ -20,6 +20,11 @@ import seamCutIcon from "../../assets/twelvefold/seamCut-icon.png";
 import seamErase from "../../assets/twelvefold/seamErase.png";
 import seamEraseBlueprint from "../../assets/twelvefold/seamErase-blueprint.png";
 import seamEraseIcon from "../../assets/twelvefold/seamErase-icon.png";
+import templateCut from "../../assets/twelvefold/templateCut.png";
+import templateCutBlueprint from "../../assets/twelvefold/templateCut-blueprint.png";
+import templateCutIcon from "../../assets/twelvefold/templateCut-icon.png";
+import templateErase from "../../assets/twelvefold/templateErase.png";
+import templateEraseBlueprint from "../../assets/twelvefold/templateErase-blueprint.png";
 import trimLeft from "../../assets/twelvefold/trimLeft.png";
 import trimLeftBlueprint from "../../assets/twelvefold/trimLeft-blueprint.png";
 import trimLeftIcon from "../../assets/twelvefold/trimLeft-icon.png";
@@ -45,6 +50,14 @@ import rotate3Icon from "../../assets/twelvefold/rotate3-icon.png";
 import rotateMinus3 from "../../assets/twelvefold/rotateMinus3.png";
 import rotateMinus3Blueprint from "../../assets/twelvefold/rotateMinus3-blueprint.png";
 import rotateMinus3Icon from "../../assets/twelvefold/rotateMinus3-icon.png";
+import rotate4 from "../../assets/twelvefold/rotate4.png";
+import rotate4Blueprint from "../../assets/twelvefold/rotate4-blueprint.png";
+import rotateMinus4 from "../../assets/twelvefold/rotateMinus4.png";
+import rotateMinus4Blueprint from "../../assets/twelvefold/rotateMinus4-blueprint.png";
+import rotate5 from "../../assets/twelvefold/rotate5.png";
+import rotate5Blueprint from "../../assets/twelvefold/rotate5-blueprint.png";
+import rotateMinus5 from "../../assets/twelvefold/rotateMinus5.png";
+import rotateMinus5Blueprint from "../../assets/twelvefold/rotateMinus5-blueprint.png";
 import rotate6 from "../../assets/twelvefold/rotate6.png";
 import rotate6Blueprint from "../../assets/twelvefold/rotate6-blueprint.png";
 import rotate6Icon from "../../assets/twelvefold/rotate6-icon.png";
@@ -118,6 +131,8 @@ export const BORROWED: Readonly<Record<string, { building: string; blueprint?: s
     merge: { building: merge, blueprint: mergeBlueprint, icon: mergeIcon }, split: { building: split, blueprint: splitBlueprint, icon: splitIcon }, crossing: { building: crossing, blueprint: crossingBlueprint, icon: crossingIcon },
     seamCut: { building: seamCut, blueprint: seamCutBlueprint, icon: seamCutIcon },
     seamErase: { building: seamErase, blueprint: seamEraseBlueprint, icon: seamEraseIcon },
+    templateCut: { building: templateCut, blueprint: templateCutBlueprint, icon: templateCutIcon },
+    templateErase: { building: templateErase, blueprint: templateEraseBlueprint, icon: seamEraseIcon },
     trimLeft: { building: trimLeft, blueprint: trimLeftBlueprint, icon: trimLeftIcon },
     trimRight: { building: trimRight, blueprint: trimRightBlueprint, icon: trimRightIcon },
     rotate: { building: rotate, blueprint: rotateBlueprint, icon: rotateIcon },
@@ -126,6 +141,10 @@ export const BORROWED: Readonly<Record<string, { building: string; blueprint?: s
     rotateMinus2: { building: rotateMinus2, blueprint: rotateMinus2Blueprint, icon: rotateMinus2Icon },
     rotate3: { building: rotate3, blueprint: rotate3Blueprint, icon: rotate3Icon },
     rotateMinus3: { building: rotateMinus3, blueprint: rotateMinus3Blueprint, icon: rotateMinus3Icon },
+    rotate4: { building: rotate4, blueprint: rotate4Blueprint, icon: rotateIcon },
+    rotateMinus4: { building: rotateMinus4, blueprint: rotateMinus4Blueprint, icon: rotateCCWIcon },
+    rotate5: { building: rotate5, blueprint: rotate5Blueprint, icon: rotateIcon },
+    rotateMinus5: { building: rotateMinus5, blueprint: rotateMinus5Blueprint, icon: rotateCCWIcon },
     rotate6: { building: rotate6, blueprint: rotate6Blueprint, icon: rotate6Icon },
     hyperline: { building: hyperline, blueprint: hyperlineBlueprint, icon: hyperlineIcon },
     hyperIn: { building: hyperIn, blueprint: hyperInBlueprint, icon: hyperInIcon }, hyperOut: { building: hyperOut, blueprint: hyperOutBlueprint, icon: hyperOutIcon },
