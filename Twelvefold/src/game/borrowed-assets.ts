@@ -25,6 +25,10 @@ import templateCutBlueprint from "../../assets/twelvefold/templateCut-blueprint.
 import templateCutIcon from "../../assets/twelvefold/templateCut-icon.png";
 import templateErase from "../../assets/twelvefold/templateErase.png";
 import templateEraseBlueprint from "../../assets/twelvefold/templateErase-blueprint.png";
+import simulateTemplateCut from "../../assets/twelvefold/simulateTemplateCut.png";
+import simulateTemplateCutBlueprint from "../../assets/twelvefold/simulateTemplateCut-blueprint.png";
+import simulateTemplateErase from "../../assets/twelvefold/simulateTemplateErase.png";
+import simulateTemplateEraseBlueprint from "../../assets/twelvefold/simulateTemplateErase-blueprint.png";
 import trimLeft from "../../assets/twelvefold/trimLeft.png";
 import trimLeftBlueprint from "../../assets/twelvefold/trimLeft-blueprint.png";
 import trimLeftIcon from "../../assets/twelvefold/trimLeft-icon.png";
@@ -127,6 +131,8 @@ export const BORROWED: Readonly<Record<string, { building: string; blueprint?: s
     xnor: { building: xnor, blueprint: xnorBlueprint },
     simulateRotate: { building: virtualRotate, blueprint: virtualRotateBlueprint, icon: virtualRotateIcon },
     simulatePaint: { building: virtualPaint, blueprint: virtualPaintBlueprint, icon: paintIcon },
+    simulateTemplateCut: { building: simulateTemplateCut, blueprint: simulateTemplateCutBlueprint, icon: templateCutIcon },
+    simulateTemplateErase: { building: simulateTemplateErase, blueprint: simulateTemplateEraseBlueprint, icon: seamEraseIcon },
     seepPaint: { building: vanillaPainter, blueprint: vanillaPainterBlueprint, icon: paintIcon },
     merge: { building: merge, blueprint: mergeBlueprint, icon: mergeIcon }, split: { building: split, blueprint: splitBlueprint, icon: splitIcon }, crossing: { building: crossing, blueprint: crossingBlueprint, icon: crossingIcon },
     seamCut: { building: seamCut, blueprint: seamCutBlueprint, icon: seamCutIcon },

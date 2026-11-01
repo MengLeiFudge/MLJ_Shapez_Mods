@@ -123,3 +123,9 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 生成命令为 `python3 Twelvefold/assets/build-template-artwork.py`，依赖Pillow，所有输入均已入库。输出4张192×192建筑／蓝图和1张切割菜单图标。切割菜单基于已有 `seamCut-icon.png`，增加(96,24)至(168,96)的9像素切角线；消缝菜单复用 `seamErase-icon.png`，电路角标继续由快捷栏独立显示。
 
 `src/game/catalog-icons.ts` 仅登记当前仍在用的逻辑门、三个分析器及目标获取的专用SVG菜单符号，保留其既有路径、颜色和留白，不接受任意建筑标签。所有现用加工、物流、电路建筑均由 `borrowed-assets.ts` 登记机身和蓝图；原版建筑继续使用引擎自带资源。历史退役建筑不补素材。
+
+## 虚拟批量加工（0.5.11）
+
+`twelvefold/simulateTemplateCut.png`、`simulateTemplateErase.png` 及对应蓝图，共4张144×144图片，基于已入库的 `vanilla/virtual_processor-painter.png` 和 `virtual_processor-painter-blueprint.png`。原图来源见0.2.7记录。保留原版外壳、顶部输出显示框、底部输入及右侧输入，只替换中央(48,62)–(97,108)的滚筒标识，矩形外保留原像素。
+
+仍由 `build-template-artwork.py` 生成：以原图(35,85)的背景色填充局部矩形，在4倍画布上绘制切角加开缝／向内消缝符号，再以Lanczos缩小后粘回。实体与蓝图沿用既有虚拟机符号的灰蓝配色；菜单分别复用 `templateCut-icon.png`、`seamErase-icon.png`，不增加另一套图标。

@@ -8,7 +8,7 @@ import type { Engine } from "./api.ts";
 
 type Example = Shape | Color | boolean;
 const cache = new Map<string, string>();
-const virtual: Record<string, Operation> = { simulateRotate: "rotate", simulateSeamCut: "seamCut", simulateSeamErase: "seamErase", simulateTrimLeft: "trimLeft", simulateTrimRight: "trimRight", simulatePaint: "paint" };
+const virtual: Record<string, Operation> = { simulateRotate: "rotate", simulateSeamCut: "seamCut", simulateSeamErase: "seamErase", simulateTrimLeft: "trimLeft", simulateTrimRight: "trimRight", simulatePaint: "paint", simulateTemplateCut: "templateCut", simulateTemplateErase: "templateErase" };
 function examples(entry: BuildingEntry): { inputs: Example[]; outputs: Example[] } | null {
     const circle = RAW_SHAPES[0], colored = paint(seam(circle, true), "r"), asymmetric = trim(colored, true);
     const operation = entry.machine?.operation ?? virtual[entry.id];

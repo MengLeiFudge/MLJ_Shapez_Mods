@@ -31,6 +31,8 @@ export const NODES: readonly NodeSpec[] = [
     { kind: "analyzeSeam", stage: 1, inputs: ["shape"], outputs: ["boolean"], label: "│" },
     { kind: "simulateRotate", stage: 1, inputs: ["shape"], outputs: ["shape"], label: "↷" },
     { kind: "simulatePaint", stage: 1, inputs: ["shape", "color"], outputs: ["shape"], label: "RGB" },
+    { kind: "simulateTemplateCut", stage: 1, inputs: ["shape", "template"], outputs: ["shape"], label: "Q+│" },
+    { kind: "simulateTemplateErase", stage: 1, inputs: ["shape", "template"], outputs: ["shape"], label: "│−◇" },
     { kind: "simulateSeamCut", stage: 1, inputs: ["shape"], outputs: ["shape"], label: "│+" },
     { kind: "simulateSeamErase", stage: 1, inputs: ["shape"], outputs: ["shape"], label: "│−" },
     { kind: "nand", stage: 1, inputs: ["boolean", "boolean"], outputs: ["boolean"], label: "NAND" },
@@ -48,7 +50,7 @@ export const CATEGORIES: readonly BuildingCategory[] = [
     { id: "wiring", digit: 6, accent: "#60ac95", buildings: ["wire", "wireSecond", "wireTunnel"] },
     { id: "control", digit: 7, accent: "#c6a569", buildings: ["nativeConstant", "lever", "nativeTransistor", "nativeDisplay", "nativeCompare"] },
     { id: "logic", digit: 8, accent: "#60ac95", icon: "logic_gate", buildings: ["nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor"] },
-    { id: "analysis", digit: 9, accent: "#ba8baf", icon: "analyzer", buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "target1", "simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulatePaint"] },
+    { id: "analysis", digit: 9, accent: "#ba8baf", icon: "analyzer", buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "target1", "simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulatePaint", "simulateTemplateCut", "simulateTemplateErase"] },
 ];
 const labels: Record<string, string> = { templateCut: "Q+│", templateErase: "│−◇", seamCut: "│+", seamErase: "│−", trimLeft: "◩ L", trimRight: "R ◪", rotate: "+30°", rotateCCW: "−30°", rotate2: "+60°", rotateMinus2: "−60°", rotate3: "+90°", rotateMinus3: "−90°", rotate4: "+120°", rotateMinus4: "−120°", rotate5: "+150°", rotateMinus5: "−150°", rotate6: "180°", paint: "8" };
 /** 两个方向共用菜单入口；加工与旧档仍使用各自的建筑编号。 */
@@ -73,7 +75,7 @@ export const CLASSIC_GROUPS: Record<"regular" | "wires", readonly ToolbarGroup[]
         { digit: 2, buildings: ["wireTunnel"] },
         { digit: 3, buildings: ["nativeConstant"] },
         { digit: 4, buildings: ["nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor"] },
-        { digit: 5, buildings: ["simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulatePaint"] },
+        { digit: 5, buildings: ["simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulatePaint", "simulateTemplateCut", "simulateTemplateErase"] },
         { digit: 6, buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "target1"] },
         { digit: 7, buildings: ["nativeCompare"] },
         { digit: 8, buildings: ["nativeTransistor"] },
@@ -116,11 +118,11 @@ export const BUILDINGS: readonly BuildingEntry[] = [
     ...MACHINES.map(machine),
     ...LOGISTICS.map(spec => ({ id: spec.kind, metaId: `tf_logistics_${spec.kind}`, variant: "default", kind: "logistics" as const, logistics: spec, layer: "regular" as const, category: categoryOf(spec.kind), key: `machine.${spec.kind}`, tip: `tip.${spec.kind}`, label: spec.label, width: 1, height: spec.height ?? 1, stage: spec.stage, research: spec.research, inputs: spec.inputs, outputs: spec.outputs, signals: spec.signal ? [port("template", "left")] : [] })),
     ...NODES.map(spec => {
-        const painter = spec.kind === "simulatePaint", gate = ["nand", "nor", "xnor"].includes(spec.kind);
+        const sideInput = ["simulatePaint", "simulateTemplateCut", "simulateTemplateErase"].includes(spec.kind), gate = ["nand", "nor", "xnor"].includes(spec.kind);
         return { id: spec.kind, metaId: `tf_node_${spec.kind}`, variant: "default", kind: "circuit" as const, node: spec, layer: "wires" as const, category: categoryOf(spec.kind), key: `node.${spec.kind}`,
             tip: `tip.${spec.kind}`, label: spec.label,
-            width: painter || gate ? 1 : Math.max(1, spec.inputs.length, spec.outputs.length), height: 1, stage: spec.stage, ...(spec.research ? { research: spec.research } : {}), inputs: [], outputs: [],
-            signals: gate ? [port("boolean", "left"), port("boolean", "right"), port("boolean", "top")] : painter ? [port("shape", "bottom"), port("color", "right"), port("shape", "top")] : [...spec.inputs.map((role, i) => port(role, "bottom", i)), ...spec.outputs.map((role, i) => port(role, "top", i))] };
+            width: sideInput || gate ? 1 : Math.max(1, spec.inputs.length, spec.outputs.length), height: 1, stage: spec.stage, ...(spec.research ? { research: spec.research } : {}), inputs: [], outputs: [],
+            signals: gate ? [port("boolean", "left"), port("boolean", "right"), port("boolean", "top")] : sideInput ? [port(spec.inputs[0]!, "bottom"), port(spec.inputs[1]!, "right"), port(spec.outputs[0]!, "top")] : [...spec.inputs.map((role, i) => port(role, "bottom", i)), ...spec.outputs.map((role, i) => port(role, "top", i))] };
     }),
 ];
 export const BUILDING_BY_ID = new Map(BUILDINGS.map(entry => [entry.id, entry]));

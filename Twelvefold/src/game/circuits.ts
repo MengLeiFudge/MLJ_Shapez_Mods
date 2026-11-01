@@ -36,12 +36,13 @@ export class CircuitSystem extends game.GameSystemWithFilter {
         const values = spec.inputs.map((_, i) => inputPin(entity, i)), a = values[0], b = values[1];
         switch (spec.kind) {
             case "simulateRotate": case "simulatePaint": case "simulateSeamCut": case "simulateSeamErase":
-            case "simulateTrimLeft": case "simulateTrimRight": {
+            case "simulateTrimLeft": case "simulateTrimRight": case "simulateTemplateCut": case "simulateTemplateErase": {
                 const operation = spec.kind === "simulateRotate" ? "rotate" : spec.kind === "simulatePaint" ? "paint" : spec.kind === "simulateSeamCut" ? "seamCut"
-                    : spec.kind === "simulateSeamErase" ? "seamErase" : spec.kind === "simulateTrimLeft" ? "trimLeft" : "trimRight";
+                    : spec.kind === "simulateSeamErase" ? "seamErase" : spec.kind === "simulateTrimLeft" ? "trimLeft" : spec.kind === "simulateTrimRight" ? "trimRight"
+                    : spec.kind === "simulateTemplateCut" ? "templateCut" : "templateErase";
                 const color = b instanceof ScalarItem && b.kind === "color" ? b.value : b?.getItemType() === "color" ? colorCode(b.color) : null;
                 const result = operate(operation, { shapes: [itemShape(a)],
-                    steps: integerValue(circuit.constant), dye: dyeHue(color) });
+                    steps: integerValue(circuit.constant), dye: dyeHue(color), template: itemShape(b) });
                 const product = result.canProcess ? result.products[0] : null;
                 return [product ? shapeItem(this.root, product) : null];
             }
