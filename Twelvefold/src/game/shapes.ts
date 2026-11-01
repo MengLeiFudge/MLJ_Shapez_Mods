@@ -24,12 +24,16 @@ const radii = (piece: Piece): readonly [number, number] => {
     const low = .5;
     return piece === "E" ? [1, 1] : piece === "N" ? [low, low] : piece === "D" ? [1, low] : [low, 1];
 };
+/** 以背景圆半径为1，图形沿用原版9/11.5的显示比例。 */
+const SHAPE_RADIUS = 9 / 11.5;
+/** 接缝端点保留既有显示半径，独立于图形轮廓大小。 */
+const SEAM_RADIUS = .9 * 1.06;
 /** 几何轮廓与切缝分开绘制；显示缩放不改变领域模型的片型。 */
 export function drawShape(shape: Shape, context: CanvasRenderingContext2D, width: number, height = width, dpi = 1, displayLevel = 0): void {
     context.save(); context.translate(width * dpi / 2, height * dpi / 2); context.scale(width * dpi / 2, height * dpi / 2);
     context.beginPath(); context.arc(0, 0, 1, 0, Math.PI * 2); context.fillStyle = game.THEME.items.circleBackground; context.fill();
     shape.layers.forEach((layer, level) => {
-        const scale = .9 * [1, .75, .5][level + displayLevel]!; context.save(); context.scale(scale, scale);
+        const scale = SHAPE_RADIUS * [1, .75, .5][level + displayLevel]!; context.save(); context.scale(scale, scale);
         const point = (angle: number, radius: number): [number, number] => [Math.sin(angle) * radius, -Math.cos(angle) * radius];
         const boundary = (i: number, slot: Slot, fill = false): void => {
             const [start, end] = radii(slot.piece), a = i * Math.PI / 6, b = (i + 1) * Math.PI / 6;
@@ -69,11 +73,11 @@ export function drawShape(shape: Shape, context: CanvasRenderingContext2D, width
             if (!next) { context.moveTo(0, 0); context.lineTo(...point(nextAngle, end)) }
             context.stroke();
         });
-        // 真实接缝独立叠画：深线配浅边区分双色边界，端点越过原始圆轮廓且留在画布内。
+        // 接缝端点使用固定显示半径；线宽抵消当前缩放，图形缩小时仍保留原样。
         context.beginPath();
         layer.forEach((slot, i) => {
             if (!slot?.seam) return;
-            context.moveTo(0, 0); context.lineTo(...point(i * Math.PI / 6, 1.06));
+            context.moveTo(0, 0); context.lineTo(...point(i * Math.PI / 6, SEAM_RADIUS / SHAPE_RADIUS));
         });
         context.lineCap = "round"; context.lineJoin = "round";
         context.strokeStyle = "#eef1f5"; context.lineWidth = .075 / scale; context.stroke();
