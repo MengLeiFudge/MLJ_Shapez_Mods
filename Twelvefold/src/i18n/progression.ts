@@ -1,6 +1,6 @@
 export const progressionEnglish = {
     "ui.target": "Target", "ui.block": "Block", "ui.level": "Level", "ui.milestone": "Milestone", "ui.freeplayLevel": "Freeplay · Level <level>",
-    "ui.speedReward": "<tools> · <speed>/s",
+    "ui.speedReward": "<tools> · <speed>/s", "ui.milestoneProgress": "<name> (<current>/<total>)",
     "tip.tunnelRange": "Automatically selects straight or side ports. Range: <range> tiles.",
     "tip.mergeTwo": "Merge two inputs into one output.", "tip.splitTwo": "Split one input between two outputs.",
     "mam.migrated": "Progress restored. Production speed follows milestones and MAM levels; research purchases no longer affect it.",
@@ -12,7 +12,7 @@ export const progressionEnglish = {
 } as const;
 export const progressionChinese: Record<keyof typeof progressionEnglish, string> = {
     "ui.target": "当前目标", "ui.block": "连续块", "ui.level": "关卡", "ui.milestone": "里程碑", "ui.freeplayLevel": "自由模式 · 关卡 <level>",
-    "ui.speedReward": "<tools> · <speed>/s",
+    "ui.speedReward": "<tools> · <speed>/s", "ui.milestoneProgress": "<name>（<current>/<total>）",
     "tip.tunnelRange": "自动选择直连接口或侧接口。射程 <range> 格。",
     "tip.mergeTwo": "将两路来料合流到一个出口。", "tip.splitTwo": "将一路来料分配到两个出口。",
     "mam.migrated": "已恢复进度。生产速率随里程碑与MAM关卡提升，不再受科研购买次数影响。",

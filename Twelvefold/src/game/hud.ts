@@ -4,7 +4,7 @@ import { text } from "../i18n/index.ts";
 const element = <K extends keyof HTMLElementTagNameMap>(tag: K, parent: Node, label?: string, className?: string): HTMLElementTagNameMap[K] => {
     const node = document.createElement(tag); if (label !== undefined) node.textContent = label; if (className) node.className = className; parent.appendChild(node); return node;
 };
-export const CSS = `.tf-milestone-heading{font:inherit;max-width:calc(140px * var(--ui-scale));margin-bottom:calc(8px * var(--ui-scale));color:var(--tf-fg)}#ingame_HUD_GameMenu .shop{display:none!important}`;
+export const CSS = `.tf-milestone-heading{font:inherit;max-width:calc(240px * var(--ui-scale));margin-bottom:calc(8px * var(--ui-scale));color:var(--tf-fg)}#ingame_HUD_GameMenu .shop{display:none!important}`;
 /** 沿用原版卡片显示教学目标或随机单目标，手动固定的图形照常保留。 */
 export class WorkshopGoalsHUD extends game.HUDPinnedShapes {
     private heading?: HTMLElement;
@@ -22,16 +22,17 @@ export class WorkshopGoalsHUD extends game.HUDPinnedShapes {
         this.handles = [];
         const state = progress(this.root), goals = state.goals;
         if (state.milestone) {
-            this.heading = element("span", this.element, text(this.root, `campaign.${state.milestone.id}.name`), "tf-milestone-heading");
+            const title = text(this.root, "ui.milestoneProgress").replace("<name>", text(this.root, `campaign.${state.milestone.id}.name`))
+                .replace("<current>", String(state.step + 1)).replace("<total>", String(state.milestone.goals.length));
+            this.heading = element("span", this.element, title, "tf-milestone-heading");
         } else {
             this.heading = element("span", this.element, text(this.root, "ui.freeplayLevel").replace("<level>", String(state.order.id)), "tf-milestone-heading");
         }
         goals.forEach(goal => {
             this.internalPinShape({ key: goal.shape.key, canUnpin: false, className: "goal", throughputOnly: false });
             const handle = this.handles[this.handles.length - 1];
-            const label = state.freeplay ? text(this.root, "ui.target") : `${state.step + 1}/${state.milestone!.goals.length}`;
             const quota = handle.element.querySelector(".goalLabel");
-            if (quota) quota.textContent = `${label} / ${game.formatBigNumber(goal.required)}`;
+            if (quota) quota.textContent = `${state.freeplay ? `${text(this.root, "ui.target")} ` : ""}/ ${game.formatBigNumber(goal.required)}`;
         });
         for (const key of this.pinnedShapes as string[]) if (!goals.some(goal => goal.shape.key === key)) this.internalPinShape({ key });
     }
