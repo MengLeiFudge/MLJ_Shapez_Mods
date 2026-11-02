@@ -16,12 +16,13 @@ TOOLS = {
     'maskOr': ('logic_gate-or', (51, 64, 94, 98), (42, 91), '∪'),
     'maskNot': ('logic_gate-not', (50, 83, 94, 119), (72, 80), '¬'),
     'makeSeams': ('virtual_processor-stacker', (48, 76, 96, 113), (35, 85), 'seams'),
+    'safeSeams': ('virtual_processor-painter', (48, 62, 97, 108), (35, 85), 'safe'),
     'compareGreater': ('comparator', (49, 83, 97, 120), (35, 102), '>'),
     'compareLess': ('comparator', (49, 83, 97, 120), (35, 102), '<'),
 }
 LEGACY = {
     'maskColor': ('color', 2), 'maskAnd': ('∩', 2), 'maskOr': ('∪', 2),
-    'makeSeams': ('seams', 2), 'integerLess': ('<', 2),
+    'makeSeams': ('seams', 2), 'safeSeams': ('safe', 2), 'integerLess': ('<', 2),
     'maskCount': ('#', 1), 'maskEdges': ('∩', 1),
     'maskVertices': ('∪', 1), 'makeGeometry': ('piece', 2),
 }
@@ -35,11 +36,14 @@ def glyph(size, symbol, blueprint=False, background=(0, 0, 0, 0)):
     cx, cy = image.width / 2, image.height / 2
     r = min(image.size) * .34
     width = max(1, round(min(image.size) * .075))
-    if symbol == 'color':
+    if symbol in ('color', 'safe'):
         points = [(cx, cy-r), (cx-r*.7, cy+r*.25), (cx-r*.65, cy+r*.65),
                   (cx, cy+r), (cx+r*.65, cy+r*.65), (cx+r*.7, cy+r*.25)]
         draw.polygon(points, fill=fill)
         draw.line(points + [points[0]], fill=ink, width=width, joint='curve')
+        if symbol == 'safe':
+            draw.line([(cx-r*.4, cy+r*.25), (cx-r*.1, cy+r*.55), (cx+r*.4, cy-r*.05)],
+                      fill=ink, width=width, joint='curve')
     elif symbol == 'piece':
         points = [(cx-r*.7, cy+r), (cx-r*.7, cy-r), (cx+r, cy+r*.1)]
         draw.polygon(points, fill=fill)
@@ -95,4 +99,4 @@ for kind, suffix in [('buildings', ''), ('blueprints', '-blueprint')]:
 for name, (_, _, _, symbol) in TOOLS.items():
     glyph((128, 128), symbol).save(OUTPUT / (name+'-icon.png'))
 glyph((128, 128), '#').save(OUTPUT / 'legacy_maskCount-icon.png')
-print('Generated 18 buildings, 18 blueprints and 10 icons; other legacy icons reuse current tools.')
+print('Generated 20 buildings, 20 blueprints and 11 icons; other legacy icons reuse current tools.')

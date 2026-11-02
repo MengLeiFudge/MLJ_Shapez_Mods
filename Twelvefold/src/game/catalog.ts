@@ -47,6 +47,7 @@ export const NODES: readonly NodeSpec[] = [
     { kind: "maskOr", stage: 6, inputs: ["shape", "shape"], outputs: ["shape"], label: "∪" },
     { kind: "maskNot", stage: 6, inputs: ["shape"], outputs: ["shape"], label: "¬" },
     { kind: "makeSeams", stage: 6, inputs: ["shape", "shape"], outputs: ["shape"], label: "◇│" },
+    { kind: "safeSeams", stage: 6, inputs: ["shape", "shape"], outputs: ["shape"], label: "≤8" },
     { kind: "compareGreater", stage: 6, inputs: ["quantity", "quantity"], outputs: ["boolean"], label: ">" },
     { kind: "compareLess", stage: 6, inputs: ["quantity", "quantity"], outputs: ["boolean"], label: "<" },
 ];
@@ -57,7 +58,7 @@ export const LEGACY_NODES: readonly NodeSpec[] = [
     { kind: "maskVertices", stage: 6, inputs: ["shape"], outputs: ["shape"], label: "│∪" },
     { kind: "makeGeometry", stage: 6, inputs: ["shape", "shape"], outputs: ["shape"], label: "◇" },
 ];
-const COMPACT_NODES = ["maskColor", "maskAnd", "maskOr", "makeSeams"];
+const COMPACT_NODES = ["maskColor", "maskAnd", "maskOr", "makeSeams", "safeSeams"];
 export const CATEGORIES: readonly BuildingCategory[] = [
     { id: "mining", digit: 1, accent: "#c6a569", buildings: ["miner", "itemProducer", "trash"] },
     { id: "transport", digit: 2, accent: "#659fa6", buildings: ["belt", "balancer", "merge", "split", "crossing", "tunnel1", "tunnel2", "hyperline", "hyperIn", "hyperOut", "storage", "nativeFilter", "reader"] },
@@ -67,7 +68,7 @@ export const CATEGORIES: readonly BuildingCategory[] = [
     { id: "wiring", digit: 6, accent: "#60ac95", buildings: ["wire", "wireSecond", "wireTunnel"] },
     { id: "control", digit: 7, accent: "#c6a569", buildings: ["nativeConstant", "lever", "nativeTransistor", "nativeDisplay", "nativeCompare", "compareGreater", "compareLess"] },
     { id: "logic", digit: 8, accent: "#60ac95", icon: "logic_gate", buildings: ["nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor", "maskAnd", "maskOr", "maskNot"] },
-    { id: "analysis", digit: 9, accent: "#ba8baf", icon: "analyzer", buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "target1", "maskColor", "maskPiece", "maskSeams", "makeSeams", "simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulatePaint", "simulateTemplateCut", "simulateTemplateErase"] },
+    { id: "analysis", digit: 9, accent: "#ba8baf", icon: "analyzer", buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "target1", "maskColor", "maskPiece", "maskSeams", "makeSeams", "safeSeams", "simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulatePaint", "simulateTemplateCut", "simulateTemplateErase"] },
 ];
 const labels: Record<string, string> = { templateCut: "Q+│", templateErase: "│−◇", seamCut: "│+", seamErase: "│−", trimLeft: "◩ L", trimRight: "R ◪", rotate: "+30°", rotateCCW: "−30°", rotate2: "+60°", rotateMinus2: "−60°", rotate3: "+90°", rotateMinus3: "−90°", rotate4: "+120°", rotateMinus4: "−120°", rotate5: "+150°", rotateMinus5: "−150°", rotate6: "180°", paint: "8" };
 /** 两个方向共用菜单入口；加工与旧档仍使用各自的建筑编号。 */
@@ -93,7 +94,7 @@ export const CLASSIC_GROUPS: Record<"regular" | "wires", readonly ToolbarGroup[]
         { digit: 3, buildings: ["nativeConstant"] },
         { digit: 4, buildings: ["nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor", "maskAnd", "maskOr", "maskNot"] },
         { digit: 5, buildings: ["simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulatePaint", "simulateTemplateCut", "simulateTemplateErase"] },
-        { digit: 6, buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "target1", "maskColor", "maskPiece", "maskSeams", "makeSeams"] },
+        { digit: 6, buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "target1", "maskColor", "maskPiece", "maskSeams", "makeSeams", "safeSeams"] },
         { digit: 7, buildings: ["nativeCompare", "compareGreater", "compareLess"] },
         { digit: 8, buildings: ["nativeTransistor"] },
     ],

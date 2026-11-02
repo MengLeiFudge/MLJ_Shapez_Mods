@@ -132,6 +132,11 @@ import maskNotIcon from "../../assets/twelvefold/maskNot-icon.png";
 import makeSeams from "../../assets/twelvefold/makeSeams.png";
 import makeSeamsBlueprint from "../../assets/twelvefold/makeSeams-blueprint.png";
 import makeSeamsIcon from "../../assets/twelvefold/makeSeams-icon.png";
+import safeSeams from "../../assets/twelvefold/safeSeams.png";
+import safeSeamsBlueprint from "../../assets/twelvefold/safeSeams-blueprint.png";
+import safeSeamsIcon from "../../assets/twelvefold/safeSeams-icon.png";
+import legacySafeSeams from "../../assets/twelvefold/legacy_safeSeams.png";
+import legacySafeSeamsBlueprint from "../../assets/twelvefold/legacy_safeSeams-blueprint.png";
 import compareGreater from "../../assets/twelvefold/compareGreater.png";
 import compareGreaterBlueprint from "../../assets/twelvefold/compareGreater-blueprint.png";
 import compareGreaterIcon from "../../assets/twelvefold/compareGreater-icon.png";
@@ -170,6 +175,8 @@ export const BORROWED: Readonly<Record<string, { building: string; blueprint?: s
     maskOr: { building: maskOr, blueprint: maskOrBlueprint, icon: maskOrIcon },
     maskNot: { building: maskNot, blueprint: maskNotBlueprint, icon: maskNotIcon },
     makeSeams: { building: makeSeams, blueprint: makeSeamsBlueprint, icon: makeSeamsIcon },
+    safeSeams: { building: safeSeams, blueprint: safeSeamsBlueprint, icon: safeSeamsIcon },
+    legacy_safeSeams: { building: legacySafeSeams, blueprint: legacySafeSeamsBlueprint, icon: safeSeamsIcon },
     compareGreater: { building: compareGreater, blueprint: compareGreaterBlueprint, icon: compareGreaterIcon },
     compareLess: { building: compareLess, blueprint: compareLessBlueprint, icon: compareLessIcon },
     legacy_maskColor: { building: legacyMaskColor, blueprint: legacyMaskColorBlueprint, icon: maskColorIcon },

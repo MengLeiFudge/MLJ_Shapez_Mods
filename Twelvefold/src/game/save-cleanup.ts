@@ -10,8 +10,7 @@ const retiredIds = [
     ...["priority", "filter", "smartTunnelIn", "smartTunnelOut"].map(id => `tf_logistics_${id}`),
     ...["shapeConstant", "boolConstant", "compare", "and", "or", "not", "sensor", "display", "integerConstant", "colorConstant", "pieceConstant",
         "layerCount", "takeLayer", "takeSlot", "add", "subtract", "multiply", "divide", "modulo", "less", "greater", "select", "register", "rising", "orderSource", "orderRegister",
-        "virtual_rotate", "virtual_paint", "virtual_seamCut", "virtual_seamErase", "virtual_trimLeft", "virtual_trimRight", "virtual_swap",
-        "safeSeams"].map(id => `tf_node_${id}`),
+        "virtual_rotate", "virtual_paint", "virtual_seamCut", "virtual_seamErase", "virtual_trimLeft", "virtual_trimRight", "virtual_swap"].map(id => `tf_node_${id}`),
 ];
 const retiredCodes = new Set(retiredIds.flatMap(id => [id, `${id}-1`]));
 

@@ -155,3 +155,9 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 `vanilla/balancer-icon.png` 从本机 `D:\project\shapez\qqbot_shapez\src\plugins\puzzle1\res\building_icons\balancer.png` 原样复制，128×128；作为原版曲线、箭头比例与配色的参考。原像素中主要不透明色为填充 `(142,145,155)` 和外框 `(99,101,107)`。
 
 生成命令为 `python3 Twelvefold/assets/build-logistics-icons.py`，依赖Pillow。以128像素逻辑画布、4倍采样绘制三路汇入与三路分出的连续曲线，通路宽14像素、外描边3像素，箭头宽32像素、高20像素。先合并各支路遮罩，再统一描边，避免交汇处出现重叠内边框；以Lanczos输出192×192的 `twelvefold/merge-icon.png` 和 `split-icon.png`。只替换两张菜单图标，实体与蓝图仍使用SI原图。
+
+## 安全染色入口（0.5.20）
+
+`twelvefold/safeSeams.png` 与蓝图为144×144，复用原版 `virtual_processor-painter` 的机身、显示窗和底部／右侧输入；只在(48,62)–(97,108)替换滚筒为带勾色滴。独立菜单图标 `safeSeams-icon.png` 为128×128，使用同一功能符号。
+
+由 `build-selection-artwork.py` 沿用4倍绘制与Lanczos缩小生成；原图路径、提取来源及配色与0.5.12一致。`legacy_safeSeams.png` 与蓝图使用同脚本的两格比较器适配方式，288×144，仅用于保留0.5.0存档的两格底部输入和左格顶部输出。当前脚本合计生成20张建筑、20张蓝图和11张菜单图标。
