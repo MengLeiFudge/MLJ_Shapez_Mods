@@ -9,6 +9,7 @@ import { text } from "../i18n/index.ts";
 import { fromDefinition } from "./shapes.ts";
 import { BASE_BELT_SPEED } from "./machine-system.ts";
 import { WorkshopGoalsHUD, CSS } from "./hud.ts";
+import { announceCompletion, drawRewardRows, rewardRows } from "./rewards.ts";
 export function installIntegration(mod: Engine): void {
     mod.modInterface.registerCss(CSS);
     const storedKey = (key: string): string => {
@@ -30,7 +31,7 @@ export function installIntegration(mod: Engine): void {
     patch(mod, game.HUDShop, "show", function () {});
     patch(mod, game.BufferMaintainer, "getForKey", function (original, args) {
         const options = args[0];
-        return options.key === "hub" ? original({ ...options, subKey: `${options.subKey}/${progress(this.root).target.key}/${progress(this.root).goals[0]!.required}` }) : original(...args);
+        return options.key === "hub" ? original({ ...options, subKey: `${options.subKey}/${progress(this.root).target.key}/${progress(this.root).currentGoal.required}/${progress(this.root).completedCount}` }) : original(...args);
     });
     patch(mod, game.RegularGameMode, "getLevelDefinitions", function () {
         return [...campaign().map(stage => ({ shape: stage.goals[0]!.shape.key, required: stage.goals[0]!.required, reward: game.enumHubGoalRewards.no_reward, throughputOnly: false })),
@@ -55,11 +56,13 @@ export function installIntegration(mod: Engine): void {
         const stageLabel = text(this.root, state.freeplay ? "ui.level" : "ui.milestone");
         // 只改原版中心的编号与标题，内部关号仍用于引擎进度与存档。
         context.fillText = function (label, x, y, maxWidth) {
+            if (x === 64 && (y === 92 || y === 105)) return;
             const value = x === 27 && y === 32 ? String(state.freeplay ? state.order.id : state.campaignIndex + 1)
                 : x === 27 && y === 22 ? stageLabel : label;
             if (maxWidth === undefined) fillText.call(this, value, x, y); else fillText.call(this, value, x, y, maxWidth);
         };
-        try { return original(...args) } finally { context.fillText = fillText }
+        try { original(...args) } finally { context.fillText = fillText }
+        drawRewardRows(context, rewardRows(this.root, state.campaignIndex, state.completedCount), text(this.root, "ui.noUnlock"));
     });
     patch(mod, game.GameMode, "getBlueprintShapeKey", function () { return RAW_SHAPES[0].key });
     patch(mod, game.HubGoals, "computeNextGoal", function () {
@@ -84,19 +87,18 @@ export function installIntegration(mod: Engine): void {
     patch(mod, game.HubGoals, "handleDefinitionDelivered", function (_original, args) {
         const shape = fromDefinition(args[0]), state = progress(this.root);
         if (shape ? !state.canDeliver(shape) : args[0].layers[0]?.length !== 4) return false;
-        const level = state.level, step = state.step;
+        const level = state.level, step = state.step, index = state.campaignIndex, completed = state.completedCount;
         // 交付库存按旋转等价累计。
         const key = shape?.canonical ?? args[0].getHash();
         this.storedShapes[key] = (this.storedShapes[key] || 0) + 1;
         if (shape) state.deliver(shape);
-        if (level !== state.level || step !== state.step) refreshGoal(this.root);
-        if (level !== state.level) {
-            this.root.hud.signals.notification.dispatch(text(this.root, state.freeplay ? "campaign.freeplay" : `campaign.${state.milestone!.id}.name`), game.enumNotificationType.info);
-        }
+        if (level !== state.level || step !== state.step || completed !== state.completedCount) refreshGoal(this.root);
+        if (index < campaign().length && (index !== state.campaignIndex || completed !== state.completedCount)) announceCompletion(this.root, state, index, completed);
+        else if (level !== state.level) this.root.hud.signals.notification.dispatch(text(this.root, "campaign.freeplay"), game.enumNotificationType.info);
         this.root.signals.shapeDelivered.dispatch(args[0]);
         return true;
     });
-    patch(mod, game.HubGoals, "getCurrentGoalDelivered", function () { return progress(this.root).goals[0]!.delivered });
+    patch(mod, game.HubGoals, "getCurrentGoalDelivered", function () { return progress(this.root).currentGoal.delivered });
     patch(mod, game.Blueprint, "getCost", function () { return 0 });
     patch(mod, game.Blueprint, "canAfford", function () { return true });
     // 原版建筑继续使用自己的解锁条件，再叠加本模组教学阶段；变体单独过滤。

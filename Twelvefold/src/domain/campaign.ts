@@ -1,41 +1,39 @@
-import { RAW_SHAPES, paint, type Shape } from "./shape.ts";
-import { open, erase, cutCorners } from "./crafting.ts";
+import { Shape } from "./shape.ts";
 export interface CampaignGoal { shape: Shape; required: number }
-export interface Milestone { id: string; goals: readonly CampaignGoal[]; unlocks: readonly string[] }
-const goal = (shape: Shape, required: number): CampaignGoal => ({ shape, required });
-let milestones: readonly Milestone[] | undefined;
-const unlocks = new Map<string, number>();
-/** 物流开局开放；加工按里程碑引入，电路在主线结束后开放。 */
-const logistics = ["belt", "miner", "minerChain", "trash", "balancer", "merge", "split", "crossing", "tunnel1", "tunnel2", "storage", "hyperline", "hyperIn", "hyperOut", "reader", "nativeFilter"];
-const automation = [
-    "wire", "wireSecond", "wireTunnel", "nativeConstant", "lever", "nativeTransistor", "nativeCompare", "nativeDisplay",
-    "nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor", "analyzePiece", "analyzeColor", "analyzeSeam", "target1",
-    "simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulateTrimRight", "simulatePaint", "simulateTemplateCut", "simulateTemplateErase",
-    "templateCut", "templateErase", "maskColor", "maskPiece", "maskSeams", "maskAnd", "maskOr", "maskNot", "makeSeams", "compareGreater", "compareLess",
-    "maskCount", "maskEdges", "maskVertices", "makeGeometry",
+export interface Milestone { id: string; goals: readonly CampaignGoal[]; rewards: readonly (readonly string[])[] }
+export interface UnlockRequirement { milestone: number; completed: number }
+const startingTools = new Set(["belt", "miner", "minerChain", "trash", "storage", "reader"]);
+const unlocks = new Map<string, UnlockRequirement>();
+const stage = (id: string, required: number, keys: readonly string[], rewards: Milestone["rewards"]): Milestone => ({
+    id, goals: keys.map(key => ({ shape: Shape.parse(key), required })), rewards,
+});
+/** 定稿图册的19个目标；图形名与制作步骤不进入玩家界面。 */
+const milestones: readonly Milestone[] = [
+    stage("supply", 30, ["eueueueueueueueueueueueu"], [["seamCut", "rotate4", "rotateMinus4"]]),
+    stage("seams", 60, ["EueueueuEueueueuEueueueu"], [["seepPaint", "balancer", "merge", "split"]]),
+    stage("dye", 120, ["EbeueuecEceueuewEweueueb"], [["trimLeft", "trimRight", "rotate2", "rotateMinus2", "crossing", "tunnel1"]]),
+    stage("corners", 200, ["aueudueuaueudueuaueudueu", "nueunueunueunueunueunueu"], [
+        ["rotate", "rotateCCW", "tunnel2"], ["rotate3", "rotateMinus3"],
+    ]),
+    stage("penetrate", 400, ["Ararauauauauauauauauarar", "Ngngngngnunununungngngng", "EbnbeuabnbdbEbnbeuabnbdb", "NyaynrdyNyaynrdyNyaynrdy"], [
+        ["rotate6"], ["rotate5", "rotateMinus5"], [], ["seamErase", "hyperline", "hyperIn", "hyperOut"],
+    ]),
+    stage("erase", 700, ["Nbepeueueueueueueueuepnb", "NgnunungeueuNgnunungeueu", "NuauernyNuauernyNuauerny", "EgnceunueunuEgnceunueunu"], [
+        [], [], [], ["templateCut", "templateErase", "wire", "wireSecond", "wireTunnel", "lever", "nativeConstant"],
+    ]),
+    stage("trial", 1000, ["NpaparNrdpdpNpaparNrdpdp", "nrawNydrnrawNydrnrawNydr", "NgdwacDcawdgNgdwacDcawdg", "ngagdyNyeyeungagdyNyeyeu", "nbabNcebnbabNcebnbabNceb", "nbNwnpnpNwnbnbNwnpnpNwnb"], [
+        ["target1", "analyzePiece", "analyzeColor", "analyzeSeam"],
+        ["simulateRotate", "simulateTrimLeft", "simulateTrimRight", "simulatePaint", "simulateSeamCut", "simulateSeamErase", "simulateTemplateCut", "simulateTemplateErase"],
+        ["nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor"],
+        ["maskColor", "maskPiece", "maskSeams", "maskAnd", "maskOr", "maskNot"],
+        ["makeSeams", "nativeCompare", "compareGreater", "compareLess", "nativeTransistor", "nativeDisplay", "nativeFilter"], [],
+    ]),
 ];
-/** 主线只引导必要机制；相邻目标优先复用已有作品和生产线。 */
-export function campaign(): readonly Milestone[] {
-    if (milestones) return milestones;
-    const circle = RAW_SHAPES[0], opposed = open(circle, 0, 6), red = paint(opposed, "r");
-    const leftRight = cutCorners(cutCorners(circle, "A", 0), "D", 6);
-    const halves = paint(open(cutCorners(circle, "A", 0, 1, 10, 11), 0), "r");
-    const points = paint(open(cutCorners(circle, "N", 0, 1, 2, 3, 8, 9, 10, 11), 0), "r");
-    // 缝两侧分别为6+2与2+6，明确展示大小片型的次序不改变总耗量。
-    const mixed = paint(open(cutCorners(circle, "N", 1, 11), 0), "r");
-    const first = paint(open(circle, 0), "r"), second = paint(cutCorners(first, "N", 0), "b");
-    const third = paint(cutCorners(second, "N", 11), "g");
-    milestones = [
-        { id: "supply", goals: [goal(circle, 20)], unlocks: logistics },
-        { id: "seams", goals: [goal(opposed, 30)], unlocks: ["seamCut", "rotate", "rotateCCW", "rotate2", "rotateMinus2", "rotate3", "rotateMinus3", "rotate4", "rotateMinus4", "rotate5", "rotateMinus5", "rotate6"] },
-        { id: "dye", goals: [goal(red, 30), goal(paint(red, "b"), 40)], unlocks: ["seepPaint"] },
-        { id: "corners", goals: [goal(leftRight, 30), goal(cutCorners(leftRight, "N", 0, 6), 40)], unlocks: ["trimLeft", "trimRight"] },
-        { id: "penetrate", goals: [goal(halves, 40), goal(points, 50), goal(mixed, 50), goal(second, 60), goal(third, 80)], unlocks: [] },
-        { id: "erase", goals: [goal(erase(third, 0), 60)], unlocks: ["seamErase"] },
-    ];
-    milestones.forEach((stage, index) => stage.unlocks.forEach(id => unlocks.set(id, index)));
-    automation.forEach(id => unlocks.set(id, milestones!.length));
-    return milestones;
+milestones.forEach((milestone, index) => milestone.rewards.forEach((ids, completed) => {
+    ids.forEach(id => unlocks.set(id, { milestone: index, completed: completed + 1 }));
+}));
+export function campaign(): readonly Milestone[] { return milestones }
+/** 同一里程碑按已完成目标数量发奖，不绑定完成的是哪张图形。 */
+export function unlockRequirement(id: string): UnlockRequirement | undefined {
+    return startingTools.has(id) ? { milestone: 0, completed: 0 } : unlocks.get(id);
 }
-/** 未在主线注册的建筑不能因进入自由模式而自动解锁。 */
-export function unlockStage(id: string): number { campaign(); return unlocks.get(id) ?? Infinity }

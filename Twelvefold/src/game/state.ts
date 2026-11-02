@@ -1,10 +1,12 @@
-import { Progress } from "../domain/progress.ts";
-import { MILESTONE_SPEEDS, productionSpeed } from "../domain/speed.ts";
+import { Progress, SAVE_VERSION } from "../domain/progress.ts";
+import { MILESTONE_SPEEDS } from "../domain/speed.ts";
 import type { SpeedCategory } from "../domain/content.ts";
 import { installSaveCleanup } from "./save-cleanup.ts";
 import { game, patch, type Engine } from "./api.ts";
 import { text } from "../i18n/index.ts";
 import { toDefinition } from "./shapes.ts";
+import { LEGACY_NODES } from "./catalog.ts";
+import { rewardRows, showMilestone } from "./rewards.ts";
 export const MOD_ID = "mlj-twelvefold";
 const states = new WeakMap<object, Progress>();
 export function progress(root: Engine): Progress {
@@ -14,21 +16,20 @@ export function progress(root: Engine): Progress {
 }
 /** 沙盒通过游戏模式开放物品生成器；菜单、放置与运行统一服从该能力，不写入主线解锁记录。 */
 export function isBuildingUnlocked(root: Engine, id: string): boolean {
-    return !root.gameMode.isBuildingExcluded(game.MetaItemProducerBuilding) || progress(root).isBuildingUnlocked(id);
+    return LEGACY_NODES.some(node => node.kind === id) || !root.gameMode.isBuildingExcluded(game.MetaItemProducerBuilding) || progress(root).isBuildingUnlocked(id);
 }
 /** 领域层保存绝对速率；这里换算为既有加工调度需要的相对系数。 */
 export function upgradeMultiplier(root: Engine, _category: SpeedCategory): number {
     return progress(root).speed / MILESTONE_SPEEDS[0];
 }
-/** 中心与左侧卡片只显示当前短链节点或唯一随机目标。 */
+/** 中心保持第一个未完成目标；左侧卡片由进度提供全部目标。 */
 export function refreshGoal(root: Engine, goals: Engine = root.hubGoals): void {
     if (!goals || !root.shapeDefinitionMgr) return;
     const state = progress(root);
-    const goal = state.goals[0]!;
+    const goal = state.currentGoal;
     goals.level = state.level;
-    const tools = text(root, state.freeplay ? "campaign.freeplayReward" : `campaign.reward.${state.milestone!.id}`);
-    const speed = state.freeplay ? productionSpeed(state.campaignIndex, state.order.id + 1) : MILESTONE_SPEEDS[state.campaignIndex + 1]!;
-    game.T.storyRewards.tf_current = { title: text(root, "ui.speedReward").replace("<tools>", tools).replace("<speed>", String(speed)) };
+    const rows = rewardRows(root, state.campaignIndex, state.completedCount);
+    game.T.storyRewards.tf_current = { title: rows.map(row => `${row.label} ${row.prefix ?? ""}${row.value}`).join(" · ") || text(root, "ui.noUnlock") };
     goals.currentGoal = { definition: toDefinition(goal.shape), required: goal.required, reward: "tf_current", throughputOnly: false };
     root.hud?.parts?.pinnedShapes?.rerenderFull();
 }
@@ -45,7 +46,7 @@ export function installPersistence(mod: Engine): void {
         if (!saved) throw new Error(text(root, "ui.newSave"));
         try { states.set(root, Progress.restore(saved)) }
         catch (error) { throw Object.assign(new Error(text(root, "ui.newSave")), { cause: error }) }
-        if (saved.version !== 7) migrated.add(root);
+        if (saved.version !== SAVE_VERSION && !progress(root).freeplay) migrated.add(root);
         refreshGoal(root);
     });
     mod.signals.gameStarted.add((root: Engine) => {
@@ -57,10 +58,13 @@ export function installPersistence(mod: Engine): void {
         const state = progress(root);
         if (!state.introductionSeen) {
             const escape = (value: string): string => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-            const paragraphs = [["salutation"], ["welcome"], ["about", "mirror", "settings", "compatibility"], ["enjoy", "feedback"], ["signature"]];
+            const paragraphs = [["salutation"], ["welcome"], ["mirror", "settings", "compatibility"], ["enjoy", "feedback"], ["signature"]];
             const html = paragraphs.map(lines => `<p>${lines.map(key => escape(text(root, `intro.${key}`))).join("<br>")}</p>`).join("");
-            root.hud.parts.dialogs.showInfo("", html).ok.add(() => { state.introductionSeen = true });
-        }
+            root.hud.parts.dialogs.showInfo("", html).ok.add(() => {
+                state.introductionSeen = true;
+                if (!state.freeplay && state.announcedMilestone !== state.campaignIndex) showMilestone(root, state);
+            });
+        } else if (!state.freeplay && state.announcedMilestone !== state.campaignIndex) showMilestone(root, state);
     });
     mod.signals.gameInitialized.add((root: Engine) => { progress(root); refreshGoal(root) });
 }

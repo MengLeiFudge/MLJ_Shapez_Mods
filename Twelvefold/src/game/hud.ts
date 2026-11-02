@@ -5,7 +5,7 @@ const element = <K extends keyof HTMLElementTagNameMap>(tag: K, parent: Node, la
     const node = document.createElement(tag); if (label !== undefined) node.textContent = label; if (className) node.className = className; parent.appendChild(node); return node;
 };
 export const CSS = `.tf-milestone-heading{font:inherit;max-width:calc(240px * var(--ui-scale));margin-bottom:calc(8px * var(--ui-scale));color:var(--tf-fg)}#ingame_HUD_GameMenu .shop{display:none!important}`;
-/** 沿用原版卡片显示教学目标或随机单目标，手动固定的图形照常保留。 */
+/** 原版卡片列出本关全部目标，完成后沿用原版变暗样式；手动固定图形照常保留。 */
 export class WorkshopGoalsHUD extends game.HUDPinnedShapes {
     private heading?: HTMLElement;
     constructor(root: Engine) { super(root) }
@@ -23,7 +23,7 @@ export class WorkshopGoalsHUD extends game.HUDPinnedShapes {
         const state = progress(this.root), goals = state.goals;
         if (state.milestone) {
             const title = text(this.root, "ui.milestoneProgress").replace("<name>", text(this.root, `campaign.${state.milestone.id}.name`))
-                .replace("<current>", String(state.step + 1)).replace("<total>", String(state.milestone.goals.length));
+                .replace("<current>", String(state.completedCount)).replace("<total>", String(state.milestone.goals.length));
             this.heading = element("span", this.element, title, "tf-milestone-heading");
         } else {
             this.heading = element("span", this.element, text(this.root, "ui.freeplayLevel").replace("<level>", String(state.order.id)), "tf-milestone-heading");

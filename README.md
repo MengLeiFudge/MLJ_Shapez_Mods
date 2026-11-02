@@ -2,7 +2,7 @@
 
 面向 shapez（第一代）的独立模组仓库，使用 TypeScript 开发，输出游戏可加载的 JavaScript。按模组分目录、共用 AfterBuildEvent 和版本化 ModZips 的组织方式参考 MLJ_DSPmods。
 
-当前模组为 **十二工坊 MAM / Twelvefold**，标识 `mlj-twelvefold`，面向shapez第一代1.5.6，版本见 `Twelvefold/mod.json`。六个里程碑之后从自由模式关卡1开始，前五个MAM难度各10关，第六档无限出题。物流开局开放，带速随主线进度从3/s升至30/s；研究商店已移除。保留三原色复染与电路模板切割／消缝，机制由玩家探索。玩法合同见 [NEW-MOD-DESIGN.md](NEW-MOD-DESIGN.md)，安装与操作见 [Twelvefold/README.md](Twelvefold/README.md)。旧版保存在 [reference/Twelvefold-0.1.0](reference/Twelvefold-0.1.0/README.md)。
+当前模组为 **十二工坊 MAM / Twelvefold**，标识 `mlj-twelvefold`，面向shapez第一代1.5.6，版本见 `Twelvefold/mod.json`。七个里程碑共19个目标，同关可乱序交付、按完成数量解锁工具；随后从自由模式关卡1开始，前五个MAM难度各10关，第六档无限出题。带速随里程碑从2/s升至8/s，自由模式固定8/s；研究商店已移除。保留三原色复染与电路模板切割／消缝，机制由玩家探索。玩法合同见 [NEW-MOD-DESIGN.md](NEW-MOD-DESIGN.md)，安装与操作见 [Twelvefold/README.md](Twelvefold/README.md)。旧版保存在 [reference/Twelvefold-0.1.0](reference/Twelvefold-0.1.0/README.md)。
 
 ## 仓库结构
 
