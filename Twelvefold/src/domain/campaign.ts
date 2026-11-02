@@ -11,9 +11,9 @@ const stage = (id: string, required: number, keys: readonly string[], rewards: M
 const milestones: readonly Milestone[] = [
     stage("supply", 30, ["eueueueueueueueueueueueu"], [["seamCut", "rotate4", "rotateMinus4"]]),
     stage("seams", 60, ["EueueueuEueueueuEueueueu"], [["seepPaint", "balancer", "merge", "split"]]),
-    stage("dye", 120, ["EbeueuecEceueuewEweueueb"], [["trimLeft", "trimRight", "rotate2", "rotateMinus2", "crossing", "tunnel1"]]),
+    stage("dye", 120, ["EbeueuecEceueuewEweueueb"], [["trimLeft", "trimRight", "rotate2", "rotateMinus2", "crossing", "tunnel1", "tunnel2"]]),
     stage("corners", 200, ["aueudueuaueudueuaueudueu", "nueunueunueunueunueunueu"], [
-        ["rotate", "rotateCCW", "tunnel2"], ["rotate3", "rotateMinus3"],
+        ["rotate", "rotateCCW"], ["rotate3", "rotateMinus3"],
     ]),
     stage("penetrate", 400, ["Ararauauauauauauauauarar", "Ngngngngnunununungngngng", "EbnbeuabnbdbEbnbeuabnbdb", "NyaynrdyNyaynrdyNyaynrdy"], [
         ["rotate6"], ["rotate5", "rotateMinus5"], [], ["seamErase", "hyperline", "hyperIn", "hyperOut"],
@@ -25,8 +25,8 @@ const milestones: readonly Milestone[] = [
         ["target1", "analyzePiece", "analyzeColor", "analyzeSeam"],
         ["simulateRotate", "simulateTrimLeft", "simulateTrimRight", "simulatePaint", "simulateSeamCut", "simulateSeamErase", "simulateTemplateCut", "simulateTemplateErase"],
         ["nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor"],
-        ["maskColor", "maskPiece", "maskSeams", "maskAnd", "maskOr", "maskNot"],
-        ["makeSeams", "nativeCompare", "compareGreater", "compareLess", "nativeTransistor", "nativeDisplay", "nativeFilter"], [],
+        ["maskColor", "maskPiece", "maskSeams", "maskAnd", "maskOr", "maskNot", "makeSeams"],
+        ["nativeCompare", "compareGreater", "compareLess", "nativeTransistor", "nativeDisplay", "nativeFilter"], [],
     ]),
 ];
 milestones.forEach((milestone, index) => milestone.rewards.forEach((ids, completed) => {
