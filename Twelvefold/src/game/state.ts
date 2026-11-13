@@ -1,4 +1,4 @@
-import { Progress, SAVE_VERSION } from "../domain/progress.ts";
+import { Progress } from "../domain/progress.ts";
 import { MILESTONE_SPEEDS } from "../domain/speed.ts";
 import type { SpeedCategory } from "../domain/content.ts";
 import { installSaveCleanup } from "./save-cleanup.ts";
@@ -46,7 +46,7 @@ export function installPersistence(mod: Engine): void {
         if (!saved) throw new Error(text(root, "ui.newSave"));
         try { states.set(root, Progress.restore(saved)) }
         catch (error) { throw Object.assign(new Error(text(root, "ui.newSave")), { cause: error }) }
-        if (saved.version !== SAVE_VERSION && !progress(root).freeplay) migrated.add(root);
+        if (saved.version < 8 && !progress(root).freeplay) migrated.add(root);
         refreshGoal(root);
     });
     mod.signals.gameStarted.add((root: Engine) => {

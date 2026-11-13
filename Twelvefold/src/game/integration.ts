@@ -87,14 +87,14 @@ export function installIntegration(mod: Engine): void {
     patch(mod, game.HubGoals, "handleDefinitionDelivered", function (_original, args) {
         const shape = fromDefinition(args[0]), state = progress(this.root);
         if (shape ? !state.canDeliver(shape) : args[0].layers[0]?.length !== 4) return false;
-        const level = state.level, step = state.step, index = state.campaignIndex, completed = state.completedCount;
+        const level = state.level, step = state.step, index = state.campaignIndex, completed = state.completedCount, targets = state.targetRevision;
         // 交付库存按旋转等价累计。
         const key = shape?.canonical ?? args[0].getHash();
         this.storedShapes[key] = (this.storedShapes[key] || 0) + 1;
         if (shape) state.deliver(shape);
-        if (level !== state.level || step !== state.step || completed !== state.completedCount) refreshGoal(this.root);
+        if (level !== state.level || step !== state.step || completed !== state.completedCount || targets !== state.targetRevision) refreshGoal(this.root);
         if (index < campaign().length && (index !== state.campaignIndex || completed !== state.completedCount)) announceCompletion(this.root, state, index, completed);
-        else if (level !== state.level) this.root.hud.signals.notification.dispatch(text(this.root, "campaign.freeplay"), game.enumNotificationType.info);
+        else if (targets !== state.targetRevision) this.root.hud.signals.notification.dispatch(text(this.root, "campaign.freeplay"), game.enumNotificationType.info);
         this.root.signals.shapeDelivered.dispatch(args[0]);
         return true;
     });

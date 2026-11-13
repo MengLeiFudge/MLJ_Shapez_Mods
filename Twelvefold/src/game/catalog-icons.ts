@@ -18,4 +18,5 @@ export const CATALOG_ICONS: Readonly<Record<string, string>> = {
     analyzeColor: icon(analyzer + `<circle cx="83" cy="73" r="21" fill="${fill}" stroke="${outline}" stroke-width="8"/>`, analyzerBox),
     analyzeSeam: icon(analyzer + `<path d="M82 46 V98" ${stroke}/>`, analyzerBox),
     target1: icon(`<circle cx="96" cy="96" r="58" fill="${fill}" stroke="${outline}" stroke-width="7"/><text x="96" y="122" text-anchor="middle" font-family="sans-serif" font-size="76" font-weight="bold" fill="${outline}">R</text>`, analyzerBox),
+    target2: icon(`<circle cx="96" cy="96" r="58" fill="${fill}" stroke="${outline}" stroke-width="7"/><text x="78" y="115" text-anchor="middle" font-family="sans-serif" font-size="64" font-weight="bold" fill="${outline}">R</text><text x="119" y="131" text-anchor="middle" font-family="sans-serif" font-size="30" font-weight="bold" fill="${outline}">Ⅱ</text>`, analyzerBox),
 };

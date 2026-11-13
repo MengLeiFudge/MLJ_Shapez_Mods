@@ -22,7 +22,7 @@ function examples(entry: BuildingEntry): { inputs: Example[]; outputs: Example[]
     if (entry.id === "analyzePiece") return { inputs: [asymmetric], outputs: [ring(asymmetric.layers[0]![0]!.piece)] };
     if (entry.id === "analyzeColor") return { inputs: [asymmetric], outputs: [asymmetric.layers[0]![0]!.color] };
     if (entry.id === "analyzeSeam") return { inputs: [asymmetric], outputs: [asymmetric.layers[0]![0]!.seam] };
-    if (entry.id === "target1") return { inputs: [], outputs: [campaign()[5]!.goals[0]!.shape] };
+    if (entry.id === "target1" || entry.id === "target2") return { inputs: [], outputs: [campaign()[5]!.goals[0]!.shape] };
     if (["nand", "nor", "xnor"].includes(entry.id)) return { inputs: [true, false], outputs: [entry.id === "nand"] };
     return null;
 }

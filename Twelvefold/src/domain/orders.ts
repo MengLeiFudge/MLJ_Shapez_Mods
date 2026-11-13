@@ -1,7 +1,9 @@
-import { Shape, BIT_COLORS, COLOR_BITS } from "./shape.ts";
-import { planForTarget, craftPlan, type Difficulty } from "./crafting.ts";
-export type { Difficulty } from "./crafting.ts";
-export const GENERATOR_VERSION = 9;
+import { Shape, RAW_SHAPES, DYES, BIT_COLORS, COLOR_BITS, paint, ring } from "./shape.ts";
+import { acceptsTarget, type Difficulty, type Route } from "./crafting.ts";
+import { ALL_ANGLES, seamTemplate, seamMask, cutTemplate, eraseTemplate, colorMask } from "./templates.ts";
+import { ROUTE_SEEDS } from "./route-seeds.ts";
+export type { Difficulty, Route } from "./crafting.ts";
+export const GENERATOR_VERSION = 10;
 export const TARGET_REQUIRED = 100;
 export const MANUAL_TARGET_REQUIRED = 1000;
 export class Random {
@@ -21,44 +23,106 @@ export class Random {
     pick<T>(values: readonly T[]): T { if (!values.length) throw new Error("Empty random selection"); return values[this.int(values.length)]! }
 }
 export interface Order { id: number; key: string; delivered: number; generator: number; required: number }
-/** 教学之后的 MAM：前五档各十题，第五十题之后永久使用第六档。 */
-export function difficultyForLevel(id: number): Difficulty { return Math.min(6, Math.floor((id - 1) / 10) + 1) as Difficulty }
-/** 各档的构造种子都超出前一档的固定工艺；变体仍须通过本档直接构造。 */
-const SEEDS = [
-    "ErardrnrErardrnrErardrnr", "Apdbnbeuaueunudueunbabdp", "AyaynyeueuNydydreudyayny",
-    "nwabeueududuaueunbncaudu", "eunuayawdbnunueudrapDwdw", "DuNgayDueuaununparEbDwEc",
-] as const;
-export function generateOrder(seed: number, id: number): Order {
-    if (!Number.isSafeInteger(id) || id < 1) throw new Error("Invalid order id");
-    const difficulty = difficultyForLevel(id), random = new Random(`${seed}:${id}:${GENERATOR_VERSION}`);
-    // 各档每件N=3；除第五档E=2、A/D=3/4外均各3角。A/D等耗量，奇偶关交换后十题窗口严格均衡。
-    const base = Shape.parse(SEEDS[difficulty - 1]!);
-    let target = id % 2 ? base : new Shape([base.layers[0]!.map(slot => ({ ...slot!, piece: slot!.piece === "A" ? "D" : slot!.piece === "D" ? "A" : slot!.piece }))]);
-    const initial = planForTarget(target, difficulty);
-    if (!initial || initial.steps.length !== (difficulty === 1 ? 1 : difficulty <= 3 ? 2 : 3) ||
-        (difficulty === 2 && initial.steps[0]!.geometry.key === initial.steps[1]!.geometry.key) ||
-        (difficulty > 1 && planForTarget(target, (difficulty - 1) as Difficulty)) || craftPlan(target, initial).key !== target.key) throw new Error("Invalid direct-construction seed");
-    for (let attempt = 0; attempt < 64; attempt++) {
-        // 出题端从合法目标逐次变形，拒绝的改动不影响已接受目标；玩家不执行这段搜索。
-        const index = random.int(12), other = random.int(12), change = random.int(4);
-        const permutation = random.pick([[1, 2, 4], [1, 4, 2], [2, 1, 4], [2, 4, 1], [4, 1, 2], [4, 2, 1]]);
-        const candidate = new Shape([target.layers[0]!.map((slot, i) => {
-            if (change === 3) {
-                const bits = COLOR_BITS[slot!.color], swapped = (bits & 1 ? permutation[0]! : 0) | (bits & 2 ? permutation[1]! : 0) | (bits & 4 ? permutation[2]! : 0);
-                return { ...slot!, color: BIT_COLORS[swapped]! };
-            }
-            if (change === 0) {
-                // 交换片型而非重新抽取，任意次数的变形都保持整件配额。
-                return i === index || i === other ? { ...slot!, piece: target.layers[0]![i === index ? other : index]!.piece } : slot;
-            }
-            if (i !== index) return slot;
-            return { ...slot!, color: change === 1 ? random.pick(BIT_COLORS) : slot!.color, seam: change === 2 ? !slot!.seam : slot!.seam };
-        })]);
-        const plan = planForTarget(candidate, difficulty);
-        if (!plan || plan.steps.length !== (difficulty === 1 ? 1 : difficulty <= 3 ? 2 : 3)) continue;
-        if (difficulty === 2 && plan.steps[0]!.geometry.key === plan.steps[1]!.geometry.key) continue;
-        if ((difficulty > 1 && planForTarget(candidate, (difficulty - 1) as Difficulty)) || craftPlan(candidate, plan).key !== candidate.key) continue;
-        target = candidate;
+const COLOR_SHARES = [[1, 0, 0], [.5, .5, 0], [.25, .25, .5], [.2, .2, .6], [.15, .15, .7], [.1, .1, .8]] as const;
+const TIER_SHARES = [[1, 0, 0, 0], [.3, .7, 0, 0], [.1, .2, .7, 0], [.05, .1, .15, .7], [.08, .12, .25, .55], [.06, .1, .24, .6]] as const;
+/** 每十关开放下一档，第四档以后无限混合出题。 */
+export function difficultyForLevel(id: number): Difficulty { return Math.min(4, Math.floor((id - 1) / 10) + 1) as Difficulty }
+function weighted(random: Random, weights: readonly number[]): number {
+    let value = random.next();
+    for (let i = 0; i < weights.length; i++) { value -= weights[i]!; if (value < 0) return i }
+    return weights.length - 1;
+}
+function shuffled<T>(random: Random, source: readonly T[]): T[] {
+    const values = [...source];
+    for (let i = values.length - 1; i > 0; i--) { const j = random.int(i + 1); [values[i], values[j]] = [values[j]!, values[i]!] }
+    return values;
+}
+/** 对称限定片型，颜色和缝独立；镜像时A/D互换，不能只倒序片型字母。 */
+function symmetricGeometry(random: Random): Shape {
+    const mode = random.int(4);
+    if (mode === 0) return ring(shuffled(random, ["E", "A", "D", "N"]).join(""));
+    const half = shuffled(random, ["E", "E", "A", "D", "N", "N"] as const);
+    if (mode === 1) return ring(half.join(""));
+    if (mode === 2) {
+        const mirror = [...half].reverse().map(piece => piece === "A" ? "D" : piece === "D" ? "A" : piece);
+        return ring([...half, ...mirror].join(""));
     }
-    return { id, key: target.rotate(random.int(12)).key, delivered: 0, generator: GENERATOR_VERSION, required: TARGET_REQUIRED };
+    return ring(random.pick(["EAD", "EN", "EAN", "EDN"]));
+}
+function dyeCount(shape: Shape): number { return DYES.filter(dye => colorMask(shape, dye)).length }
+function selectEdges(random: Random, available: number, count: number): number {
+    return shuffled(random, Array.from({ length: 12 }, (_, i) => i).filter(i => available & (1 << i))).slice(0, count).reduce((mask, i) => mask | (1 << i), 0);
+}
+/** 从整圆按真实原语正向制作对称轮廓；只有固定规则可反推的结果才进入题库。 */
+function forwardTarget(random: Random, route: Route, tier: Difficulty, colors: number): Shape {
+    const final = symmetricGeometry(random), dyes = shuffled(random, DYES).slice(0, colors);
+    const late = tier <= 2 ? 0 : route === "plain" ? .6 : .5;
+    const when = final.layers[0]!.map(slot => slot!.piece === "E" || random.next() >= late ? 0 : 1 + random.int(colors));
+    const half = final.layers[0]!.map((slot, i) => slot!.piece === "N" && when[i]! > 0 && (route === "erase" || tier === 4) && random.next() < .5);
+    let shape = RAW_SHAPES[0];
+    for (let k = 0; k < colors; k++) {
+        const geometry = new Shape([final.layers[0]!.map((slot, i) => ({ ...slot!, piece: when[i]! <= k ? slot!.piece : half[i] ? "A" : "E" }))]);
+        const extra = selectEdges(random, ALL_ANGLES ^ seamMask(shape), route === "plain" && tier === 1 && k ? random.int(2) : 1 + random.int(2));
+        shape = paint(cutTemplate(shape, seamTemplate(geometry, extra)), dyes[k]!);
+        if (route === "erase" && (tier > 1 || k === colors - 1)) {
+            const existing = seamMask(shape);
+            const clear = selectEdges(random, existing, 1 + Number(random.next() < .2)) | selectEdges(random, ALL_ANGLES ^ existing, Number(random.next() < .4));
+            const eraser = seamTemplate(RAW_SHAPES[0], clear);
+            shape = eraseTemplate(cutTemplate(shape, eraser), eraser);
+        }
+    }
+    const lateSeams = route === "plain" && tier === 1 ? 0 : selectEdges(random, ALL_ANGLES ^ seamMask(shape), random.int(3));
+    return cutTemplate(shape, seamTemplate(final, lateSeams));
+}
+function recolor(shape: Shape, random: Random): Shape {
+    const permutation = shuffled(random, [1, 2, 4]);
+    return new Shape([shape.layers[0]!.map(slot => {
+        const bits = COLOR_BITS[slot!.color], changed = permutation.reduce((value, bit, i) => value | (bits & (1 << i) ? bit : 0), 0);
+        return { ...slot!, color: BIT_COLORS[changed]! };
+    })]).rotate(random.int(12));
+}
+/** 保持E/N轮廓；A/D耗量相同，成对朝向可减少连续同向尖齿。 */
+function soften(shape: Shape, random: Random): Shape {
+    const clockwise = random.int(2);
+    return new Shape([shape.layers[0]!.map((slot, i) => ({ ...slot!, piece: slot!.piece === "A" || slot!.piece === "D" ? (i + clockwise) % 2 ? "A" : "D" : slot!.piece }))]);
+}
+export function generateOrder(seed: number, id: number, route: Route = "plain", previous: ReadonlySet<string> = new Set()): Order {
+    if (!Number.isSafeInteger(id) || id < 1) throw new Error("Invalid order id");
+    const band = Math.min(5, Math.floor((id - 1) / 10)), random = new Random(`${route}:${seed}:${id}:${GENERATOR_VERSION}`);
+    const tier = (weighted(random, TIER_SHARES[band]!.slice(0, difficultyForLevel(id))) + 1) as Difficulty;
+    let colors = weighted(random, COLOR_SHARES[band]!) + 1;
+    if (id > 40 && tier === 1 && random.next() < .6) colors = 1;
+    if (route === "erase" && (tier === 2 || tier === 4) && colors === 1) colors = 2;
+    const accept = (target: Shape, count: number): boolean => dyeCount(target) === count && !previous.has(target.canonical) && acceptsTarget(target, route, tier);
+    let target: Shape | undefined;
+    // 优先生成对称轮廓；改变轮廓后重新核对档位，不能沿用原目标的难度标签。
+    for (let attempt = 0; attempt < 128 && !target; attempt++) {
+        const candidate = forwardTarget(random, route, tier, colors);
+        if (accept(candidate, colors)) target = candidate;
+    }
+    // 研究数据提供各档后备起点；只改变片型也必须通过同一组制作检查。
+    for (const count of colors === 1 && id > 10 ? [1, 2] : [colors]) {
+        if (target) break;
+        const seeds = shuffled(random, ROUTE_SEEDS[`${route}:${tier}:${count}`] ?? []);
+        for (let attempt = 0; attempt < 96 && !target && seeds.length; attempt++) {
+            const base = Shape.parse(seeds[attempt % seeds.length]!), geometry = symmetricGeometry(random);
+            const candidate = recolor(new Shape([base.layers[0]!.map((slot, i) => ({ ...slot!, piece: geometry.layers[0]![i]!.piece }))]), random);
+            if (accept(candidate, count)) target = candidate;
+        }
+        for (const key of seeds) {
+            if (target) break;
+            const candidate = recolor(soften(Shape.parse(key), random), random);
+            if (accept(candidate, count)) target = candidate;
+        }
+    }
+    if (!target) throw new Error(`Twelvefold: no valid ${route} target for tier ${tier}`);
+    // 在同一轮廓内变换颜色与缝，扩大题池；拒绝的变动不影响已接受目标。
+    let result: Shape = target;
+    const count = dyeCount(result);
+    for (let attempt = 0; attempt < 24; attempt++) {
+        const index = random.int(12), change = random.int(2);
+        const candidate: Shape = new Shape([result.layers[0]!.map((slot, i) => i === index ? { ...slot!, color: change ? slot!.color : random.pick(BIT_COLORS), seam: change ? !slot!.seam : slot!.seam } : slot)]);
+        if (accept(candidate, count)) result = candidate;
+    }
+    return { id, key: result.rotate(random.int(12)).key, delivered: 0, generator: GENERATOR_VERSION, required: TARGET_REQUIRED };
 }

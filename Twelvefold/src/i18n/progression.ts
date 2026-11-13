@@ -1,6 +1,7 @@
 export const progressionEnglish = {
     "ui.target": "Target", "ui.block": "Block", "ui.level": "Level", "ui.milestone": "Milestone", "ui.freeplayLevel": "Freeplay · Level <level>",
     "ui.unlockReward": "Unlock", "ui.productionSpeed": "Building speed", "ui.noUnlock": "No new unlocks",
+    "mam.route.plain": "No erasure", "mam.route.erase": "With erasure", "mam.route.legacy": "Previous target", "ui.routeLevel": "<route> · <level>",
     "ui.milestoneProgress": "<name> (<current>/<total>)",
     "campaign.trial.name": "Milestone 7 · Final trial", "campaign.trial.short": "Final trial",
     "tip.tunnelRange": "Automatically selects straight or side ports. Range: <range> tiles.",
@@ -15,6 +16,7 @@ export const progressionEnglish = {
 export const progressionChinese: Record<keyof typeof progressionEnglish, string> = {
     "ui.target": "当前目标", "ui.block": "连续块", "ui.level": "关卡", "ui.milestone": "里程碑", "ui.freeplayLevel": "自由模式 · 关卡 <level>",
     "ui.unlockReward": "解锁", "ui.productionSpeed": "建筑速度", "ui.noUnlock": "无新解锁内容",
+    "mam.route.plain": "无消色", "mam.route.erase": "有消色", "mam.route.legacy": "旧版目标", "ui.routeLevel": "<route> · 关卡<level>",
     "ui.milestoneProgress": "<name>（<current>/<total>）",
     "campaign.trial.name": "里程碑 7 · 最终试炼", "campaign.trial.short": "最终试炼",
     "tip.tunnelRange": "自动选择直连接口或侧接口。射程 <range> 格。",

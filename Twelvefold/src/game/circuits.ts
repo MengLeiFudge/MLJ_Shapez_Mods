@@ -96,6 +96,7 @@ export class CircuitSystem extends game.GameSystemWithFilter {
                 return outputMask(spec.kind === "maskAnd" ? selected & mask : selected | mask);
             }
             case "target1": return [shapeItem(this.root, progress(this.root).target)];
+            case "target2": return [shapeItem(this.root, progress(this.root).secondTarget)];
             default: throw new Error("Unsupported Twelvefold circuit");
         }
     }

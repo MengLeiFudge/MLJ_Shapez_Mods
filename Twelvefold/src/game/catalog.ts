@@ -26,6 +26,7 @@ export const LOGISTICS: readonly LogisticsSpec[] = [
 ];
 export const NODES: readonly NodeSpec[] = [
     { kind: "target1", stage: 1, inputs: [], outputs: ["shape"], label: "R" },
+    { kind: "target2", stage: 1, inputs: [], outputs: ["shape"], label: "RⅡ" },
     { kind: "analyzePiece", stage: 1, inputs: ["shape"], outputs: ["shape"], label: "◇" },
     { kind: "analyzeColor", stage: 1, inputs: ["shape"], outputs: ["color"], label: "●" },
     { kind: "analyzeSeam", stage: 1, inputs: ["shape"], outputs: ["boolean"], label: "│" },
@@ -68,7 +69,7 @@ export const CATEGORIES: readonly BuildingCategory[] = [
     { id: "wiring", digit: 6, accent: "#60ac95", buildings: ["wire", "wireSecond", "wireTunnel"] },
     { id: "control", digit: 7, accent: "#c6a569", buildings: ["nativeConstant", "lever", "nativeTransistor", "nativeDisplay", "nativeCompare", "compareGreater", "compareLess"] },
     { id: "logic", digit: 8, accent: "#60ac95", icon: "logic_gate", buildings: ["nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor", "maskAnd", "maskOr", "maskNot"] },
-    { id: "analysis", digit: 9, accent: "#ba8baf", icon: "analyzer", buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "target1", "maskColor", "maskPiece", "maskSeams", "makeSeams", "safeSeams", "simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulatePaint", "simulateTemplateCut", "simulateTemplateErase"] },
+    { id: "analysis", digit: 9, accent: "#ba8baf", icon: "analyzer", buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "target1", "target2", "maskColor", "maskPiece", "maskSeams", "makeSeams", "safeSeams", "simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulatePaint", "simulateTemplateCut", "simulateTemplateErase"] },
 ];
 const labels: Record<string, string> = { templateCut: "Q+│", templateErase: "│−◇", seamCut: "│+", seamErase: "│−", trimLeft: "◩ L", trimRight: "R ◪", rotate: "+30°", rotateCCW: "−30°", rotate2: "+60°", rotateMinus2: "−60°", rotate3: "+90°", rotateMinus3: "−90°", rotate4: "+120°", rotateMinus4: "−120°", rotate5: "+150°", rotateMinus5: "−150°", rotate6: "180°", paint: "8" };
 /** 两个方向共用菜单入口；加工与旧档仍使用各自的建筑编号。 */
@@ -94,7 +95,7 @@ export const CLASSIC_GROUPS: Record<"regular" | "wires", readonly ToolbarGroup[]
         { digit: 3, buildings: ["nativeConstant"] },
         { digit: 4, buildings: ["nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor", "maskAnd", "maskOr", "maskNot"] },
         { digit: 5, buildings: ["simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulatePaint", "simulateTemplateCut", "simulateTemplateErase"] },
-        { digit: 6, buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "target1", "maskColor", "maskPiece", "maskSeams", "makeSeams", "safeSeams"] },
+        { digit: 6, buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "target1", "target2", "maskColor", "maskPiece", "maskSeams", "makeSeams", "safeSeams"] },
         { digit: 7, buildings: ["nativeCompare", "compareGreater", "compareLess"] },
         { digit: 8, buildings: ["nativeTransistor"] },
     ],

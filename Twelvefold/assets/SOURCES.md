@@ -95,7 +95,7 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 - `vanilla/display-deep-{red,green,blue,yellow,cyan,purple,white}.png`：同样处理原版 `sprites/wires/display/white.png`，保留显示器原样式。
 - `vanilla/mixer-mirrored.png` 及 `mixer-mirrored-blueprint.png`：原版混色机建筑／蓝图水平翻转，288×144，不重绘。
 - 上述静态处理由 `build-color-artwork.py` 记录，源为本机原版图集。
-- `twelvefold/target1.png` 及蓝图去掉 I，保留圆内 R，仍仅替换原标识区域。交换、虚拟交换、目标 II 的历史素材保留来源记录，当前构建不再引用。
+- `twelvefold/target1.png` 及蓝图去掉 I，保留圆内 R，仍仅替换原标识区域。交换、虚拟交换的历史素材保留来源记录，当前构建不再引用；目标II的旧素材从0.6.0起重新用于有消色路线。
 - `vanilla/light-white.png`、`display-light-white.png`：同一原版白色物品／显示器素材染成浅白，覆盖白色信号的图像，避免浅白、深白在电路中外观相同；物品身份仍沿用原版 white。
 
 ## SI 智能合分流邻接外观（0.5.6）
@@ -161,3 +161,7 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 `twelvefold/safeSeams.png` 与蓝图为144×144，复用原版 `virtual_processor-painter` 的机身、显示窗和底部／右侧输入；只在(48,62)–(97,108)替换滚筒为带勾色滴。独立菜单图标 `safeSeams-icon.png` 为128×128，使用同一功能符号。
 
 由 `build-selection-artwork.py` 沿用4倍绘制与Lanczos缩小生成；原图路径、提取来源及配色与0.5.12一致。`legacy_safeSeams.png` 与蓝图使用同脚本的两格比较器适配方式，288×144，仅用于保留0.5.0存档的两格底部输入和左格顶部输出。当前脚本合计生成20张建筑、20张蓝图和11张菜单图标。
+
+## 双路线目标获取器（0.6.0）
+
+目标II直接复用既有`twelvefold/target2.png`及蓝图，来源仍为原版`constant_signal.png`，不重绘机身或接口。第一读取器沿用圆内R，第二读取器沿用原R／II局部标识。菜单图标在`catalog-icons.ts`明确登记，第二台沿用第一台圆框、原版灰蓝填充和描边，只增加小号II；不引入通用绘图分支。

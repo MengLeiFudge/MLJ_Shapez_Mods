@@ -22,7 +22,7 @@ const milestones: readonly Milestone[] = [
         [], [], [], ["templateCut", "templateErase", "wire", "wireSecond", "wireTunnel", "lever", "nativeConstant"],
     ]),
     stage("trial", 1000, ["NpaparNrdpdpNpaparNrdpdp", "nrawNydrnrawNydrnrawNydr", "NgdwacDcawdgNgdwacDcawdg", "ngagdyNyeyeungagdyNyeyeu", "nbabNcebnbabNcebnbabNceb", "nbNwnpnpNwnbnbNwnpnpNwnb"], [
-        ["target1", "analyzePiece", "analyzeColor", "analyzeSeam"],
+        ["target1", "target2", "analyzePiece", "analyzeColor", "analyzeSeam"],
         ["simulateRotate", "simulateTrimLeft", "simulateTrimRight", "simulatePaint", "simulateSeamCut", "simulateSeamErase", "simulateTemplateCut", "simulateTemplateErase"],
         ["nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor"],
         ["maskColor", "maskPiece", "maskSeams", "maskAnd", "maskOr", "maskNot", "makeSeams", "safeSeams"],

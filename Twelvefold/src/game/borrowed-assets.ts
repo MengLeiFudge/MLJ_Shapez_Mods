@@ -97,6 +97,8 @@ import analyzeSeam from "../../assets/twelvefold/analyzeSeam.png";
 import analyzeSeamBlueprint from "../../assets/twelvefold/analyzeSeam-blueprint.png";
 import target1 from "../../assets/twelvefold/target1.png";
 import target1Blueprint from "../../assets/twelvefold/target1-blueprint.png";
+import target2 from "../../assets/twelvefold/target2.png";
+import target2Blueprint from "../../assets/twelvefold/target2-blueprint.png";
 import simulateSeamCut from "../../assets/twelvefold/simulateSeamCut.png";
 import simulateSeamCutBlueprint from "../../assets/twelvefold/simulateSeamCut-blueprint.png";
 import simulateSeamErase from "../../assets/twelvefold/simulateSeamErase.png";
@@ -193,6 +195,7 @@ export const BORROWED: Readonly<Record<string, { building: string; blueprint?: s
     analyzeColor: { building: analyzeColor, blueprint: analyzeColorBlueprint },
     analyzeSeam: { building: analyzeSeam, blueprint: analyzeSeamBlueprint },
     target1: { building: target1, blueprint: target1Blueprint },
+    target2: { building: target2, blueprint: target2Blueprint },
     simulateSeamCut: { building: simulateSeamCut, blueprint: simulateSeamCutBlueprint, icon: seamCutIcon },
     simulateSeamErase: { building: simulateSeamErase, blueprint: simulateSeamEraseBlueprint, icon: seamEraseIcon },
     simulateTrimLeft: { building: simulateTrimLeft, blueprint: simulateTrimLeftBlueprint, icon: trimLeftIcon },

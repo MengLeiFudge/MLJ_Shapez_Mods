@@ -26,13 +26,15 @@ export class WorkshopGoalsHUD extends game.HUDPinnedShapes {
                 .replace("<current>", String(state.completedCount)).replace("<total>", String(state.milestone.goals.length));
             this.heading = element("span", this.element, title, "tf-milestone-heading");
         } else {
-            this.heading = element("span", this.element, text(this.root, "ui.freeplayLevel").replace("<level>", String(state.order.id)), "tf-milestone-heading");
+            this.heading = element("span", this.element, text(this.root, "campaign.freeplay"), "tf-milestone-heading");
         }
         goals.forEach(goal => {
             this.internalPinShape({ key: goal.shape.key, canUnpin: false, className: "goal", throughputOnly: false });
             const handle = this.handles[this.handles.length - 1];
             const quota = handle.element.querySelector(".goalLabel");
-            if (quota) quota.textContent = `${state.freeplay ? `${text(this.root, "ui.target")} ` : ""}/ ${game.formatBigNumber(goal.required)}`;
+            const routeLabel = goal.legacy ? "mam.route.legacy" : `mam.route.${goal.route}`;
+            const label = goal.route ? text(this.root, "ui.routeLevel").replace("<route>", text(this.root, routeLabel)).replace("<level>", String(goal.level)) : "";
+            if (quota) quota.textContent = `${label} / ${game.formatBigNumber(goal.required)}`;
         });
         for (const key of this.pinnedShapes as string[]) if (!goals.some(goal => goal.shape.key === key)) this.internalPinShape({ key });
     }
