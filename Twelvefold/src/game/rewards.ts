@@ -30,18 +30,23 @@ export function rewardRows(root: Engine, index: number, completed: number, view:
     return rows;
 }
 const escape = (value: string): string => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-export function showMilestone(root: Engine, state: Progress, rows?: readonly RewardRow[]): void {
-    if (state.freeplay) return;
+/** 同一阶段只弹一封来信；自由模式复用通知索引的最后一位，不再另弹欢迎窗。 */
+export function showWorkshopLetter(root: Engine, state: Progress): void {
+    if (state.introductionSeen && state.announcedMilestone === state.campaignIndex) return;
+    const id = state.milestone?.id ?? "freeplay";
+    const keys: Record<string, string> = { cycleKey: "twelvefold_cycle", flipHKey: "twelvefold_flip_h", flipVKey: "twelvefold_flip_v" };
+    const html = text(root, `letter.${id}.body`).split("\n").map(paragraph => {
+        const content = escape(paragraph).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>")
+            .replace(/&lt;(cycleKey|flipHKey|flipVKey)&gt;/g, (_match, key: string) => escape(root.keyMapper.getBindingById(keys[key]!).getKeyCodeString()));
+        return `<p>${content}</p>`;
+    }).join("");
+    root.hud.parts.dialogs.showInfo(text(root, `letter.${id}.title`), html);
+    state.introductionSeen = true;
     state.announcedMilestone = state.campaignIndex;
-    const initial: readonly RewardRow[] = rows ?? (state.campaignIndex === 0
-        ? toolNames(root, ["belt", "miner", "trash", "storage", "reader"]).map(value => ({ label: text(root, "ui.unlockReward"), value }))
-        : []);
-    const html = initial.map(row => `<div>${escape(row.label)}：${escape((row.prefix ?? "") + row.value)}</div>`).join("");
-    root.hud.parts.dialogs.showInfo(text(root, `campaign.${state.milestone!.id}.name`), html);
 }
 export function announceCompletion(root: Engine, state: Progress, previousIndex: number, previousCompleted: number): void {
+    if (state.campaignIndex !== previousIndex) { showWorkshopLetter(root, state); return }
     const rows = rewardRows(root, previousIndex, previousCompleted, "details");
-    if (state.campaignIndex !== previousIndex && !state.freeplay) { showMilestone(root, state, rows); return }
     if (rows.length) root.hud.signals.notification.dispatch(rows.map(row => escape(`${row.label}：${row.prefix ?? ""}${row.value}`)).join("<br>"), game.enumNotificationType.info);
 }
 /** 中心最多两行：整组解锁与建筑速度；单行居中，双行围绕同一中心对称。 */

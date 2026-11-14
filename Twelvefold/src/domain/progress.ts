@@ -17,6 +17,7 @@ export class Progress {
     private unlockedThrough = 0;
     private unlockedCount = 0;
     introductionSeen = false;
+    /** 已展示的里程碑来信索引；campaign().length表示自由模式贺信，-1表示尚未展示。 */
     announcedMilestone = -1;
     revision = 0;
     readonly seenBuildings = new Set<string>();
@@ -125,7 +126,7 @@ export class Progress {
             if (!Number.isSafeInteger(index) || index < 0 || index > campaign().length || !countsValid(counts) || counts.length !== (campaign()[index]?.goals.length ?? 0) ||
                 counts.some((count, i) => count > campaign()[index]!.goals[i]!.required) || campaign()[index]?.goals.every((goal, i) => counts[i]! >= goal.required) ||
                 !Number.isSafeInteger(unlocked) || unlocked < index || unlocked > campaign().length || !Number.isSafeInteger(unlockedCount) || unlockedCount < 0 || unlockedCount > (campaign()[unlocked]?.goals.length ?? 0) ||
-                typeof data.introductionSeen !== "boolean" || !Number.isSafeInteger(data.announcedMilestone) || (data.announcedMilestone as number) < -1 || (data.announcedMilestone as number) >= campaign().length) throw new Error("Invalid campaign save");
+                typeof data.introductionSeen !== "boolean" || !Number.isSafeInteger(data.announcedMilestone) || (data.announcedMilestone as number) < -1 || (data.announcedMilestone as number) > campaign().length) throw new Error("Invalid campaign save");
             state.campaignIndex = index; state.campaignCounts = [...counts]; state.unlockedThrough = unlocked; state.unlockedCount = unlockedCount;
             if (unlocked === index && unlockedCount < state.completedCount) throw new Error("Invalid campaign unlock progress");
             state.announcedMilestone = data.announcedMilestone as number;

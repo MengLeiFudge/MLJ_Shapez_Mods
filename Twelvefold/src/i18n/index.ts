@@ -8,6 +8,7 @@ import { COLORS } from "../domain/shape.ts";
 import { engineColor } from "../game/colors.ts";
 import { teachingEnglish, teachingChinese } from "./teaching.ts";
 import { automationEnglish, automationChinese } from "./automation.ts";
+import { lettersEnglish, lettersChinese } from "./letters.ts";
 import { BUILDINGS, LEGACY_CIRCUITS, type BuildingEntry } from "../game/catalog.ts";
 export const SUPPORTED_LANGUAGES = schema.languages;
 export type Catalog = Record<string, string>;
@@ -33,7 +34,9 @@ for (const language of SUPPORTED_LANGUAGES) {
     }
     catalog["ui.ports"] = catalog["tip.circuits"]!;
     for (const [key, base] of Object.entries(helpKeys)) catalog[`help.${key}`] = catalog[`help.${base}`]!;
-    Object.assign(catalog, language === "zh-CN" ? mamChinese : mamEnglish, language === "zh-CN" ? teachingChinese : teachingEnglish, language === "zh-CN" ? progressionChinese : progressionEnglish, language === "zh-CN" ? automationChinese : automationEnglish);
+    Object.assign(catalog, language === "zh-CN" ? mamChinese : mamEnglish, language === "zh-CN" ? teachingChinese : teachingEnglish, language === "zh-CN" ? progressionChinese : progressionEnglish, language === "zh-CN" ? automationChinese : automationEnglish, language === "zh-CN" ? lettersChinese : lettersEnglish);
+    // 旧几何帮助含完整分块规则，界面仅保留详情入口名称。
+    catalog["help.geometry"] = catalog["ui.shapeDetails"]!;
     for (const [key, [base, detail]] of Object.entries(aliases)) catalog[`machine.${key}`] = `${catalog[`machine.${base}`]} ${detail}`;
     catalog["help.circuits"] = catalog["tip.circuits"]!;
     for (const operation of ["seamCut", "seamErase", "trimLeft", "trimRight", "paint", "swap", "rotate", "templateCut", "templateErase"]) catalog[`help.${operation}`] = catalog[`tip.${operation}`]!;

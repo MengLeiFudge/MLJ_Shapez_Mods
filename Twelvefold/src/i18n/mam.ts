@@ -95,7 +95,7 @@ export const mamChinese: Record<keyof typeof mamEnglish, string> = {
 
     "ui.targetA": "目标 A", "ui.targetB": "目标 B", "ui.soloRequired": "旧单目标门槛（停用）", "ui.pairRequired": "每项目标数量",
     "ui.deliveredA": "A 已交付", "ui.deliveredB": "B 已交付",
-    "ui.newSave": "无法读取十二工坊进度。支持 0.2.0 起的 MAM 存档和当前教学存档；更早的旧工坊存档使用不同规则。",
+    "ui.newSave": "无法读取萌泪的不妙工坊进度。支持 0.2.0 起的 MAM 存档和当前教学存档；更早的旧工坊存档使用不同规则。",
     "color.y": "红绿中间色", "color.o": "红绿偏红", "color.l": "红绿偏绿",
     "color.m": "青偏绿", "color.h": "青偏蓝", "color.z": "紫偏蓝", "color.i": "紫偏红",
     "mam.modeChanged.7": "已切换为七色模式，并刷新当前目标。",

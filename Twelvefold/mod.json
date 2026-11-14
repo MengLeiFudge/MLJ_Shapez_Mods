@@ -1,10 +1,10 @@
 {
   "id": "mlj-twelvefold",
-  "name": "Twelvefold MAM / 十二工坊",
-  "version": "0.6.3",
+  "name": "Twelvefold / 萌泪的不妙工坊",
+  "version": "0.6.4",
   "author": "MengLei",
   "website": "https://github.com/MengLeiFudge",
-  "description": "Twelve-corner automation for experienced shapez players. Discover the rules through milestone targets, then build a MAM.",
+  "description": "Automation for experienced shapez players. Bring an old workshop back to life through milestone targets, then build a MAM.",
   "minimumGameVersion": ">=1.5.6",
   "settings": {},
   "doesNotAffectSavegame": false

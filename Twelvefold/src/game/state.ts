@@ -6,7 +6,7 @@ import { game, patch, type Engine } from "./api.ts";
 import { text } from "../i18n/index.ts";
 import { toDefinition } from "./shapes.ts";
 import { LEGACY_NODES } from "./catalog.ts";
-import { rewardRows, showMilestone } from "./rewards.ts";
+import { rewardRows, showWorkshopLetter } from "./rewards.ts";
 export const MOD_ID = "mlj-twelvefold";
 const states = new WeakMap<object, Progress>();
 export function progress(root: Engine): Progress {
@@ -56,15 +56,7 @@ export function installPersistence(mod: Engine): void {
         root.signals.entityDestroyed.add(onManualOperation);
         if (migrated.delete(root)) root.hud.signals.notification.dispatch(text(root, "mam.migrated"), game.enumNotificationType.info);
         const state = progress(root);
-        if (!state.introductionSeen) {
-            const escape = (value: string): string => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-            const paragraphs = [["salutation"], ["welcome"], ["mirror", "compatibility"], ["enjoy", "feedback"], ["signature"]];
-            const html = paragraphs.map(lines => `<p>${lines.map(key => escape(text(root, `intro.${key}`))).join("<br>")}</p>`).join("");
-            root.hud.parts.dialogs.showInfo("", html).ok.add(() => {
-                state.introductionSeen = true;
-                if (!state.freeplay && state.announcedMilestone !== state.campaignIndex) showMilestone(root, state);
-            });
-        } else if (!state.freeplay && state.announcedMilestone !== state.campaignIndex) showMilestone(root, state);
+        if (!state.introductionSeen || state.announcedMilestone !== state.campaignIndex) showWorkshopLetter(root, state);
     });
     mod.signals.gameInitialized.add((root: Engine) => { progress(root); refreshGoal(root) });
 }
