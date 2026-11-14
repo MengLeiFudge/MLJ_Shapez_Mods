@@ -11,11 +11,9 @@ export const TOOLBAR_CSS = `
 .twelvefold-tool{position:relative;appearance:none;border:0;padding:0;background:transparent;color:inherit;font:inherit}
 .twelvefold-tool .tf-circuit-badge{position:absolute;top:calc(1px * var(--ui-scale));left:calc(1px * var(--ui-scale));width:calc(13px * var(--ui-scale));height:calc(13px * var(--ui-scale));background:url("${CIRCUIT_BADGE_URI}") center/contain no-repeat;pointer-events:none}
 .twelvefold-tool img{width:70%;height:70%;object-fit:contain;pointer-events:none}
-.twelvefold-catalog #ingame_HUD_PlacerVariants{max-height:calc(100vh - 290px * var(--ui-scale));overflow-y:auto;pointer-events:auto;max-width:calc(290px * var(--ui-scale))}
-.twelvefold-catalog #ingame_HUD_PlacerVariants .variants{grid-template-columns:repeat(2,minmax(0,1fr));align-self:stretch}
-.twelvefold-catalog #ingame_HUD_PlacerVariants .variant{grid-row:auto;appearance:none;border:0;font:inherit;text-align:left}
+.twelvefold-catalog #ingame_HUD_PlacerVariants{max-height:calc(100vh - 290px * var(--ui-scale));max-width:calc(100vw - 20px * var(--ui-scale));overflow:auto;pointer-events:auto}
+.twelvefold-catalog #ingame_HUD_PlacerVariants .variant{appearance:none;border:0;font:inherit}
 .twelvefold-catalog #ingame_HUD_PlacerVariants .variant .iconWrap{flex-shrink:0;pointer-events:none}
-.twelvefold-catalog #ingame_HUD_PlacerVariants .variant .label{display:block;max-width:calc(85px * var(--ui-scale));overflow-wrap:anywhere;pointer-events:none}
 `;
 // 沿用已发布的快捷键编号，保留玩家自定义键位。
 const keyId = (digit: number): string => `twelvefold_category_${digit}`;
@@ -151,14 +149,15 @@ export class TwelvefoldToolbar extends game.BaseHUDPart {
         container.replaceChildren();
         const selected = this.current(); if (!selected) return;
         const group = this.groupFor(selected), entries = this.available(group?.buildings ?? [selected.id]);
-        const title = document.createElement("div"); title.className = "explanation"; title.textContent = text(this.root, "toolbar.related"); container.appendChild(title);
+        if (entries.length < 2) return;
+        const title = document.createElement("div"); title.className = "explanation";
+        const hint = document.createElement("code"); hint.className = "keybinding"; hint.textContent = this.root.keyMapper.getBindingById("twelvefold_cycle").getKeyCodeString();
+        title.innerHTML = game.T.ingame.buildingPlacement.cycleBuildingVariants.replace("<key>", hint.outerHTML); container.appendChild(title);
         const list = document.createElement("div"); list.className = "variants"; container.appendChild(list);
         for (const entry of entries) {
             const button = document.createElement("button"); button.type = "button"; button.className = "variant"; button.classList.toggle("active", entryId(entry) === entryId(selected));
-            button.title = `${this.name(entry)} — ${buildingDescription(this.root, entry)}`;
-            const label = document.createElement("span"); label.className = "label";
-            const hint = (SHARED_TOOLS as readonly string[]).includes(entry.id) ? this.sharedKey(entry) : this.root.keyMapper.getBindingById("twelvefold_cycle").getKeyCodeString();
-            label.textContent = `${this.name(entry)} [${hint}]`; button.appendChild(label);
+            button.title = `${this.name(entry)} — ${buildingDescription(this.root, entry)}`; button.setAttribute("aria-label", this.name(entry));
+            const label = document.createElement("span"); label.className = "label"; label.textContent = this.name(entry); button.appendChild(label);
             const meta = metaFor(entry), size = meta.getDimensions(entry.variant), icon = document.createElement("span"); icon.className = "iconWrap";
             icon.dataset.tileW = String(size.x); icon.dataset.tileH = String(size.y);
             icon.innerHTML = meta.getPreviewSprite(0, entry.variant).getAsHTML(64 * size.x, 64 * size.y); button.appendChild(icon);

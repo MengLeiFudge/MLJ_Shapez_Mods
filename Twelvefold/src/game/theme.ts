@@ -13,5 +13,9 @@ html[data-theme=dark]{--tf-bg:#263340;--tf-surface:#334554;--tf-fg:#f0f5f7;--tf-
 .twelvefold-panel h2{font-size:calc(18px * var(--ui-scale,1));color:var(--tf-fg)}
 .twelvefold-panel h3{font-size:1em;color:var(--tf-fg)}
 .twelvefold-code{color:var(--tf-muted)}
+.ingameDialog .twelvefold-letter{line-height:1.6}
+.ingameDialog .twelvefold-letter>p{margin:0 0 1.6em;text-indent:2em}
+.ingameDialog .twelvefold-letter>p:first-child{text-indent:0}
+.ingameDialog .twelvefold-letter>p:last-child{margin-bottom:0;text-indent:0;text-align:right}
 `);
 }

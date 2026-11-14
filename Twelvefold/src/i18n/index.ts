@@ -33,6 +33,7 @@ for (const language of SUPPORTED_LANGUAGES) {
         catalog[`help.${help}`] = `${catalog[`tip.${tip}`]} ${value.slice(sentence + 1).trim()}`;
     }
     catalog["ui.ports"] = catalog["tip.circuits"]!;
+    catalog["mod.name"] = language.startsWith("zh") ? "萌泪的不妙工坊" : "Twelvefold";
     for (const [key, base] of Object.entries(helpKeys)) catalog[`help.${key}`] = catalog[`help.${base}`]!;
     Object.assign(catalog, language === "zh-CN" ? mamChinese : mamEnglish, language === "zh-CN" ? teachingChinese : teachingEnglish, language === "zh-CN" ? progressionChinese : progressionEnglish, language === "zh-CN" ? automationChinese : automationEnglish, language === "zh-CN" ? lettersChinese : lettersEnglish);
     // 旧几何帮助含完整分块规则，界面仅保留详情入口名称。
@@ -95,4 +96,6 @@ export function installTranslations(mod: Engine): void {
         mod.modInterface.registerTranslations(code, { twelvefold: catalog, buildings, keybindings: { mappings },
             ingame: { colors: Object.fromEntries(COLORS.map(color => [engineColor(color), catalog[`color.${color}`]])) } });
     }
+    // 原版菜单和存档都读取metadata.name；取当前译文以跟随语言切换。
+    Object.defineProperty(mod.metadata, "name", { get: () => game.T.twelvefold["mod.name"] });
 }

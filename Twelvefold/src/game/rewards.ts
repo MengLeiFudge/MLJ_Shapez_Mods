@@ -40,7 +40,7 @@ export function showWorkshopLetter(root: Engine, state: Progress): void {
             .replace(/&lt;(cycleKey|flipHKey|flipVKey)&gt;/g, (_match, key: string) => escape(root.keyMapper.getBindingById(keys[key]!).getKeyCodeString()));
         return `<p>${content}</p>`;
     }).join("");
-    root.hud.parts.dialogs.showInfo(text(root, `letter.${id}.title`), html);
+    root.hud.parts.dialogs.showInfo(text(root, `letter.${id}.title`), `<div class="twelvefold-letter">${html}</div>`);
     state.introductionSeen = true;
     state.announcedMilestone = state.campaignIndex;
 }
