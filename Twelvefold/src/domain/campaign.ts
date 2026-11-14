@@ -19,12 +19,12 @@ const milestones: readonly Milestone[] = [
         ["rotate6"], ["rotate5", "rotateMinus5"], [], ["seamErase", "hyperline", "hyperIn", "hyperOut"],
     ]),
     stage("erase", 700, ["Nbepeueueueueueueueuepnb", "NgnunungeueuNgnunungeueu", "NuauernyNuauernyNuauerny", "EgnceunueunuEgnceunueunu"], [
-        [], [], [], ["templateCut", "templateErase", "wire", "wireSecond", "wireTunnel", "lever", "nativeConstant"],
+        [], [], [], ["templateCut", "templateErase", "wire", "wireSecond", "wireTunnel", "wireTunnelStraight", "wireTunnelCorner", "lever", "nativeConstant"],
     ]),
     stage("trial", 1000, ["NpaparNrdpdpNpaparNrdpdp", "nrawNydrnrawNydrnrawNydr", "NgdwacDcawdgNgdwacDcawdg", "ngagdyNyeyeungagdyNyeyeu", "nbabNcebnbabNcebnbabNceb", "nbNwnpnpNwnbnbNwnpnpNwnb"], [
         ["target1", "target2", "analyzePiece", "analyzeColor", "analyzeSeam"],
         ["simulateRotate", "simulateTrimLeft", "simulateTrimRight", "simulatePaint", "simulateSeamCut", "simulateSeamErase", "simulateTemplateCut", "simulateTemplateErase"],
-        ["nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nand", "nor", "xnor"],
+        ["nativeAnd", "nand", "nativeOr", "nor", "nativeNot", "nativeXor", "xnor"],
         ["maskColor", "maskPiece", "maskSeams", "maskAnd", "maskOr", "maskNot", "makeSeams", "safeSeams"],
         ["nativeCompare", "compareGreater", "compareLess", "nativeTransistor", "nativeDisplay", "nativeFilter"], [],
     ]),

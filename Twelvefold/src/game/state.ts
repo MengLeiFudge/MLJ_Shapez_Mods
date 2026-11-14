@@ -58,7 +58,7 @@ export function installPersistence(mod: Engine): void {
         const state = progress(root);
         if (!state.introductionSeen) {
             const escape = (value: string): string => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-            const paragraphs = [["salutation"], ["welcome"], ["mirror", "settings", "compatibility"], ["enjoy", "feedback"], ["signature"]];
+            const paragraphs = [["salutation"], ["welcome"], ["mirror", "compatibility"], ["enjoy", "feedback"], ["signature"]];
             const html = paragraphs.map(lines => `<p>${lines.map(key => escape(text(root, `intro.${key}`))).join("<br>")}</p>`).join("");
             root.hud.parts.dialogs.showInfo("", html).ok.add(() => {
                 state.introductionSeen = true;

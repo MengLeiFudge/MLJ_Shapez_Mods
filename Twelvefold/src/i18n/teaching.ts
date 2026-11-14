@@ -4,7 +4,7 @@ export const teachingEnglish = {
     "intro.about": "A twelve-corner automation mod built around seams, corner cutting and seep dyeing.",
     "intro.journey": "Complete the milestones, then choose a freeplay route.",
     "intro.mirror": "H and V mirror buildings horizontally and vertically, or switch left/right rotation and corner cutting.",
-    "intro.settings": "Choose your preferred toolbar mode in Settings.",
+
     "intro.compatibility": "Compatible with Sandbox Mode+ and BPStrings.",
     "intro.colors": "Only red, green and blue dyes exist. Overdye shapes to create other colors. Press F for difficult side challenges, utility buildings and speed upgrades.",
     "intro.enjoy": "Have fun!",
@@ -14,9 +14,7 @@ export const teachingEnglish = {
     "campaign.supply.name": "Milestone 1 · Mining and transport", "campaign.seams.name": "Milestone 2 · Seams and rotation",
     "campaign.dye.name": "Milestone 3 · Dyeing and overdyeing", "campaign.corners.name": "Milestone 4 · Corner cutting",
     "campaign.penetrate.name": "Milestone 5 · Seepage range", "campaign.erase.name": "Milestone 6 · Seam erasing",
-    "toolbar.settingDescription": "Choose how Twelvefold groups buildings and assigns shortcuts.",
-    "toolbar.location.categorized": "Shared categories in both layers; the secondary menu sits above the bottom toolbar.",
-    "toolbar.location.classic": "Layer-specific shortcuts; the secondary menu sits on the right of the screen.",
+
     "tip.rotateExact": "Rotate the shape <strong><direction> by <angle>°</strong>.",
     "tip.clockwise": "clockwise", "tip.counterclockwise": "counterclockwise",
     "tip.merge": "Merge <strong>three incoming belts into one output</strong>.",
@@ -32,7 +30,7 @@ export const teachingChinese: Record<keyof typeof teachingEnglish, string> = {
     "intro.about": "这是一个围绕切缝、切角与渗染展开的十二角自动化模组。",
     "intro.journey": "完成里程碑后，选择自由模式路线。",
     "intro.mirror": "H、V 分别用于水平、垂直镜像建筑，也可切换左右旋转、左右切角。",
-    "intro.settings": "你可以在设置中选择习惯的快捷栏模式。",
+
     "intro.compatibility": "已适配沙盒模式+和 BPStrings。",
     "intro.colors": "染料只有红、绿、蓝，其他颜色由图形复染得到。按 F 挑战困难支线，解锁辅助建筑并提升速率。",
     "intro.enjoy": "祝你玩得开心！",
@@ -42,9 +40,7 @@ export const teachingChinese: Record<keyof typeof teachingEnglish, string> = {
     "campaign.supply.name": "里程碑 1 · 开采与运输", "campaign.seams.name": "里程碑 2 · 开缝与旋转",
     "campaign.dye.name": "里程碑 3 · 染色与复染", "campaign.corners.name": "里程碑 4 · 切削",
     "campaign.penetrate.name": "里程碑 5 · 渗透范围", "campaign.erase.name": "里程碑 6 · 消缝",
-    "toolbar.settingDescription": "选择十二工坊的建筑分组与快捷键布局。",
-    "toolbar.location.categorized": "两层共用分类，二级菜单显示在底部快捷栏上方。",
-    "toolbar.location.classic": "快捷栏随放置层切换，二级菜单显示在主界面右侧。",
+
     "tip.rotateExact": "将图形<strong><direction>旋转 <angle>°</strong>。",
     "tip.clockwise": "顺时针", "tip.counterclockwise": "逆时针",
     "tip.merge": "将<strong>三路来料合流到一个出口</strong>。",

@@ -17,7 +17,7 @@ import { installTranslations } from "./i18n/index.ts";
 import { installTutorials } from "./game/tutorials.ts";
 import { installPersistence } from "./game/state.ts";
 import { installSmartTunnel } from "./game/smart-tunnel.ts";
-import { installSettings } from "./game/settings.ts";
+import { installWireTunnels } from "./game/wire-tunnels.ts";
 import { installDiagnostics } from "./game/diagnostics.ts";
 
 class Twelvefold extends game.Mod {
@@ -32,9 +32,10 @@ class Twelvefold extends game.Mod {
         installItemTransfer(this);
         installCircuits(this);
         installSmartTunnel(this);
+        installWireTunnels(this);
         installTheme(this);
         installIntegration(this);
-        installSettings(this);
+
         installToolbar(this);
         installPlacement(this);
         installViewer(this);

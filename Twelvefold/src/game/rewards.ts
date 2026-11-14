@@ -1,18 +1,17 @@
 import { campaign } from "../domain/campaign.ts";
 import { productionSpeed } from "../domain/speed.ts";
 import type { Progress } from "../domain/progress.ts";
-import { BUILDING_BY_ID, toolbarEntry } from "./catalog.ts";
+import { BUILDING_BY_ID } from "./catalog.ts";
 import { buildingName, text } from "../i18n/index.ts";
 import { game, type Engine } from "./api.ts";
 export interface RewardRow { label: string; value: string; prefix?: string }
-/** 正反方向共用一个菜单奖励名，实际解锁仍分别记录。 */
+/** 正反旋转在奖励通知中合并角度，菜单仍分别列出。 */
 function toolNames(root: Engine, ids: readonly string[]): string[] {
     const names = new Map<string, string>();
     for (const id of ids) {
         const entry = BUILDING_BY_ID.get(id); if (!entry) throw new Error(`Unknown reward building: ${id}`);
-        const menu = toolbarEntry(entry);
-        const steps = menu.machine?.operation === "rotate" ? menu.machine.steps : undefined;
-        names.set(menu.id, steps && steps !== 6 ? `${text(root, "machine.rotate")} ±${steps * 30}°` : buildingName(root, menu));
+        const steps = entry.machine?.operation === "rotate" ? Math.abs(entry.machine.steps!) : undefined;
+        names.set(steps ? `rotate:${steps}` : entry.id, steps && steps !== 6 ? `${text(root, "machine.rotate")} ±${steps * 30}°` : buildingName(root, entry));
     }
     return [...names.values()];
 }

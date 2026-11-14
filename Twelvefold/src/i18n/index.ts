@@ -84,10 +84,12 @@ export function installTranslations(mod: Engine): void {
         buildings.underground_belt = Object.fromEntries(["twelvefoldSmart", "twelvefoldSmart2"].map((variant, index) => [variant, {
             name: `${catalog["machine.smartTunnel"]} ${index + 1}`, description: catalog["tip.tunnelRange"]!.replace("<range>", String(index ? 9 : 5)),
         }]));
+        buildings.wire_tunnel = Object.fromEntries(BUILDINGS.filter(entry => entry.metaId === "wire_tunnel" && entry.variant !== "default").map(entry => [entry.variant, {
+            name: catalog[`native.${entry.id}`]!, description: catalog[`tip.${entry.id}`]!,
+        }]));
         const mappings: Record<string, string> = { twelvefold_cycle: catalog["toolbar.cycle"]!, twelvefold_flip_h: catalog["toolbar.horizontal"]!, twelvefold_flip_v: catalog["toolbar.vertical"]! };
         for (let digit = 0; digit <= 9; digit++) mappings[`twelvefold_category_${digit}`] = `${catalog["toolbar.shortcut"]} ${digit}`;
         mod.modInterface.registerTranslations(code, { twelvefold: catalog, buildings, keybindings: { mappings },
-            ingame: { colors: Object.fromEntries(COLORS.map(color => [engineColor(color), catalog[`color.${color}`]])) },
-            settings: { labels: { twelvefoldToolbarMode: { title: `Twelvefold · ${catalog["toolbar.mode"]}`, description: catalog["toolbar.settingDescription"] } } } });
+            ingame: { colors: Object.fromEntries(COLORS.map(color => [engineColor(color), catalog[`color.${color}`]])) } });
     }
 }

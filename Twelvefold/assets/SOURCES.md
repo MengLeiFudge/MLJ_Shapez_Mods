@@ -63,7 +63,7 @@ Shapez Industries 原目录：D:\project\shapez\shapez-industries\res\sprites\�
 - `vanilla/virtual_processor-painter.png`、`virtual_processor-rotater.png` 及对应 `-blueprint.png`：原版图集 `sprites/buildings/` 与 `sprites/blueprints/`，144×144，逐字节复制提取文件。分别用于一格虚拟渗染和虚拟旋转，菜单使用已有原版 painter／rotater 专用图标。
 - 图形分析与逻辑门分类直接引用原版 `building_icons/analyzer.png`、`logic_gate.png` 样式。分析器、圆内 R 和各门的专用菜单符号由 `src/game/catalog-icons.ts` 按建筑ID逐项登记，沿用既有SVG路径与原版灰蓝配色；菜单使用原版 70% 图片区域与留白。I／II 与角度由工具栏独立叠加。
 - 两色导线都使用原版 wire 菜单图标；不再绘制蓝线专用图标。
-- 电线扩展仅做源码评估，没有内嵌或移植 Wires-、Wires+ Community、Wires+ 的代码或素材。
+- 0.6.3引入Wires+的直线／拐角导线隧道及用途图片，具体来源和提取步骤见下文；未引入其余电线扩展。
 
 ## 原版电路机身适配（0.2.8／0.2.11）
 
@@ -173,3 +173,18 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 生成入口为`src/game/tutorials.ts`的`installTutorials`：使用48像素一格的浅色网格，按`catalog.ts`的输入、输出和信号端口坐标放置已登记PNG；传送带按进出方向旋转，导线接到实际信号口。智能隧道使用既有SI素材和与实体相同的II角标；超链接组合已有三件机身。构建时内嵌PNG，注册时仅拼装SVG，无外部下载，不启动游戏或运行加工样例。当前目录50个自定义建筑、两种智能隧道及两口合分流的两种兼容变体均注册用途图。
 
 新增建筑的完整要求见[建筑规范](../BUILDING-STANDARDS.md)。
+
+## Wires+导线隧道（0.6.3）
+
+来源为Wires+1.5.3，作者SkimnerPhi，源码仓库为https://github.com/SkimnerPhi/wires-plus ，模组主页为https://skimnerphi.net/mods/wires-plus 。本次按用户指定引入其中forward（直线）与turn（拐角）两种隧道，不引入其他变体或新的依赖。素材来自本机`%APPDATA%/shapez.io/mods/SI/wires-plus.mod.js`。
+
+复现命令：`python3 Twelvefold/assets/import-wire-tunnels.py <wires-plus.mod.js>`，依赖Pillow。脚本只解析webpack模块内的PNG数据和图集JSON，不执行模组。模块6795为HQ图集，5817为图集坐标；裁出以下矩形，按spriteSourceSize偏移还原为144×144透明画布，不缩放、不重绘原像素。
+
+| wires-plus/下文件 | 图集原路径 | 裁切x/y/w/h | 画布内x/y |
+| --- | --- | --- | --- |
+| straight.png | sprites/buildings/wire_tunnel-forward.png | 777/449/32/134 | 56/5 |
+| straight-blueprint.png | sprites/blueprints/wire_tunnel-forward.png | 1190/429/33/136 | 56/4 |
+| corner.png | sprites/buildings/wire_tunnel-turn.png | 966/568/86/83 | 56/56 |
+| corner-blueprint.png | sprites/blueprints/wire_tunnel-turn.png | 1960/935/87/86 | 55/54 |
+
+`straight-tutorial.png`、`corner-tutorial.png`分别原样取自模块4233、5785，600×600，展示真实通路和封闭面。通过原版addVariantToExistingBuilding注册建筑、蓝图和用途图；主栏沿用原版wire_tunnel系列图标，右侧变体显示实际建筑图。连接方式参考Wires+的forward上下通、turn下右通，由`src/game/wire-tunnels.ts`按原版网络结构接入，旋转只变换方向；无需Wires+的自定义组件。
