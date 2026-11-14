@@ -74,14 +74,13 @@ export function drawShape(shape: Shape, context: CanvasRenderingContext2D, width
             if (!next) { context.moveTo(0, 0); context.lineTo(...point(nextAngle, end)) }
             context.stroke();
         });
-        // 接缝端点使用固定显示半径；线宽抵消当前缩放，图形缩小时仍保留原样。
+        // 接缝保持固定端点与深色线宽，不叠加外侧描边。
         context.beginPath();
         layer.forEach((slot, i) => {
             if (!slot?.seam) return;
             context.moveTo(0, 0); context.lineTo(...point(i * Math.PI / 6, SEAM_RADIUS / SHAPE_RADIUS));
         });
         context.lineCap = "round"; context.lineJoin = "round";
-        context.strokeStyle = "#eef1f5"; context.lineWidth = .075 / scale; context.stroke();
         context.strokeStyle = "#252936"; context.lineWidth = .04 / scale; context.stroke();
         context.restore();
     });

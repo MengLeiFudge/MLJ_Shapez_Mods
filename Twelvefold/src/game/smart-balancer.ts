@@ -94,6 +94,9 @@ function registerSmartBalancer(mod: Engine, entry: BuildingEntry): void {
         getDimensions(): Engine { return vector(1, 1) }
         getIsUnlocked(root: Engine): boolean { return isBuildingUnlocked(root, kind) }
         getAvailableVariants(root: Engine): string[] { return this.getIsUnlocked(root) ? ["default", "twoPorts"] : [] }
+        getAdditionalStatistics(root: Engine): string[][] {
+            return game.gMetaBuildingRegistry.findById("balancer").getAdditionalStatistics(root, kind === "merge" ? "merger" : "splitter");
+        }
         getSilhouetteColor(): string { return "#b6c4df" }
         getSpecialOverlayRenderMatrix(rotation: number, rotationVariant: number, variant: string, entity: Engine): Engine {
             if (variant === "twoPorts") return game.gMetaBuildingRegistry.findById("balancer").getSpecialOverlayRenderMatrix(rotation, rotationVariant, kind === "merge" ? "merger" : "splitter", entity);

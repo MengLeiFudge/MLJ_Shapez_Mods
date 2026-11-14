@@ -83,7 +83,7 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 
 ## 用途介绍图（0.2.20）
 
-`src/game/tutorials.ts` 在原版用途图片入口组合上述实际建筑图、浅灰背景与箭头。输入／输出图形使用共用领域操作和 `drawShape` 绘制为内嵌 PNG，组合图为 SVG data URL；不借用其他模组的关卡目标，不替换建筑机身。片型／颜色／接缝分析及新增反相门也使用各自的实际建筑图。没有新增外部图片或下载依赖。
+`src/game/tutorials.ts` 通过原版用途图片入口，按真实端口将实际建筑图、原版传送带与导线组合为接法图。超链接展示入口、连接段、出口的完整连接；智能隧道展示一对同级出入口，第二级保留II角标。用途图为内嵌SVG，不替换机身，不再使用独立的输入／输出图形链或启动时的Canvas加工示例。
 
 ## 原版镜像补充（0.2.23）
 
@@ -165,3 +165,11 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 ## 双路线目标获取器（0.6.0）
 
 目标II直接复用既有`twelvefold/target2.png`及蓝图，来源仍为原版`constant_signal.png`，不重绘机身或接口。第一读取器沿用圆内R，第二读取器沿用原R／II局部标识。菜单图标在`catalog-icons.ts`明确登记，第二台沿用第一台圆框、原版灰蓝填充和描边，只增加小号II；不引入通用绘图分支。
+
+## 建筑接法图（0.6.2）
+
+`vanilla/belt.png`、`balancer-merger.png`、`balancer-splitter.png`均为144×144原版PNG，逐字节复制自上述shapez 1.5.6图集提取目录`.codex/reference/shapez/sprites/buildings/`中的`belt_top.png`、`balancer-merger.png`、`balancer-splitter.png`。前者用于用途图的传送带，后二者只用于两口兼容变体的实际机身。
+
+生成入口为`src/game/tutorials.ts`的`installTutorials`：使用48像素一格的浅色网格，按`catalog.ts`的输入、输出和信号端口坐标放置已登记PNG；传送带按进出方向旋转，导线接到实际信号口。智能隧道使用既有SI素材和与实体相同的II角标；超链接组合已有三件机身。构建时内嵌PNG，注册时仅拼装SVG，无外部下载，不启动游戏或运行加工样例。当前目录50个自定义建筑、两种智能隧道及两口合分流的两种兼容变体均注册用途图。
+
+新增建筑的完整要求见[建筑规范](../BUILDING-STANDARDS.md)。

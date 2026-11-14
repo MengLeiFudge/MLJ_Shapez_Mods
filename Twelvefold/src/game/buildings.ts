@@ -19,6 +19,12 @@ export function registerBuilding(mod: Engine, entry: BuildingEntry, setup: (enti
         getDimensions(): Engine { return vector(entry.width, entry.height) }
         getIsUnlocked(root: Engine): boolean { return isBuildingUnlocked(root, entry.id) }
         getRenderPins(): boolean { return !(entry.kind === "circuit" && BORROWED[entry.artwork ?? entry.id]) }
+        getAdditionalStatistics(root: Engine): string[][] {
+            if (entry.kind === "circuit" || root.gameMode.throughputDoesNotMatter()) return [];
+            const lanes = entry.id === "crossing" ? 2 : entry.id.startsWith("hyper") ? 3 : 1;
+            const rate = root.hubGoals.getBeltBaseSpeed() * (entry.machine?.ratio ?? lanes);
+            return [[game.T.ingame.buildingPlacement.infoTexts.speed, game.formatItemsPerSecond(rate)]];
+        }
         getAvailableVariants(root: Engine): string[] { return this.getIsUnlocked(root) ? ["default"] : [] }
         getSilhouetteColor(): string { return entry.layer === "wires" ? "#81aac8" : "#b6c4df" }
         getSprite(mirror = 0): Engine { return game.Loader.getSprite(spritePath(entry, mirror)) }

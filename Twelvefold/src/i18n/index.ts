@@ -63,7 +63,7 @@ function describe(catalog: Catalog, entry: BuildingEntry): string {
     return catalog[entry.tip]!;
 }
 export function buildingDescription(root: Engine, entry: BuildingEntry): string {
-    if (entry.kind !== "native") return describe(catalogs[language(root)]!, entry);
+    if (entry.kind !== "native") return describe(catalogs[language(root)]!, entry).replace(/<[^>]*>/g, "");
     const description = (game.T.buildings[entry.metaId]?.[entry.variant]?.description ?? game.T.buildings[entry.metaId]?.default?.description ?? "").replace(/<[^>]*>/g, "");
     return entry.id === "nativeConstant" ? text(root, "tip.nativeConstant") : description;
 }
@@ -78,7 +78,7 @@ export function installTranslations(mod: Engine): void {
             buildings[entry.metaId] ??= {}; buildings[entry.metaId][entry.variant] = { name, description };
             if (["merge", "split"].includes(entry.id)) {
                 const ports = entry.id === "merge" ? "2 → 1" : "1 → 2";
-                buildings[entry.metaId].twoPorts = { name: `${name} · ${ports}`, description: ports };
+                buildings[entry.metaId].twoPorts = { name: `${name} · ${ports}`, description: catalog[`tip.${entry.id}Two`]! };
             }
         }
         buildings.underground_belt = Object.fromEntries(["twelvefoldSmart", "twelvefoldSmart2"].map((variant, index) => [variant, {

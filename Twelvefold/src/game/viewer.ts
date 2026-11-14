@@ -6,21 +6,23 @@ import { fromDefinition, drawShape } from "./shapes.ts";
 export function installViewer(mod: Engine): void {
     mod.modInterface.registerCss(`
 #ingame_HUD_ShapeViewer .dialogInner{max-width:90vw;box-sizing:border-box}
-#ingame_HUD_ShapeViewer .title{flex-shrink:0;color:var(--tf-fg)}
+#ingame_HUD_ShapeViewer .title{flex-shrink:0}
 #ingame_HUD_ShapeViewer .content[data-layers]{width:auto;max-width:88vw;min-height:0;overflow:hidden}
 #ingame_HUD_ShapeViewer .content .infoArea{flex-shrink:0}
-#ingame_HUD_ShapeViewer .renderArea.tf-shape{display:flex;flex-direction:column;align-items:center;gap:12px;min-height:0;max-height:65vh;overflow:auto;pointer-events:auto;box-sizing:border-box;padding:12px;color:var(--tf-fg)}
+#ingame_HUD_ShapeViewer .renderArea.tf-shape{display:flex;flex-direction:column;align-items:center;gap:12px;min-height:0;max-height:65vh;overflow:auto;pointer-events:auto;box-sizing:border-box;padding:12px}
 #ingame_HUD_ShapeViewer .tf-shape>*{flex-shrink:0}
 #ingame_HUD_ShapeViewer .tf-shape canvas{width:180px;height:180px;flex-shrink:0}
-#ingame_HUD_ShapeViewer .tf-shape code{direction:ltr;unicode-bidi:isolate;font:18px monospace;user-select:text;word-break:break-all;max-width:100%;color:var(--tf-fg)}
+#ingame_HUD_ShapeViewer .tf-shape code{direction:ltr;unicode-bidi:isolate;font:1.2em/1.3 monospace;user-select:text;word-break:break-all;max-width:100%}
 #ingame_HUD_ShapeViewer .tf-blocks{display:flex;flex-wrap:wrap;gap:12px;justify-content:center}
-#ingame_HUD_ShapeViewer .tf-blocks table{font:inherit;border-collapse:collapse;background:var(--tf-bg);border:2px solid var(--tf-border)}
+#ingame_HUD_ShapeViewer .tf-blocks table{font:inherit;border-collapse:collapse;background:#eee;border:1px solid rgba(0,10,20,.2)}
 #ingame_HUD_ShapeViewer .tf-blocks caption{padding:6px;font-weight:bold}
-#ingame_HUD_ShapeViewer .tf-blocks th,#ingame_HUD_ShapeViewer .tf-blocks td{padding:4px 8px;text-align:center;border-bottom:1px solid var(--tf-border)}
-#ingame_HUD_ShapeViewer .tf-blocks th{background:var(--tf-active)}
+#ingame_HUD_ShapeViewer .tf-blocks th,#ingame_HUD_ShapeViewer .tf-blocks td{padding:4px 8px;text-align:center;border-bottom:1px solid rgba(0,10,20,.2)}
+html[data-theme=dark] #ingame_HUD_ShapeViewer .tf-blocks table{background:rgba(0,10,20,.2)}
+html[data-theme=dark] #ingame_HUD_ShapeViewer .tf-blocks table,html[data-theme=dark] #ingame_HUD_ShapeViewer .tf-blocks th,html[data-theme=dark] #ingame_HUD_ShapeViewer .tf-blocks td{border-color:rgba(255,255,255,.2)}
 `);
     patch(mod, game.HUDShapeViewer, "renderForShape", function (original, args) {
         const shape = fromDefinition(args[0]);
+        this.title.replaceChildren(document.createTextNode(shape ? text(this.root, "ui.shapeDetails") : game.T.ingame.shapeViewer.title), this.closeButton);
         if (!shape) { this.renderArea.classList.remove("tf-shape"); return original(...args) }
         this.visible = true; this.root.app.inputMgr.makeSureAttachedAndOnTop(this.inputReciever);
         this.currentShapeKey = shape.key; this.renderArea.replaceChildren(); this.renderArea.classList.add("tf-shape");

@@ -47,15 +47,15 @@ export function announceCompletion(root: Engine, state: Progress, previousIndex:
 }
 /** 中心最多两行：整组解锁与建筑速度；单行居中，双行围绕同一中心对称。 */
 export function drawRewardRows(context: CanvasRenderingContext2D, rows: readonly RewardRow[], empty: string): void {
-    const centerY = 92;
+    const centerY = 92, font = 8;
     context.save();
     try {
         context.textBaseline = "middle"; context.textAlign = "left";
         if (!rows.length) {
-            context.font = "bold 7px GameFont"; context.fillStyle = "#64666e"; context.textAlign = "center";
+            context.font = `bold ${font}px GameFont`; context.fillStyle = "#64666e"; context.textAlign = "center";
             context.fillText(empty, 64, centerY, 108); return;
         }
-        const height = 11, font = 8;
+        const height = 11;
         rows.forEach((row, index) => {
             const label = `${row.label} `, prefix = row.prefix ?? "";
             context.font = `bold ${font}px GameFont`;

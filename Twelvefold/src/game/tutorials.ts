@@ -1,58 +1,75 @@
-import { Shape, RAW_SHAPES, COLOR_HEX, ring, seam, trim, paint, type Color } from "../domain/shape.ts";
-import { operate, type Operation } from "../domain/operations.ts";
-import { campaign } from "../domain/campaign.ts";
-import { BUILDINGS, type BuildingEntry } from "./catalog.ts";
+import { BUILDINGS, BUILDING_BY_ID, catalogEntry, type BuildingEntry, type RolePort, type Side } from "./catalog.ts";
 import { buildingArtwork } from "./artwork.ts";
-import { drawShape } from "./shapes.ts";
+import { SMART_TUNNEL_SPRITES } from "./borrowed-assets.ts";
 import type { Engine } from "./api.ts";
+import belt from "../../assets/vanilla/belt.png";
+import merger from "../../assets/vanilla/balancer-merger.png";
+import splitter from "../../assets/vanilla/balancer-splitter.png";
 
-type Example = Shape | Color | boolean;
+const TILE = 48;
+const directions: Record<Side, readonly [number, number, number]> = { top: [0, -1, 0], right: [1, 0, 90], bottom: [0, 1, 180], left: [-1, 0, 270] };
 const cache = new Map<string, string>();
-const virtual: Record<string, Operation> = { simulateRotate: "rotate", simulateSeamCut: "seamCut", simulateSeamErase: "seamErase", simulateTrimLeft: "trimLeft", simulateTrimRight: "trimRight", simulatePaint: "paint", simulateTemplateCut: "templateCut", simulateTemplateErase: "templateErase" };
-function examples(entry: BuildingEntry): { inputs: Example[]; outputs: Example[] } | null {
-    const circle = RAW_SHAPES[0], colored = paint(seam(circle, true), "r"), asymmetric = trim(colored, true);
-    const operation = entry.machine?.operation ?? virtual[entry.id];
-    if (operation) {
-        const templated = operation === "templateCut" || operation === "templateErase";
-        const shapes = [operation === "seamErase" || operation === "templateErase" ? colored : operation === "rotate" ? asymmetric : operation === "paint" ? seam(circle, true) : circle];
-        const template = trim(seam(circle, true), true);
-        const products = operate(operation, { shapes, dye: "b", steps: entry.machine?.steps ?? 1, template }).products;
-        return { inputs: operation === "paint" ? [...shapes, "b"] : templated ? [...shapes, template] : shapes, outputs: products.filter((shape): shape is Shape => shape !== null) };
+
+/** 用真实机身和端口摆接法；导线与传送带各自连接，不展示整条解题工艺。 */
+class UsageScene {
+    private parts: string[] = [];
+    constructor(private columns: number, private rows: number) {}
+    image(source: string, x: number, y: number, width = 1, height = 1, rotation = 0): void {
+        this.parts.push(`<image href="${source}" x="${x * TILE}" y="${y * TILE}" width="${width * TILE}" height="${height * TILE}" transform="rotate(${rotation} ${(x + width / 2) * TILE} ${(y + height / 2) * TILE})"/>`);
     }
-    if (entry.id === "analyzePiece") return { inputs: [asymmetric], outputs: [ring(asymmetric.layers[0]![0]!.piece)] };
-    if (entry.id === "analyzeColor") return { inputs: [asymmetric], outputs: [asymmetric.layers[0]![0]!.color] };
-    if (entry.id === "analyzeSeam") return { inputs: [asymmetric], outputs: [asymmetric.layers[0]![0]!.seam] };
-    if (entry.id === "target1" || entry.id === "target2") return { inputs: [], outputs: [campaign()[5]!.goals[0]!.shape] };
-    if (["nand", "nor", "xnor"].includes(entry.id)) return { inputs: [true, false], outputs: [entry.id === "nand"] };
-    return null;
-}
-function picture(value: Example): string {
-    if (value instanceof Shape) {
-        const canvas = document.createElement("canvas"); canvas.width = canvas.height = 96;
-        const context = canvas.getContext("2d"); if (!context) throw new Error("Twelvefold: tutorial canvas unavailable");
-        drawShape(value, context, 96);
-        return `<image href="${canvas.toDataURL("image/png")}" width="80" height="80"/>`;
+    connect(port: RolePort, x: number, y: number, output: boolean, signal = false): void {
+        const [dx, dy, angle] = directions[port.side], column = x + port.x, row = y + port.y;
+        if (signal) {
+            const cx = (column + .5) * TILE, cy = (row + .5) * TILE;
+            this.parts.push(`<path d="M${cx + dx * TILE / 2} ${cy + dy * TILE / 2} L${cx + dx * TILE * 2} ${cy + dy * TILE * 2}" stroke="#5a9c99" stroke-width="5" fill="none"/><circle cx="${cx + dx * TILE * 2}" cy="${cy + dy * TILE * 2}" r="5" fill="#5a9c99"/>`);
+        } else {
+            for (let distance = 1; distance <= 2; distance++) this.image(belt, column + dx * distance, row + dy * distance, 1, 1, output ? angle : (angle + 180) % 360);
+        }
     }
-    if (typeof value === "string") return `<circle cx="40" cy="40" r="27" fill="${COLOR_HEX[value]}" stroke="#63656b" stroke-width="4"/>`;
-    return `<rect x="15" y="15" width="50" height="50" rx="7" fill="#dfe0e7" stroke="#63656b" stroke-width="4"/><text x="40" y="51" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="30" fill="#63656b">${value ? "1" : "0"}</text>`;
+    building(entry: BuildingEntry, x: number, y: number): void {
+        entry.inputs.forEach(port => this.connect(port, x, y, false));
+        entry.outputs.forEach(port => this.connect(port, x, y, true));
+        entry.signals.forEach(port => this.connect(port, x, y, false, true));
+        const source = entry.variant === "twoPorts" ? entry.id === "merge" ? merger : splitter : buildingArtwork(entry);
+        this.image(source, x, y, entry.width, entry.height);
+    }
+    tunnels(secondTier: boolean): void {
+        this.parts.push(`<path d="M${2.5 * TILE} ${3 * TILE} V${6 * TILE}" stroke="#8a9ba7" stroke-width="5" stroke-dasharray="8 8" fill="none"/>`);
+        for (const [index, row] of [[1, 2], [0, 6]] as const) {
+            this.image(SMART_TUNNEL_SPRITES[index]!, 2, row);
+            if (secondTier) this.parts.push(`<text x="${(2 + 160 / 192) * TILE}" y="${(row + 164 / 192) * TILE}" text-anchor="end" font-family="sans-serif" font-size="${32 / 192 * TILE}" font-weight="bold" stroke="#edf1f1" stroke-width="${5 / 192 * TILE}" paint-order="stroke" fill="#363b47">II</text>`);
+        }
+        this.connect({ role: "main", side: "bottom", x: 0, y: 0 }, 2, 6, false);
+        this.connect({ role: "product", side: "top", x: 0, y: 0 }, 2, 2, true);
+    }
+    render(): string {
+        const width = this.columns * TILE, height = this.rows * TILE;
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><pattern id="grid" width="${TILE}" height="${TILE}" patternUnits="userSpaceOnUse"><rect width="${TILE}" height="${TILE}" fill="#f7f8fa"/><path d="M0 ${TILE} V0 H${TILE}" stroke="#e7e9ed" stroke-width="1" fill="none"/></pattern></defs><rect width="${width}" height="${height}" rx="8" fill="url(#grid)"/>${this.parts.join("")}</svg>`;
+        return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    }
 }
-/** 用途示意复用实际建筑图和领域运算，箭头表示加工关系，不替换建筑端口图。 */
-export function tutorialArtwork(entry: BuildingEntry): string | null {
-    const cached = cache.get(entry.id); if (cached) return cached;
-    const example = examples(entry); if (!example) return null;
-    const height = Math.max(1, example.inputs.length, example.outputs.length) * 98 + 24;
-    const rows = (values: Example[], x: number): string => values.map((value, index) => {
-        const y = (height - values.length * 98) / 2 + index * 98;
-        return `<g transform="translate(${x} ${y})">${picture(value)}${values.length > 1 ? `<text x="40" y="94" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="15" fill="#63656b">${index ? "B" : "A"}</text>` : ""}</g>`;
-    }).join("");
-    const w = entry.width * 60, h = entry.height * 60, mid = height / 2;
-    const arrow = (x: number): string => `<path d="M${x} ${mid} h42 m-13 -12 l13 12 -13 12" fill="none" stroke="#819b91" stroke-width="7" stroke-linejoin="round"/>`;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="440" height="${height}" viewBox="0 0 440 ${height}"><rect width="440" height="${height}" rx="7" fill="#edf1f1"/>${rows(example.inputs, 12)}${example.inputs.length ? arrow(108) : ""}<image href="${buildingArtwork(entry)}" x="${220 - w / 2}" y="${mid - h / 2}" width="${w}" height="${h}"/>${arrow(290)}${rows(example.outputs, 348)}</svg>`;
-    const image = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`; cache.set(entry.id, image); return image;
+
+export function tutorialArtwork(entry: BuildingEntry): string {
+    const key = `${entry.metaId}:${entry.variant}`, cached = cache.get(key); if (cached) return cached;
+    let scene: UsageScene;
+    if (entry.id.startsWith("hyper")) {
+        scene = new UsageScene(7, 9);
+        scene.building(BUILDING_BY_ID.get("hyperOut")!, 3, 2);
+        scene.building(BUILDING_BY_ID.get("hyperline")!, 3, 4);
+        scene.building(BUILDING_BY_ID.get("hyperIn")!, 3, 5);
+    } else if (entry.id === "tunnel1" || entry.id === "tunnel2") {
+        scene = new UsageScene(5, 9); scene.tunnels(entry.id === "tunnel2");
+    } else {
+        scene = new UsageScene(entry.width + 4, entry.height + 4); scene.building(entry, 2, 2);
+    }
+    const image = scene.render(); cache.set(key, image); return image;
 }
 export function installTutorials(mod: Engine): void {
-    for (const entry of BUILDINGS.filter(entry => entry.kind === "machine" || entry.kind === "circuit")) {
-        const image = tutorialArtwork(entry);
-        if (image) mod.modInterface.setBuildingTutorialImage(entry.metaId, entry.variant, image);
+    for (const entry of BUILDINGS.filter(entry => entry.kind !== "native" || entry.id === "tunnel1" || entry.id === "tunnel2")) {
+        mod.modInterface.setBuildingTutorialImage(entry.metaId, entry.variant, tutorialArtwork(entry));
+        if (entry.id === "merge" || entry.id === "split") {
+            const compatible = catalogEntry(entry.metaId, "twoPorts")!;
+            mod.modInterface.setBuildingTutorialImage(compatible.metaId, compatible.variant, tutorialArtwork(compatible));
+        }
     }
 }
