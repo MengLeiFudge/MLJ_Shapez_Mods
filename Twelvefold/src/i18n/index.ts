@@ -80,13 +80,11 @@ export function installTranslations(mod: Engine): void {
             const name = catalog[entry.key], description = describe(catalog, entry);
             if (!name || !description) throw new Error(`Missing ${code}: ${entry.key}/${entry.tip}`);
             buildings[entry.metaId] ??= {}; buildings[entry.metaId][entry.variant] = { name, description };
-            if (["merge", "split"].includes(entry.id)) {
-                const ports = entry.id === "merge" ? "2 → 1" : "1 → 2";
-                buildings[entry.metaId].twoPorts = { name: `${name} · ${ports}`, description: catalog[`tip.${entry.id}Two`]! };
-            }
         }
+        const nativeTunnels = game.LANGUAGES[code].data?.buildings?.underground_belt ?? game.T.buildings.underground_belt;
         buildings.underground_belt = Object.fromEntries(["twelvefoldSmart", "twelvefoldSmart2"].map((variant, index) => [variant, {
-            name: `${catalog["machine.smartTunnel"]} ${index + 1}`, description: catalog["tip.tunnelRange"]!.replace("<range>", String(index ? 9 : 5)),
+            name: `${catalog["machine.smartTunnel"]} ${index + 1}`,
+            description: `${(index ? nativeTunnels.tier2 : nativeTunnels.default)?.description ?? nativeTunnels.default.description}<br><br>${catalog["tip.tunnelRange"]}`,
         }]));
         buildings.wire_tunnel = Object.fromEntries(BUILDINGS.filter(entry => entry.metaId === "wire_tunnel" && entry.variant !== "default").map(entry => [entry.variant, {
             name: catalog[`native.${entry.id}`]!, description: catalog[`tip.${entry.id}`]!,

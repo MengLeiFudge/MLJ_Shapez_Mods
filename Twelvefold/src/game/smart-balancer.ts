@@ -1,5 +1,5 @@
 import { game, patch, vector, type Engine } from "./api.ts";
-import { BUILDINGS, catalogEntry, type BuildingEntry } from "./catalog.ts";
+import { BUILDINGS, type BuildingEntry } from "./catalog.ts";
 import { addMachineComponents, machineOf, setRolePorts } from "./components.ts";
 import { toolbarArtwork } from "./artwork.ts";
 import { isBuildingUnlocked } from "./state.ts";
@@ -68,50 +68,44 @@ function connectedState(root: Engine, tile: Engine, rotation: number, kind: Kind
     return hasLeft ? 1 : 0;
 }
 
-function configure(entity: Engine, entry: BuildingEntry, rotationVariant: number, variant: string): void {
+function configure(entity: Engine, entry: BuildingEntry, rotationVariant: number): void {
     const smart = entity.components.TwelvefoldSmartBalancer as SmartBalancerComponent, mirror = rotationVariant % 2;
-    if (smart.variant === variant && smart.mirror === mirror) return;
-    const ports = catalogEntry(entry.metaId, variant)!, machine = machineOf(entity)!;
-    if (!smart.variant) machine.configure(entry.id, ports.inputs.length, ports.outputs.length);
+    if (smart.variant === "default" && smart.mirror === mirror) return;
+    const machine = machineOf(entity)!;
+    if (!smart.variant) machine.configure(entry.id, entry.inputs.length, entry.outputs.length);
     // 邻接外观更新不重建实际端口；镜像时保留原槽位上的物品和出料进度。
     const pending = entity.components.ItemEjector.slots.map((slot: Engine) => ({ item: slot.item, lastItem: slot.lastItem, progress: slot.progress }));
-    setRolePorts(entity, ports, mirror);
+    setRolePorts(entity, entry, mirror);
     entity.components.ItemEjector.slots.forEach((slot: Engine, index: number) => { if (pending[index]) Object.assign(slot, pending[index]) });
     entity.components.BeltUnderlays.underlays = [{ pos: vector(0, 0), direction: game.enumDirection.top }];
-    smart.variant = variant; smart.mirror = mirror;
+    smart.variant = "default"; smart.mirror = mirror;
 }
 
 function registerSmartBalancer(mod: Engine, entry: BuildingEntry): void {
     const kind = entry.id as Kind;
-    const legacySprite = (method: string, mirror: number): Engine => game.gMetaBuildingRegistry.findById("balancer")[method](mirror, kind === "merge" ? "merger" : "splitter");
     class MetaSmartBalancer extends game.ModMetaBuilding {
         constructor() { super(entry.metaId) }
         static getAllVariantCombinations(): Engine[] {
-            // 最低位保留旧镜像编号，其余位记录 SI 外观，不改变旧档的槽位索引。
+            // 旧twoPorts编号仅供载入识别，载入前统一转为default，不进入当前工具目录。
             return ["default", "twoPorts"].flatMap(variant => Array.from({ length: variant === "default" ? 10 : 2 }, (_, rotationVariant) => ({ variant, rotationVariant, name: entry.key, description: entry.tip })));
         }
         getLayer(): string { return "regular" }
         getDimensions(): Engine { return vector(1, 1) }
         getIsUnlocked(root: Engine): boolean { return isBuildingUnlocked(root, kind) }
-        getAvailableVariants(root: Engine): string[] { return this.getIsUnlocked(root) ? ["default", "twoPorts"] : [] }
+        getAvailableVariants(root: Engine): string[] { return this.getIsUnlocked(root) ? ["default"] : [] }
         getAdditionalStatistics(root: Engine): string[][] {
             return game.gMetaBuildingRegistry.findById("balancer").getAdditionalStatistics(root, kind === "merge" ? "merger" : "splitter");
         }
         getSilhouetteColor(): string { return "#b6c4df" }
-        getSpecialOverlayRenderMatrix(rotation: number, rotationVariant: number, variant: string, entity: Engine): Engine {
-            if (variant === "twoPorts") return game.gMetaBuildingRegistry.findById("balancer").getSpecialOverlayRenderMatrix(rotation, rotationVariant, kind === "merge" ? "merger" : "splitter", entity);
+        getSpecialOverlayRenderMatrix(rotation: number, rotationVariant: number, _variant: string, _entity: Engine): Engine {
             return matrices[kind][stateOf(rotationVariant)]![rotation];
         }
-        getSprite(rotationVariant = 0, variant = "default"): Engine {
-            return variant === "twoPorts" ? legacySprite("getSprite", rotationVariant) : game.Loader.getSprite(spritePath(kind, stateOf(rotationVariant)));
-        }
-        getPreviewSprite(rotationVariant = 0, variant = "default"): Engine { return this.getSprite(rotationVariant, variant) }
-        getBlueprintSprite(rotationVariant = 0, variant = "default"): Engine {
-            return variant === "twoPorts" ? legacySprite("getBlueprintSprite", rotationVariant) : game.Loader.getSprite(spritePath(kind, stateOf(rotationVariant), true));
-        }
-        computeOptimalDirectionAndRotationVariantAtTile({ root, tile, rotation, variant }: Engine): Engine {
+        getSprite(rotationVariant = 0, _variant = "default"): Engine { return game.Loader.getSprite(spritePath(kind, stateOf(rotationVariant))) }
+        getPreviewSprite(_rotationVariant = 0, _variant = "default"): Engine { return game.Loader.getSprite(spritePath(kind, 3)) }
+        getBlueprintSprite(rotationVariant = 0, _variant = "default"): Engine { return game.Loader.getSprite(spritePath(kind, stateOf(rotationVariant), true)) }
+        computeOptimalDirectionAndRotationVariantAtTile({ root, tile, rotation }: Engine): Engine {
             const mirror = root.hud.parts.buildingPlacer.twelvefoldMirror ?? 0;
-            return { rotation, rotationVariant: (variant === "default" ? 2 * connectedState(root, tile, rotation, kind) : 0) + mirror };
+            return { rotation, rotationVariant: 2 * connectedState(root, tile, rotation, kind) + mirror };
         }
         setupEntityComponents(entity: Engine): void {
             addMachineComponents(entity);
@@ -120,7 +114,7 @@ function registerSmartBalancer(mod: Engine, entry: BuildingEntry): void {
             entity.addComponent(processor);
             const smart = new SmartBalancerComponent(); smart.processor = processor; entity.addComponent(smart);
         }
-        updateVariants(entity: Engine, rotationVariant: number, variant: string): void { configure(entity, entry, rotationVariant, variant) }
+        updateVariants(entity: Engine, rotationVariant: number, _variant: string): void { configure(entity, entry, rotationVariant) }
     }
     mod.modInterface.registerNewBuilding({ metaClass: MetaSmartBalancer, buildingIconBase64: toolbarArtwork(entry) });
     for (let state = 0; state < states.length; state++) {

@@ -144,11 +144,6 @@ export const LEGACY_CIRCUITS: readonly BuildingEntry[] = [
 }));
 export function catalogEntry(metaId: string, variant: string): BuildingEntry | undefined {
     if (metaId === "miner") variant = "default";
-    if ((metaId === "tf_logistics_merge" || metaId === "tf_logistics_split") && variant === "twoPorts") {
-        const entry = BUILDINGS.find(entry => entry.metaId === metaId)!;
-        return { ...entry, variant, tip: `tip.${entry.id}Two`, label: entry.id === "merge" ? "2→1" : "1→2",
-            inputs: entry.inputs.filter(port => port.side !== "left"), outputs: entry.outputs.filter(port => port.side !== "left") };
-    }
     if (metaId === "transistor" && variant === "mirrored") variant = "default";
     return [...BUILDINGS, ...LEGACY_CIRCUITS].find(entry => entry.metaId === metaId && entry.variant === variant);
 }

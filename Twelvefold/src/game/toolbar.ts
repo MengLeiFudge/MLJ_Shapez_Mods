@@ -57,10 +57,7 @@ export class TwelvefoldToolbar extends game.BaseHUDPart {
     }
     private blocked(): boolean { return this.root.hud.hasBlockingOverlayOpen() || this.root.camera.getIsMapOverlayActive() }
     private available(ids: readonly string[]): BuildingEntry[] {
-        return ids.flatMap(id => {
-            const entry = BUILDING_BY_ID.get(id)!;
-            return [entry, ...(["merge", "split"].includes(id) ? [catalogEntry(entry.metaId, "twoPorts")!] : [])];
-        }).filter(entry => {
+        return ids.map(id => BUILDING_BY_ID.get(id)!).filter(entry => {
             const meta = metaFor(entry), variant = entry.id === "miner" ? "chainable" : entry.variant;
             return isBuildingUnlocked(this.root, entry.id) && meta.getIsUnlocked(this.root) && !this.root.gameMode.isBuildingExcluded(meta.constructor) && meta.getAvailableVariants(this.root).includes(variant);
         });
@@ -110,7 +107,7 @@ export class TwelvefoldToolbar extends game.BaseHUDPart {
         }
         placer.preferredVariants[entry.metaId] = variant;
         this.root.hud.signals.buildingSelectedForPlacement.dispatch(meta);
-        // 相同 meta 的 TrackedState 不通知；导线、隧道和两口合分流仍须显式切换。
+        // 相同meta的TrackedState不通知；导线与隧道仍须显式切换。
         if (placer.currentVariant.get() !== variant) { placer.currentVariant.set(variant); placer.onSelectedMetaBuildingChanged(meta) }
         this.layout = "";
     }

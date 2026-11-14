@@ -30,20 +30,30 @@ function migrateColors(value: Engine, foldColors: boolean): Engine {
     return Object.fromEntries(Object.entries(value).map(([key, field]) => [key, key === "TwelvefoldCircuit" ? field : migrateColors(field, foldColors)]));
 }
 
-/** 仅替换建筑编号，保留位置、镜像、原生出口物料和地下队列。 */
+/** 载入时将旧物流转为当前机器，保留位置、镜像和已有物料；新增端口从空槽开始。 */
 function migrateLogistics(entity: Engine): Engine {
     const map = entity.components.StaticMapEntity, data = game.getBuildingDataFromCode(map.code);
     if (!data) return entity;
-    let code = map.code;
-    if (data.metaClass === game.MetaBalancerBuilding && ["merger", "splitter"].includes(data.variant)) {
-        const kind = data.variant === "merger" ? "merge" : "split";
-        code = game.getCodeFromBuildingData(game.gMetaBuildingRegistry.findById(`tf_logistics_${kind}`), "twoPorts", data.rotationVariant ?? 0);
-    } else if (data.metaClass === game.MetaUndergroundBeltBuilding && ["default", "tier2"].includes(data.variant)) {
+    let code = map.code, kind: "merge" | "split" | undefined;
+    if (data.metaClass === game.MetaBalancerBuilding && ["merger", "splitter"].includes(data.variant)) kind = data.variant === "merger" ? "merge" : "split";
+    else if (["tf_logistics_merge", "tf_logistics_split"].includes(data.metaInstance.getId()) && data.variant === "twoPorts") kind = data.metaInstance.getId() === "tf_logistics_merge" ? "merge" : "split";
+    if (kind) code = game.getCodeFromBuildingData(game.gMetaBuildingRegistry.findById(`tf_logistics_${kind}`), "default", (data.rotationVariant ?? 0) % 2);
+    else if (data.metaClass === game.MetaUndergroundBeltBuilding && ["default", "tier2"].includes(data.variant)) {
         code = game.getCodeFromBuildingData(data.metaInstance, data.variant === "tier2" ? "twelvefoldSmart2" : "twelvefoldSmart", data.rotationVariant);
     } else if (data.metaClass === game.MetaMinerBuilding && data.variant !== "chainable") {
         code = game.getCodeFromBuildingData(data.metaInstance, "chainable", 0);
     }
-    return code === map.code ? entity : { ...entity, components: { ...entity.components, StaticMapEntity: { ...map, code } } };
+    if (code === map.code) return entity;
+    const components = { ...entity.components, StaticMapEntity: { ...map, code } };
+    if (kind) {
+        const inputs = kind === "merge" ? 3 : 1, outputs = kind === "split" ? 3 : 1, machine = components.TwelvefoldMachine;
+        if (machine) components.TwelvefoldMachine = { ...machine,
+            inputs: Array.from({ length: inputs }, (_, index) => machine.inputs[index] ?? null),
+            outputs: Array.from({ length: outputs }, (_, index) => machine.outputs[index] ?? null) };
+        const ejector = components.ItemEjector;
+        if (ejector) components.ItemEjector = { ...ejector, slots: Array.from({ length: outputs }, (_, index) => ejector.slots[index] ?? { item: null, progress: 0 }) };
+    }
+    return { ...entity, components };
 }
 
 /** 先迁移物流并清除已退出目录的实体，再交给原版载入；原存档对象和磁盘文件不修改。 */

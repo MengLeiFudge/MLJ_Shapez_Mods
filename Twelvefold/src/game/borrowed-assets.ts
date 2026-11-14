@@ -69,12 +69,18 @@ import mergeIcon from "../../assets/twelvefold/merge-icon.png";
 import splitIcon from "../../assets/twelvefold/split-icon.png";
 import mergerIcon from "../../assets/twelvefold/merger-icon.png";
 import splitterIcon from "../../assets/twelvefold/splitter-icon.png";
-import tunnel0 from "../../assets/industries/smart-tunnel-0.png";
-import tunnel1 from "../../assets/industries/smart-tunnel-1.png";
-import tunnel2 from "../../assets/industries/smart-tunnel-2.png";
-import tunnel3 from "../../assets/industries/smart-tunnel-3.png";
-import tunnel4 from "../../assets/industries/smart-tunnel-4.png";
-import tunnel5 from "../../assets/industries/smart-tunnel-5.png";
+import tunnel0 from "../../assets/smart-tunnel/tier1-0.png";
+import tunnel1 from "../../assets/smart-tunnel/tier1-1.png";
+import tunnel2 from "../../assets/smart-tunnel/tier1-2.png";
+import tunnel3 from "../../assets/smart-tunnel/tier1-3.png";
+import tunnel4 from "../../assets/smart-tunnel/tier1-4.png";
+import tunnel5 from "../../assets/smart-tunnel/tier1-5.png";
+import tierTwoTunnel0 from "../../assets/smart-tunnel/tier2-0.png";
+import tierTwoTunnel1 from "../../assets/smart-tunnel/tier2-1.png";
+import tierTwoTunnel2 from "../../assets/smart-tunnel/tier2-2.png";
+import tierTwoTunnel3 from "../../assets/smart-tunnel/tier2-3.png";
+import tierTwoTunnel4 from "../../assets/smart-tunnel/tier2-4.png";
+import tierTwoTunnel5 from "../../assets/smart-tunnel/tier2-5.png";
 import tunnelBlueprint0 from "../../assets/industries/smart-tunnel-0-blueprint.png";
 import tunnelBlueprint1 from "../../assets/industries/smart-tunnel-1-blueprint.png";
 import tunnelBlueprint2 from "../../assets/industries/smart-tunnel-2-blueprint.png";
@@ -165,7 +171,7 @@ import legacyVerticesBlueprint from "../../assets/twelvefold/legacy_maskVertices
 import legacyGeometry from "../../assets/twelvefold/legacy_makeGeometry.png";
 import legacyGeometryBlueprint from "../../assets/twelvefold/legacy_makeGeometry-blueprint.png";
 
-export const SMART_TUNNEL_SPRITES = [tunnel0, tunnel1, tunnel2, tunnel3, tunnel4, tunnel5] as const;
+export const SMART_TUNNEL_SPRITES = [[tunnel0, tunnel1, tunnel2, tunnel3, tunnel4, tunnel5], [tierTwoTunnel0, tierTwoTunnel1, tierTwoTunnel2, tierTwoTunnel3, tierTwoTunnel4, tierTwoTunnel5]] as const;
 export const SMART_TUNNEL_BLUEPRINTS = [tunnelBlueprint0, tunnelBlueprint1, tunnelBlueprint2, tunnelBlueprint3, tunnelBlueprint4, tunnelBlueprint5] as const;
 
 /** 原版、参考模组与按端口适配的贴图分别记录来源；菜单只取独立图标。 */

@@ -166,11 +166,11 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 
 目标II直接复用既有`twelvefold/target2.png`及蓝图，来源仍为原版`constant_signal.png`，不重绘机身或接口。第一读取器沿用圆内R，第二读取器沿用原R／II局部标识。菜单图标在`catalog-icons.ts`明确登记，第二台沿用第一台圆框、原版灰蓝填充和描边，只增加小号II；不引入通用绘图分支。
 
-## 建筑接法图（0.6.2）
+## 建筑接法图（0.6.2，历史；0.6.6起由引擎场景PNG替代）
 
 `vanilla/belt.png`、`balancer-merger.png`、`balancer-splitter.png`均为144×144原版PNG，逐字节复制自上述shapez 1.5.6图集提取目录`.codex/reference/shapez/sprites/buildings/`中的`belt_top.png`、`balancer-merger.png`、`balancer-splitter.png`。前者用于用途图的传送带，后二者只用于两口兼容变体的实际机身。
 
-生成入口为`src/game/tutorials.ts`的`installTutorials`：使用48像素一格的浅色网格，按`catalog.ts`的输入、输出和信号端口坐标放置已登记PNG；传送带按进出方向旋转，导线接到实际信号口。智能隧道使用既有SI素材和与实体相同的II角标；超链接组合已有三件机身。构建时内嵌PNG，注册时仅拼装SVG，无外部下载，不启动游戏或运行加工样例。当前目录50个自定义建筑、两种智能隧道及两口合分流的两种兼容变体均注册用途图。
+生成入口为`src/game/tutorials.ts`的`installTutorials`：使用48像素一格的浅色网格，按`catalog.ts`的输入、输出和信号端口坐标放置已登记PNG；传送带按进出方向旋转，导线接到实际信号口。智能隧道使用既有SI素材和与实体相同的II角标；超链接组合已有三件机身。构建时内嵌PNG，注册时仅拼装SVG，无外部下载，不启动游戏或运行加工样例。当时目录的50个自定义建筑、两种智能隧道及两口兼容变体均注册用途图。0.6.6起当前目录不再提供两口形态，旧机器读档时转换为新机；用途图改为下文的引擎场景PNG。
 
 新增建筑的完整要求见[建筑规范](../BUILDING-STANDARDS.md)。
 
@@ -188,3 +188,11 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 | corner-blueprint.png | sprites/blueprints/wire_tunnel-turn.png | 1960/935/87/86 | 55/54 |
 
 `straight-tutorial.png`、`corner-tutorial.png`分别原样取自模块4233、5785，600×600，展示真实通路和封闭面。通过原版addVariantToExistingBuilding注册建筑、蓝图和用途图；主栏沿用原版wire_tunnel系列图标，右侧变体显示实际建筑图。连接方式参考Wires+的forward上下通、turn下右通，由`src/game/wire-tunnels.ts`按原版网络结构接入，旋转只变换方向；无需Wires+的自定义组件。
+
+## 引擎场景用途图与两级隧道（0.6.6）
+
+`tutorials/*.png`合计52张，覆盖当前50个自定义建筑及两级智能隧道。由`tools/render-scenes.mjs`读取本机原版1.5.6引擎与HQ图集、捆绑当前模组的实际注册和系统，通过`tools/scene-renderer.ts`构建原版GameRoot、实体管理、地图和系统管理器。`tools/usage-scenes.json`记录格子、朝向、信号、来料时刻及截取时间；场景实际运行输送、加工和电路，最后调用原版地图、传送带物品、实体及导线绘图导出。每格96像素，四周留半格，物品保持原版尺寸，多路使用不同图形并疏放。隧道采用紧凑横向构图，游戏内只注册成品PNG，不执行此工具。
+
+复现命令及参数见[场景导出说明](../tools/README.md)。本地原版资源来自上文Steam安装，完整引擎与图集只放在忽略的build目录，不随模组打包。原版入口模块不执行；应用设置、离线时钟和无选择状态由工具提供，输送与加工仍运行真实系统。Wires+已有用途图保持原文件。
+
+`smart-tunnel/tier{1,2}-{0..5}.png`共12张192×192机身，基于上文SI六种原图，仅将主体底色由`#d3d7df`换为原版隧道一级`#797a80`、二级`#f0f4fd`，边缘、端口、箭头与投影保留；二级保留II。由`tools/build-smart-tunnel-artwork.py`和Pillow生成，II使用DejaVuSans-Bold 28px、原版轮廓灰。蓝图沿用原SI六图及原二级标识，未改变接口、射程或缓存规则。
