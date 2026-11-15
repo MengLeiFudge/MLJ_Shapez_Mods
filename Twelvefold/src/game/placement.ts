@@ -7,7 +7,7 @@ function placementEntry(placer: Engine): BuildingEntry | undefined {
     const meta = placer.currentMetaBuilding?.get();
     return meta ? catalogEntry(meta.getId(), placer.currentVariant.get()) : undefined;
 }
-function syncPreview(placer: Engine): void {
+export function syncPlacementPreview(placer: Engine): void {
     const entry = placementEntry(placer), entity = placer.fakeEntity;
     if (!entry || !hasMirror(entry) || !entity?.components.StaticMapEntity) return;
     const mirror = mirrorChangesPorts(entry) ? placer.twelvefoldMirror ?? 0 : 0;
@@ -26,13 +26,13 @@ function flip(root: Engine, vertical: boolean): Engine {
         const meta = game.gMetaBuildingRegistry.findById(opposite.metaId);
         placer.preferredVariants[opposite.metaId] = opposite.variant;
         root.hud.signals.buildingSelectedForPlacement.dispatch(meta);
-        syncPreview(placer); return game.STOP_PROPAGATION;
+        syncPlacementPreview(placer); return game.STOP_PROPAGATION;
     }
     if (entry.machine?.operation === "rotate") return game.STOP_PROPAGATION;
     if (hasMirror(entry) && mirrorChangesPorts(entry)) placer.twelvefoldMirror = 1 - (placer.twelvefoldMirror ?? 0);
     // 镜像位表示局部左右反射；角度同时反向，才能始终沿屏幕的 H/V 轴翻转。
     placer.currentBaseRotation = ((vertical ? 180 : 0) - placer.currentBaseRotation + 360) % 360;
-    syncPreview(placer); return game.STOP_PROPAGATION;
+    syncPlacementPreview(placer); return game.STOP_PROPAGATION;
 }
 /** 原版已有的镜像使用原编号，统一放到 rotationVariant，不增加快捷栏项目。 */
 function installExistingMirrors(mod: Engine, owner: Engine, variants: Record<string, string>): void {
@@ -148,7 +148,7 @@ export function installPlacement(mod: Engine): void {
         mod.modInterface.registerIngameKeybinding({ id: `twelvefold_flip_${suffix}`, keyCode: code, translation: text(null, `toolbar.${key}`), handler: (root: Engine) => flip(root, vertical) });
     }
     patch(mod, game.HUDBuildingPlacerLogic, "onSelectedMetaBuildingChanged", function (original, args) {
-        const result = original(...args); syncPreview(this); return result;
+        const result = original(...args); syncPlacementPreview(this); return result;
     });
     patch(mod, game.HUDBuildingPlacerLogic, "startPipette", function (original, args) {
         const root = this.root, position = root.app.mousePosition;
@@ -163,6 +163,6 @@ export function installPlacement(mod: Engine): void {
         this.preferredVariants[entry.metaId] = data.variant;
         root.hud.signals.buildingSelectedForPlacement.dispatch(data.metaInstance);
         this.currentVariant.set(data.variant); this.currentBaseRotation = entity.components.StaticMapEntity.rotation;
-        syncPreview(this);
+        syncPlacementPreview(this);
     });
 }

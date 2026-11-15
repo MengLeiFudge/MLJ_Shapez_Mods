@@ -1,9 +1,12 @@
 import { game, patch, type Engine } from "./api.ts";
-import { BUILDING_BY_ID, CLASSIC_GROUPS, SHARED_TOOLS, catalogEntry, isCircuitRelated, type BuildingEntry, type ToolbarGroup } from "./catalog.ts";
+import { BUILDING_BY_ID, CLASSIC_GROUPS, SHARED_TOOLS, catalogEntry, isCircuitRelated, mirrorChangesPorts, type BuildingEntry, type ToolbarGroup } from "./catalog.ts";
 import { toolbarArtwork, hasVariantIcon } from "./artwork.ts";
 import { isBuildingUnlocked } from "./state.ts";
 import { buildingName, buildingDescription, text } from "../i18n/index.ts";
 import { CIRCUIT_BADGE_URI } from "./circuit-badge.ts";
+import { syncPlacementPreview } from "./placement.ts";
+
+interface ToolbarVariant { entry: BuildingEntry; mirror: number }
 
 export const TOOLBAR_CSS = `
 .twelvefold-toolbar{z-index:330;pointer-events:auto}
@@ -66,8 +69,13 @@ export class TwelvefoldToolbar extends game.BaseHUDPart {
         const placer = this.root.hud.parts.buildingPlacer, meta = placer.currentMetaBuilding?.get();
         return meta ? catalogEntry(meta.getId(), placer.currentVariant.get()) : undefined;
     }
+    private currentMirror(entry: BuildingEntry): number { return mirrorChangesPorts(entry) ? this.root.hud.parts.buildingPlacer.twelvefoldMirror ?? 0 : 0 }
     private groups(): readonly ToolbarGroup[] { return CLASSIC_GROUPS[this.root.currentLayer as "regular" | "wires"] }
     private groupFor(entry: BuildingEntry): ToolbarGroup | undefined { return this.groups().find(group => group.buildings.includes(entry.id)) }
+    /** 只展开同机实际使用的镜像位；独立正反转及自动邻接外观沿用原目录。 */
+    private variants(current: BuildingEntry): ToolbarVariant[] {
+        return this.available(this.groupFor(current)?.buildings ?? [current.id]).flatMap(entry => mirrorChangesPorts(entry) ? [{ entry, mirror: 0 }, { entry, mirror: 1 }] : [{ entry, mirror: 0 }]);
+    }
     private nextGroup(): Engine {
         if (this.blocked()) return;
         const groups = this.groups().filter(group => this.available(group.buildings).length);
@@ -84,22 +92,24 @@ export class TwelvefoldToolbar extends game.BaseHUDPart {
     }
     private choose(entry: BuildingEntry): void {
         const current = this.current();
-        if (current && entryId(current) === entryId(entry)) this.cancel(); else this.select(entry);
+        if (current && entryId(current) === entryId(entry) && this.currentMirror(current) === 0) this.cancel(); else this.select(entry);
     }
     cycle(): Engine {
         if (this.blocked()) return;
         const current = this.current();
         if (!current) return game.STOP_PROPAGATION;
-        const group = this.groupFor(current), entries = this.available(group?.buildings ?? [current.id]);
-        if (!entries.length) return game.STOP_PROPAGATION;
-        const index = entries.findIndex(entry => entryId(entry) === entryId(current));
+        const variants = this.variants(current), mirror = this.currentMirror(current);
+        if (!variants.length) return game.STOP_PROPAGATION;
+        const index = variants.findIndex(option => entryId(option.entry) === entryId(current) && option.mirror === mirror);
         const step = this.root.keyMapper.getBinding(game.KEYMAPPINGS.placement.rotateInverseModifier).pressed ? -1 : 1;
-        this.select(entries[(index + step + entries.length) % entries.length]!);
+        const next = variants[(index + step + variants.length) % variants.length]!;
+        this.select(next.entry, next.mirror);
         return game.STOP_PROPAGATION;
     }
-    select(entry: BuildingEntry): void {
+    select(entry: BuildingEntry, mirror = 0): void {
         const placer = this.root.hud.parts.buildingPlacer, meta = metaFor(entry);
         const variant = entry.id === "miner" ? "chainable" : entry.variant;
+        placer.twelvefoldMirror = mirror;
         const layer = meta.getLayer();
         if (!(entry.placementLayers?.includes(this.root.currentLayer) ?? this.root.currentLayer === layer)) {
             this.root.currentLayer = layer;
@@ -109,6 +119,7 @@ export class TwelvefoldToolbar extends game.BaseHUDPart {
         this.root.hud.signals.buildingSelectedForPlacement.dispatch(meta);
         // 相同meta的TrackedState不通知；导线与隧道仍须显式切换。
         if (placer.currentVariant.get() !== variant) { placer.currentVariant.set(variant); placer.onSelectedMetaBuildingChanged(meta) }
+        syncPlacementPreview(placer);
         this.layout = "";
     }
     cancel(): Engine {
@@ -123,8 +134,9 @@ export class TwelvefoldToolbar extends game.BaseHUDPart {
         const group = this.groupFor(entry);
         return group ? this.keyLabel(group.digit) : (SHARED_TOOLS as readonly string[]).includes(entry.id) ? this.sharedKey(entry) : "";
     }
-    private name(entry: BuildingEntry): string {
-        return entry.machine?.operation === "rotate" ? `${text(this.root, "machine.rotate")} ${entry.label}` : buildingName(this.root, entry);
+    private name(entry: BuildingEntry, mirror = 0): string {
+        const name = entry.machine?.operation === "rotate" ? `${text(this.root, "machine.rotate")} ${entry.label}` : buildingName(this.root, entry);
+        return mirror ? `${name} · ${text(this.root, "toolbar.mirrored")}` : name;
     }
     private button(parent: HTMLElement, entry: BuildingEntry, key: string, handler: () => void): HTMLButtonElement {
         const label = `${this.name(entry)} [${key}]`;
@@ -145,20 +157,22 @@ export class TwelvefoldToolbar extends game.BaseHUDPart {
         if (!container) return;
         container.replaceChildren();
         const selected = this.current(); if (!selected) return;
-        const group = this.groupFor(selected), entries = this.available(group?.buildings ?? [selected.id]);
-        if (entries.length < 2) return;
+        const variants = this.variants(selected), selectedMirror = this.currentMirror(selected);
+        if (variants.length < 2) return;
         const title = document.createElement("div"); title.className = "explanation";
         const hint = document.createElement("code"); hint.className = "keybinding"; hint.textContent = this.root.keyMapper.getBindingById("twelvefold_cycle").getKeyCodeString();
         title.innerHTML = game.T.ingame.buildingPlacement.cycleBuildingVariants.replace("<key>", hint.outerHTML); container.appendChild(title);
         const list = document.createElement("div"); list.className = "variants"; container.appendChild(list);
-        for (const entry of entries) {
-            const button = document.createElement("button"); button.type = "button"; button.className = "variant"; button.classList.toggle("active", entryId(entry) === entryId(selected));
-            button.title = `${this.name(entry)} — ${buildingDescription(this.root, entry)}`; button.setAttribute("aria-label", this.name(entry));
-            const label = document.createElement("span"); label.className = "label"; label.textContent = this.name(entry); button.appendChild(label);
+        for (const { entry, mirror } of variants) {
+            const button = document.createElement("button"); button.type = "button"; button.className = "variant";
+            button.classList.toggle("active", entryId(entry) === entryId(selected) && mirror === selectedMirror);
+            const name = this.name(entry, mirror);
+            button.title = `${name} — ${buildingDescription(this.root, entry)}`; button.setAttribute("aria-label", name);
+            const label = document.createElement("span"); label.className = "label"; label.textContent = name; button.appendChild(label);
             const meta = metaFor(entry), size = meta.getDimensions(entry.variant), icon = document.createElement("span"); icon.className = "iconWrap";
             icon.dataset.tileW = String(size.x); icon.dataset.tileH = String(size.y);
-            icon.innerHTML = meta.getPreviewSprite(0, entry.variant).getAsHTML(64 * size.x, 64 * size.y); button.appendChild(icon);
-            button.onclick = () => this.select(entry);
+            icon.innerHTML = meta.getPreviewSprite(mirror, entry.variant).getAsHTML(64 * size.x, 64 * size.y); button.appendChild(icon);
+            button.onclick = () => this.select(entry, mirror);
             for (const event of ["mousedown", "mouseup", "contextmenu"]) button.addEventListener(event, e => { e.stopPropagation(); if (event === "contextmenu") e.preventDefault() });
             list.appendChild(button);
         }
@@ -169,7 +183,7 @@ export class TwelvefoldToolbar extends game.BaseHUDPart {
         this.element.hidden = this.root.camera.getIsMapOverlayActive();
         const selected = this.current(), groups = this.groups().map(group => ({ group, entries: this.available(group.buildings) })).filter(({ entries }) => entries.length);
         const shared = this.available(SHARED_TOOLS);
-        const layout = `${this.root.currentLayer}|${selected && entryId(selected)}|${groups.map(({ group, entries }) => `${group.digit}:${entries.map(entryId).join(",")}`).join(";")}|${shared.map(entryId).join(",")}`;
+        const layout = `${this.root.currentLayer}|${selected ? `${entryId(selected)}/${this.currentMirror(selected)}` : ""}|${groups.map(({ group, entries }) => `${group.digit}:${entries.map(entryId).join(",")}`).join(";")}|${shared.map(entryId).join(",")}`;
         if (layout !== this.layout) {
             this.layout = layout; this.primary.replaceChildren(); this.secondary.replaceChildren(); this.groupButtons.clear(); this.sharedButtons.clear();
             for (const { group, entries } of groups) {
