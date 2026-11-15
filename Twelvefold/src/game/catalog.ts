@@ -111,7 +111,7 @@ const machine = (spec: MachineSpec): BuildingEntry => {
 /** 工具栏、注册、端口、解锁和资源均只消费这份目录。原版建筑的实际组件仍归游戏所有。 */
 export const BUILDINGS: readonly BuildingEntry[] = [
     native("belt", "belt"), native("balancer", "balancer", "default", 2),
-    native("tunnel1", "underground_belt", "twelvefoldSmart"), native("tunnel2", "underground_belt", "twelvefoldSmart2"), { ...native("storage", "storage", "default", 2), height: 2 }, native("miner", "miner"),
+    native("tunnel1", "underground_belt", "twelvefoldSmart"), native("tunnel2", "underground_belt", "twelvefoldSmart2"), { ...native("storage", "storage", "default", 2), height: 2 }, native("miner", "miner", "chainable"),
     native("itemProducer", "item_producer"),
     { ...native("trash", "trash"), outputs: [], label: "×" },
     native("wire", "wire", "default", 1, 3), native("wireSecond", "wire", "second", 1, 3), native("wireTunnel", "wire_tunnel", "default", 1, 3),
@@ -143,7 +143,7 @@ export const LEGACY_CIRCUITS: readonly BuildingEntry[] = [
     signals: [...spec.inputs.map((role, i) => port(role, "bottom", i)), ...spec.outputs.map((role, i) => port(role, "top", i))],
 }));
 export function catalogEntry(metaId: string, variant: string): BuildingEntry | undefined {
-    if (metaId === "miner") variant = "default";
+    if (metaId === "miner") variant = "chainable";
     if (metaId === "transistor" && variant === "mirrored") variant = "default";
     return [...BUILDINGS, ...LEGACY_CIRCUITS].find(entry => entry.metaId === metaId && entry.variant === variant);
 }

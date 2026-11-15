@@ -146,9 +146,11 @@ function render(scene: Scene): HTMLCanvasElement {
         root.entityMgr.update(); root.systemMgr.update();
     }
     const canvas = document.createElement('canvas'), tilePixels = 96, scale = tilePixels / 32;
-    canvas.width = (scene.columns + 1) * tilePixels; canvas.height = (scene.rows + 1) * tilePixels;
-    const context = canvas.getContext('2d')!; context.scale(scale, scale); context.translate(16, 16);
-    const params = new game.DrawParameters({ context, visibleRect: new game.Rectangle(-16, -16, (scene.columns + 1) * 32, (scene.rows + 1) * 32), desiredAtlasScale: .75, root, zoomLevel: scale });
+    // 原版用途框为正方形；居中补足画布，保持横竖格距一致。
+    const side = Math.max(scene.columns, scene.rows) + 1, paddingX = (side - scene.columns) * 16, paddingY = (side - scene.rows) * 16;
+    canvas.width = canvas.height = side * tilePixels;
+    const context = canvas.getContext('2d')!; context.scale(scale, scale); context.translate(paddingX, paddingY);
+    const params = new game.DrawParameters({ context, visibleRect: new game.Rectangle(-paddingX, -paddingY, side * 32, side * 32), desiredAtlasScale: .75, root, zoomLevel: scale });
     root.map.drawBackground(params); root.systemMgr.systems.belt.drawBeltItems(params); root.map.drawForeground(params);
     if (scene.layer === 'wires') root.map.drawWiresForegroundLayer(params);
     root.signals.aboutToDestruct.dispatch();

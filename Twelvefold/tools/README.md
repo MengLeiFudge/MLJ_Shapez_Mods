@@ -12,13 +12,13 @@ node Twelvefold/tools/render-scenes.mjs
 
 打开 `http://127.0.0.1:4319/`，点击“生成用途图”。本机服务25分钟后关闭，也可在终端按Ctrl+C结束。生成器读取[usage-scenes.json](usage-scenes.json)，依次放置实体、以60Hz运行到指定时刻，再用原版地图及物品绘图导出。PNG写入 `Twelvefold/assets/tutorials/`，全量成功后更新该目录的 `index.ts`；游戏内只嵌入成品PNG。
 
-本地输入默认取本机Steam的 `D:\Steam\steamapps\common\shapez.io\resources\app.asar`（WSL路径）以及 `.codex/reference/shapez/bundle.js`、`atlas.json`。安装位置不同时用环境变量 `SHAPEZ_ARCHIVE`、`SHAPEZ_SOURCE` 指定实际文件。原版源码必须是当前核对过的1.5.6格式；入口不匹配时停止。原版引擎与完整图集只写入忽略目录 `build/twelvefold-scenes/`，不加入模组发行包。
+本地输入默认取本机Steam的 `D:\Steam\steamapps\common\shapez.io\resources\app.asar`（WSL路径）以及 `.codex/reference/shapez/bundle.js`。安装或参考文件位置不同时，用环境变量 `SHAPEZ_ARCHIVE`、`SHAPEZ_SOURCE` 指定实际文件；`atlas.json`始终从所选`bundle.js`同目录读取。原版源码必须是当前核对过的1.5.6格式；入口不匹配时停止。原版引擎与完整图集只写入忽略目录 `build/twelvefold-scenes/`，不加入模组发行包。
 
 可用现有Playwright CLI及其Chromium打开上述本地页面并点击生成；无需给项目添加浏览器依赖。`?scene=crossing`只重画一张，不覆盖场景清单和导入表。新增目录建筑时可用 `?defaults=1`从当前 `catalog.ts`生成默认接法并重建全部配置，再调整JSON构图。`node Twelvefold/tools/render-scenes.mjs --prepare`只更新页面及脚本，不启动服务。
 
 ## 参数
 
-`usage-scenes.json`是场景数组。格子A1为左上角，列为A–Z，行从1开始；建筑格子表示实际占地原点。画布四周额外保留半格，避免边缘物料被截掉。
+`usage-scenes.json`是场景数组。格子A1为左上角，列为A–Z，行从1开始；建筑格子表示实际占地原点。导出画布为正方形，边长按场景较长的一边加一格计算；场景居中，四周至少半格，横竖均为每格96像素，避免介绍框拉伸网格或裁掉边缘物料。
 
 | 字段 | 含义 |
 | --- | --- |
@@ -41,4 +41,4 @@ node Twelvefold/tools/render-scenes.mjs
 python3 Twelvefold/tools/build-smart-tunnel-artwork.py
 ```
 
-依赖现有Pillow。读取 `assets/industries/smart-tunnel-{0..5}.png` 的六种SI机身，仅将主体底色换为原版一级灰色 `(121,122,128)`、二级白色 `(240,244,253)`；保留箭头、蓝绿端口、外轮廓与投影，二级沿用II标识。写入 `assets/smart-tunnel/tier{1,2}-{0..5}.png`。原图及作者见[素材来源](../assets/SOURCES.md)。
+依赖现有Pillow。读取 `assets/industries/smart-tunnel-{0..5}.png` 的六种SI机身，将主体底色换为原版一级灰色 `(121,122,128)`、二级白色 `(240,244,253)`。底色邻域内与轮廓混合的抗锯齿像素，按原混合比例同步换色；保留箭头、蓝绿端口、外轮廓、透明度与投影。两级均使用纯机身；实体通过灰白底色区分，蓝图复用原SI六图。写入 `assets/smart-tunnel/tier{1,2}-{0..5}.png`。原图及作者见[素材来源](../assets/SOURCES.md)。

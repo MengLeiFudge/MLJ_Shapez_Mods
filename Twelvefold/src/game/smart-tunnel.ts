@@ -116,15 +116,13 @@ export function installSmartTunnel(mod: Engine): void {
         game.globalConfig.undergroundBeltMaxTilesByTier[tier] = RANGES[index];
         game.enumUndergroundBeltVariantToTier[variant] = tier;
         mod.modInterface.addVariantToExistingBuilding(owner, variant, {
-            name: `Smart tunnel ${index + 1}`, description: `Range: ${RANGES[index]} tiles.`,
             rotationVariants: [0, 1, 2, 3, 4, 5], dimensions: vector(1, 1), isUnlocked: () => true,
         });
     }
     for (const tier of [2, 3]) for (let rotation = 0; rotation < 6; rotation++) {
         for (const blueprint of [false, true]) {
             const source = blueprint ? SMART_TUNNEL_BLUEPRINTS[rotation]! : SMART_TUNNEL_SPRITES[tier - 2]![rotation]!;
-            const marked = !blueprint || tier === 2 ? source : `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192"><image href="${source}" width="192" height="192"/><text x="160" y="164" text-anchor="end" font-family="sans-serif" font-size="32" font-weight="bold" stroke="#edf1f1" stroke-width="5" paint-order="stroke" fill="#363b47">II</text></svg>`)}`;
-            mod.modInterface.registerSprite(spritePath(rotation, blueprint, tier), marked);
+            mod.modInterface.registerSprite(spritePath(rotation, blueprint, tier), source);
         }
     }
     for (const method of ["getSprite", "getPreviewSprite", "getBlueprintSprite"]) patch(mod, owner, method, function (original, args) {

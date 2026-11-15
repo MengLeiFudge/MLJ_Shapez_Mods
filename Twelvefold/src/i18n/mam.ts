@@ -2,7 +2,7 @@
 export const mamEnglish = {
     "machine.seamCut": "Seam cutter", "machine.seamErase": "Seam eraser", "machine.trimLeft": "Left corner cutter", "machine.trimRight": "Right corner cutter",
     "machine.seepPaint": "Seep painter", "machine.swap": "Swapper", "machine.crossing": "Crossing conveyor",
-    "machine.smartTunnel": "Smart tunnel",
+    "machine.smartTunnel": "Smart tunnel", "machine.smartTunnelTier2": "Smart tunnel Tier II",
     "tip.smartTunnel": "Automatically connects nearby tunnel ends and chooses their ports.",
     "tip.seamCut": "Open a seam along the <strong>top axis</strong>.",
     "tip.seamErase": "Remove the <strong>top seam</strong>.",
@@ -53,7 +53,7 @@ export const mamEnglish = {
 export const mamChinese: Record<keyof typeof mamEnglish, string> = {
     "machine.seamCut": "切缝机", "machine.seamErase": "消缝机", "machine.trimLeft": "角左切机", "machine.trimRight": "角右切机",
     "machine.seepPaint": "渗染机", "machine.swap": "交换机", "machine.crossing": "交叉传送带",
-    "machine.smartTunnel": "智能隧道",
+    "machine.smartTunnel": "智能隧道", "machine.smartTunnelTier2": "二级智能隧道",
     "tip.smartTunnel": "自动连接附近隧道并选择接口。",
     "tip.seamCut": "在<strong>顶部主轴</strong>上切一道缝。",
     "tip.seamErase": "消除<strong>顶部接缝</strong>。",

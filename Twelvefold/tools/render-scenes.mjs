@@ -36,7 +36,7 @@ const loaderId = factories?.elements.findIndex(node => /\.d\(\w+, "MODS"/.test(n
 if (!(loaderId >= 0)) throw new Error('Missing native ModLoader export');
 await writeFile(join(output, 'engine.js'), source.replace(marker, 'window.__shapezRequire = __webpack_require__'));
 await writeFile(join(output, 'atlas.png'), archiveFile('res/atlas0_hq.png'));
-await writeFile(join(output, 'atlas.json'), await readFile(join(project, '.codex/reference/shapez/atlas.json')));
+await writeFile(join(output, 'atlas.json'), await readFile(join(dirname(bundlePath), 'atlas.json')));
 const metadata = JSON.parse(await readFile(join(project, 'Twelvefold/mod.json'), 'utf8'));
 await build({ entryPoints: [join(project, 'Twelvefold/tools/scene-renderer.ts')], outfile: join(output, 'scenes.js'), bundle: true, format: 'iife', target: 'chrome110', loader: { '.png': 'dataurl' }, define: { __MOD_METADATA__: JSON.stringify(metadata) } });
 await writeFile(join(output, 'index.html'), `<!doctype html><meta charset="utf-8"><title>shapez 场景导出</title><button id="export" disabled>生成用途图</button><pre id="status">初始化引擎</pre><div id="images"></div><script>window.assert=(ok,message)=>{if(!ok)throw new Error(message||'Assertion failed')};window.$shapez_registerMod=()=>{};</script><script src="engine.js"></script><script>const context=__shapezRequire(623),keys=context.keys();context.keys=()=>keys.filter(key=>key!=='./main.js');__shapezRequire(${loaderId}).MODS.exposeExports();</script><script src="scenes.js"></script>`);
