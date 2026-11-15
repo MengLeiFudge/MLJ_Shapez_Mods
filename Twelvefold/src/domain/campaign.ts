@@ -25,7 +25,7 @@ const milestones: readonly Milestone[] = [
         ["target1", "target2", "analyzePiece", "analyzeColor", "analyzeSeam"],
         ["simulateRotate", "simulateTrimLeft", "simulateTrimRight", "simulatePaint", "simulateSeamCut", "simulateSeamErase", "simulateTemplateCut", "simulateTemplateErase"],
         ["nativeAnd", "nand", "nativeOr", "nor", "nativeNot", "nativeXor", "xnor"],
-        ["maskColor", "maskPiece", "maskSeams", "maskAnd", "maskOr", "maskNot", "makeSeams", "safeSeams"],
+        ["maskColor", "maskPiece", "maskSeams", "maskAnd", "maskOr", "maskNot", "makeSeams", "safeSeams", "makeTrimLeft", "makeTrimRight", "restoreCorners"],
         ["nativeCompare", "compareGreater", "compareLess", "nativeTransistor", "nativeDisplay", "nativeFilter"], [],
     ]),
 ];

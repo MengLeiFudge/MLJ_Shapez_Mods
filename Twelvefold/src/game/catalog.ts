@@ -49,13 +49,16 @@ export const NODES: readonly NodeSpec[] = [
     { kind: "maskNot", inputs: ["shape"], outputs: ["shape"], label: "¬" },
     { kind: "makeSeams", inputs: ["shape", "shape"], outputs: ["shape"], label: "◇│" },
     { kind: "safeSeams", inputs: ["shape", "shape"], outputs: ["shape"], label: "≤8" },
+    { kind: "makeTrimLeft", inputs: ["shape", "shape"], outputs: ["shape"], label: "◇◩L" },
+    { kind: "makeTrimRight", inputs: ["shape", "shape"], outputs: ["shape"], label: "R◪◇" },
+    { kind: "restoreCorners", inputs: ["shape", "shape"], outputs: ["shape"], label: "◇→E" },
     { kind: "compareGreater", inputs: ["quantity", "quantity"], outputs: ["boolean"], label: ">" },
     { kind: "compareLess", inputs: ["quantity", "quantity"], outputs: ["boolean"], label: "<" },
 ];
 
-const COMPACT_NODES = ["maskColor", "maskAnd", "maskOr", "makeSeams", "safeSeams"];
+const COMPACT_NODES = ["maskColor", "maskAnd", "maskOr", "makeSeams", "safeSeams", "makeTrimLeft", "makeTrimRight", "restoreCorners"];
 const labels: Record<string, string> = { templateCut: "Q+│", templateErase: "│−◇", seamCut: "│+", seamErase: "│−", trimLeft: "◩ L", trimRight: "R ◪", rotate: "+30°", rotateCCW: "−30°", rotate2: "+60°", rotateMinus2: "−60°", rotate3: "+90°", rotateMinus3: "−90°", rotate4: "+120°", rotateMinus4: "−120°", rotate5: "+150°", rotateMinus5: "−150°", rotate6: "180°", paint: "8" };
-const OPPOSITE_IDS: Record<string, string> = { trimLeft: "trimRight", trimRight: "trimLeft", simulateTrimLeft: "simulateTrimRight", simulateTrimRight: "simulateTrimLeft", rotate: "rotateCCW", rotateCCW: "rotate", rotate2: "rotateMinus2", rotateMinus2: "rotate2", rotate3: "rotateMinus3", rotateMinus3: "rotate3", rotate4: "rotateMinus4", rotateMinus4: "rotate4", rotate5: "rotateMinus5", rotateMinus5: "rotate5" };
+const OPPOSITE_IDS: Record<string, string> = { trimLeft: "trimRight", trimRight: "trimLeft", simulateTrimLeft: "simulateTrimRight", simulateTrimRight: "simulateTrimLeft", makeTrimLeft: "makeTrimRight", makeTrimRight: "makeTrimLeft", rotate: "rotateCCW", rotateCCW: "rotate", rotate2: "rotateMinus2", rotateMinus2: "rotate2", rotate3: "rotateMinus3", rotateMinus3: "rotate3", rotate4: "rotateMinus4", rotateMinus4: "rotate4", rotate5: "rotateMinus5", rotateMinus5: "rotate5" };
 /** 每个数字键固定选择首项，其余项使用原版的切换变体按键。 */
 export interface ToolbarGroup { digit: number; buildings: readonly string[] }
 export const CLASSIC_GROUPS: Record<"regular" | "wires", readonly ToolbarGroup[]> = {
@@ -78,7 +81,7 @@ export const CLASSIC_GROUPS: Record<"regular" | "wires", readonly ToolbarGroup[]
         { digit: 4, buildings: ["nativeAnd", "nand", "nativeOr", "nor", "nativeNot", "nativeXor", "xnor"] },
         { digit: 5, buildings: ["simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulateTrimRight", "simulatePaint", "simulateTemplateCut", "simulateTemplateErase"] },
         { digit: 6, buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "maskColor", "maskPiece", "maskSeams"] },
-        { digit: 7, buildings: ["maskAnd", "maskOr", "maskNot", "makeSeams", "safeSeams"] },
+        { digit: 7, buildings: ["maskAnd", "maskOr", "maskNot", "makeSeams", "safeSeams", "makeTrimLeft", "makeTrimRight", "restoreCorners"] },
         { digit: 8, buildings: ["nativeCompare", "compareGreater", "compareLess"] },
         { digit: 9, buildings: ["nativeTransistor"] },
     ],

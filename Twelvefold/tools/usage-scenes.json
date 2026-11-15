@@ -2386,5 +2386,131 @@
         ]
       }
     ]
+  },
+  {
+    "id": "makeTrimLeft",
+    "columns": 5,
+    "rows": 5,
+    "layer": "wires",
+    "placements": [
+      {
+        "building": "makeTrimLeft",
+        "cell": "C3"
+      },
+      {
+        "building": "wire",
+        "cell": "C4"
+      },
+      {
+        "building": "nativeConstant",
+        "cell": "C5",
+        "rotation": 0,
+        "signal": "EragdbnwEragdbnwEragdbnw"
+      },
+      {
+        "building": "wire",
+        "cell": "D3"
+      },
+      {
+        "building": "nativeConstant",
+        "cell": "E3",
+        "rotation": 270,
+        "signal": "eweueweweweueweweweuewew"
+      },
+      {
+        "building": "wire",
+        "cell": "C2"
+      },
+      {
+        "building": "wire",
+        "cell": "C1"
+      }
+    ],
+    "feeds": [],
+    "seconds": 1.8
+  },
+  {
+    "id": "makeTrimRight",
+    "columns": 5,
+    "rows": 5,
+    "layer": "wires",
+    "placements": [
+      {
+        "building": "makeTrimRight",
+        "cell": "C3"
+      },
+      {
+        "building": "wire",
+        "cell": "C4"
+      },
+      {
+        "building": "nativeConstant",
+        "cell": "C5",
+        "rotation": 0,
+        "signal": "EragdbnwEragdbnwEragdbnw"
+      },
+      {
+        "building": "wire",
+        "cell": "D3"
+      },
+      {
+        "building": "nativeConstant",
+        "cell": "E3",
+        "rotation": 270,
+        "signal": "eweueweweweueweweweuewew"
+      },
+      {
+        "building": "wire",
+        "cell": "C2"
+      },
+      {
+        "building": "wire",
+        "cell": "C1"
+      }
+    ],
+    "feeds": [],
+    "seconds": 1.8
+  },
+  {
+    "id": "restoreCorners",
+    "columns": 5,
+    "rows": 5,
+    "layer": "wires",
+    "placements": [
+      {
+        "building": "restoreCorners",
+        "cell": "C3"
+      },
+      {
+        "building": "wire",
+        "cell": "C4"
+      },
+      {
+        "building": "nativeConstant",
+        "cell": "C5",
+        "rotation": 0,
+        "signal": "EragdbnwEragdbnwEragdbnw"
+      },
+      {
+        "building": "wire",
+        "cell": "D3"
+      },
+      {
+        "building": "nativeConstant",
+        "cell": "E3",
+        "rotation": 270,
+        "signal": "eueweueweueweueweueweuew"
+      },
+      {
+        "building": "wire",
+        "cell": "C2"
+      },
+      {
+        "building": "wire",
+        "cell": "C1"
+      }
+    ],
+    "feeds": [],
+    "seconds": 1.8
   }
 ]

@@ -144,6 +144,15 @@ import makeSeamsIcon from "../../assets/twelvefold/makeSeams-icon.png";
 import safeSeams from "../../assets/twelvefold/safeSeams.png";
 import safeSeamsBlueprint from "../../assets/twelvefold/safeSeams-blueprint.png";
 import safeSeamsIcon from "../../assets/twelvefold/safeSeams-icon.png";
+import makeTrimLeft from "../../assets/twelvefold/makeTrimLeft.png";
+import makeTrimLeftBlueprint from "../../assets/twelvefold/makeTrimLeft-blueprint.png";
+import makeTrimLeftIcon from "../../assets/twelvefold/makeTrimLeft-icon.png";
+import makeTrimRight from "../../assets/twelvefold/makeTrimRight.png";
+import makeTrimRightBlueprint from "../../assets/twelvefold/makeTrimRight-blueprint.png";
+import makeTrimRightIcon from "../../assets/twelvefold/makeTrimRight-icon.png";
+import restoreCorners from "../../assets/twelvefold/restoreCorners.png";
+import restoreCornersBlueprint from "../../assets/twelvefold/restoreCorners-blueprint.png";
+import restoreCornersIcon from "../../assets/twelvefold/restoreCorners-icon.png";
 
 import compareGreater from "../../assets/twelvefold/compareGreater.png";
 import compareGreaterBlueprint from "../../assets/twelvefold/compareGreater-blueprint.png";
@@ -166,6 +175,9 @@ export const BORROWED: Readonly<Record<string, { building: string; blueprint?: s
     maskNot: { building: maskNot, blueprint: maskNotBlueprint, icon: maskNotIcon },
     makeSeams: { building: makeSeams, blueprint: makeSeamsBlueprint, icon: makeSeamsIcon },
     safeSeams: { building: safeSeams, blueprint: safeSeamsBlueprint, icon: safeSeamsIcon },
+    makeTrimLeft: { building: makeTrimLeft, blueprint: makeTrimLeftBlueprint, icon: makeTrimLeftIcon },
+    makeTrimRight: { building: makeTrimRight, blueprint: makeTrimRightBlueprint, icon: makeTrimRightIcon },
+    restoreCorners: { building: restoreCorners, blueprint: restoreCornersBlueprint, icon: restoreCornersIcon },
 
     compareGreater: { building: compareGreater, blueprint: compareGreaterBlueprint, icon: compareGreaterIcon },
     compareLess: { building: compareLess, blueprint: compareLessBlueprint, icon: compareLessIcon },

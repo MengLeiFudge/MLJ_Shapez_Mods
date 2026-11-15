@@ -51,6 +51,9 @@ import image48 from './compareGreater.png';
 import image49 from './compareLess.png';
 import image50 from './tunnel1.png';
 import image51 from './tunnel2.png';
+import image52 from './makeTrimLeft.png';
+import image53 from './makeTrimRight.png';
+import image54 from './restoreCorners.png';
 export const USAGE_IMAGES: Readonly<Record<string, string>> = {
     seamCut: image0,
     seamErase: image1,
@@ -104,4 +107,7 @@ export const USAGE_IMAGES: Readonly<Record<string, string>> = {
     compareLess: image49,
     tunnel1: image50,
     tunnel2: image51,
+    makeTrimLeft: image52,
+    makeTrimRight: image53,
+    restoreCorners: image54,
 };

@@ -18,6 +18,10 @@ export const automationEnglish = {
     "tip.maskOr": "Two selections → their <strong>union</strong>. Colored corners are selected.",
     "tip.maskNot": "Selection → its <strong>complement</strong>. Colored corners are selected.",
     "tip.makeSeams": "Shape + selection → <strong>replace seams at selected positions</strong>; preserve pieces and colors.",
+    "node.makeTrimLeft": "Left trim template", "node.makeTrimRight": "Right trim template", "node.restoreCorners": "Corner restorer",
+    "tip.makeTrimLeft": "Shape + selection → <strong>left-cut selected corners</strong>; preserve colors and seams.",
+    "tip.makeTrimRight": "Shape + selection → <strong>right-cut selected corners</strong>; preserve colors and seams.",
+    "tip.restoreCorners": "Shape + selection → <strong>restore selected pieces to full round corners</strong>; preserve colors and seams. Shape signals only.",
     "tip.compareGreater": "<strong>Input A is greater than input B</strong> → 1, otherwise 0. Compare colored corner counts or booleans; missing or unsupported signals give no output.",
     "tip.compareLess": "<strong>Input A is less than input B</strong> → 1, otherwise 0. Compare colored corner counts or booleans; missing or unsupported signals give no output.",
 
@@ -41,6 +45,10 @@ export const automationChinese: Record<keyof typeof automationEnglish, string> =
     "tip.maskOr": "两个选区 → <strong>并集</strong>。有色角视为选中。",
     "tip.maskNot": "选区 → <strong>补集</strong>。有色角视为选中。",
     "tip.makeSeams": "图形＋选区 → <strong>按选区替换接缝</strong>，保留片型和颜色。",
+    "node.makeTrimLeft": "选区左切角器", "node.makeTrimRight": "选区右切角器", "node.restoreCorners": "虚拟补角器",
+    "tip.makeTrimLeft": "图形＋选区 → <strong>左切选中的角</strong>，保留颜色和接缝。",
+    "tip.makeTrimRight": "图形＋选区 → <strong>右切选中的角</strong>，保留颜色和接缝。",
+    "tip.restoreCorners": "图形＋选区 → <strong>将选中角还原为完整圆扇</strong>，保留颜色和接缝。仅处理图形信号。",
     "tip.compareGreater": "<strong>输入A大于输入B</strong>时输出1，否则0。比较有色角数量或布尔0/1；缺失或不支持的信号无输出。",
     "tip.compareLess": "<strong>输入A小于输入B</strong>时输出1，否则0。比较有色角数量或布尔0/1；缺失或不支持的信号无输出。",
 

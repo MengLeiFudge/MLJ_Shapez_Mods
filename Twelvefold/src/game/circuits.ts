@@ -1,6 +1,6 @@
 import { operate } from "../domain/operations.ts";
 import { ring, dyeHue, type Color } from "../domain/shape.ts";
-import { ALL_ANGLES, angleMask, colorMask, seamMask, maskShape, shapeMask, seamTemplate, safeSeams } from "../domain/templates.ts";
+import { ALL_ANGLES, angleMask, colorMask, seamMask, maskShape, shapeMask, seamTemplate, safeSeams, trimCorners, restoreCorners } from "../domain/templates.ts";
 import { game, boolItem, inputPin, type Engine } from "./api.ts";
 import { registerBuilding } from "./buildings.ts";
 import { BUILDINGS, NODES, type NodeSpec } from "./catalog.ts";
@@ -67,7 +67,7 @@ export class CircuitSystem extends game.GameSystemWithFilter {
                 return [left === null || right === null ? null : boolItem(spec.kind === "compareGreater" ? left > right : left < right)];
             }
             case "maskColor": case "maskPiece": case "maskSeams": case "maskAnd": case "maskOr": case "maskNot":
-            case "makeSeams": case "safeSeams": {
+            case "makeSeams": case "safeSeams": case "makeTrimLeft": case "makeTrimRight": case "restoreCorners": {
                 const shape = itemShape(a); if (!shape?.whole) return [null];
                 const selected = shapeMask(shape);
                 const outputMask = (mask: number): Engine[] => [shapeItem(this.root, maskShape(mask))];
@@ -85,6 +85,8 @@ export class CircuitSystem extends game.GameSystemWithFilter {
                 const mask = shapeMask(template);
                 if (spec.kind === "makeSeams") return [shapeItem(this.root, seamTemplate(shape, mask))];
                 if (spec.kind === "safeSeams") return outputMask(safeSeams(shape, mask));
+                if (spec.kind === "makeTrimLeft" || spec.kind === "makeTrimRight") return [shapeItem(this.root, trimCorners(shape, mask, spec.kind === "makeTrimLeft" ? "left" : "right"))];
+                if (spec.kind === "restoreCorners") return [shapeItem(this.root, restoreCorners(shape, mask))];
                 return outputMask(spec.kind === "maskAnd" ? selected & mask : selected | mask);
             }
             case "target1": return [shapeItem(this.root, progress(this.root).target)];

@@ -200,3 +200,9 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 `vanilla/painter-mirrored.png`和`painter-mirrored-blueprint.png`逐字节取自原版1.5.6图集中`sprites/buildings/painter-mirrored.png`与`sprites/blueprints/painter-mirrored.png`，各288×144；保留原版物料左右通路，只将染料口由上侧移到下侧。实际接口按原版MetaPainterBuilding.updateVariants配置，素材层优先使用该专用镜像，不对整张普通染色机做水平反射。
 
 `twelvefold/hyperline.png`由`python3 Twelvefold/assets/build-hyperline-artwork.py`及Pillow生成：只读取已入库的SI原图`industries/hyperline.png`，保留RGB、尺寸和轮廓，将alpha按255/130同比例提升并限制至255；透明画布仍透明，抗锯齿边缘同比例处理。原SI文件和蓝图不改。超链接三张用途图以及电路切割、消缝两张接法图通过现有原版引擎场景导出器重画；电路信号线接到新的底部端口。
+
+## 选区切角与虚拟补角（0.6.11）
+
+`twelvefold/makeTrimLeft*`、`makeTrimRight*`、`restoreCorners*`共9张素材，由`python3 Twelvefold/assets/build-corner-artwork.py`及Pillow生成。建筑与蓝图直接读取已入库的原版`vanilla/virtual_processor-painter.png`及对应蓝图，各144×144；保留原版机身、顶部显示框、底部输入和侧面输入，只替换中央(48,62)–(97,108)。30°圆扇与半径1/2切线对应E/A/D片型，左右切分明暗表示切掉的区域，补角为完整圆扇加补足符号。配色沿用既有虚拟加工的灰蓝／蓝图蓝，4倍绘制、Lanczos缩小。三张128×128菜单图标仅画对应功能符号，不缩放整张机身。
+
+三张`tutorials/{makeTrimLeft,makeTrimRight,restoreCorners}.png`从原版引擎导出，总计55张场景图。格子、朝向与两个输入信号见`tools/usage-scenes.json`，演示含E/A/D/N和不同颜色的完整图形与部分选区；调用当前电路实际求值和原版导线／机身绘图。生成流程见`tools/README.md`。

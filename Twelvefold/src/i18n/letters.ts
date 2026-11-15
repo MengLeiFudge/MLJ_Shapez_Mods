@@ -42,7 +42,7 @@ The **seam eraser** can **close the seam at the very top and wipe all color from
     "letter.trial.title": "Workshop letter · Milestone 7: Final trial",
     "letter.trial.body": `Dear workshop keeper,
 A round of applause! Seams, seep painting, corner cutting, and seam erasing: you've learned all four workshop crafts. The old place looks better than ever. Now comes the final step toward a fully automatic workshop—the **final trial**!
-On the regular layer, **slots 5 and 7** now hold the **template cutter and template seam eraser**. The **wires layer** is also open, with **both wires, cross/straight/corner wire tunnels, switches, and constant signals**. Feed a shape signal into a new machine's side as a template: it can **apply cuts and seams around the whole shape in one machine, or erase multiple marked seams and clear their neighboring colors at once**!
+On the regular layer, **slots 5 and 7** now hold the **template cutter and template seam eraser**. The **wires layer** is also open, with **both wires, crossing/straight/corner wires, switches, and constant signals**. Feed a shape signal into the **material-inlet side** as a template: it can **apply cuts and seams around the whole shape in one machine, or erase multiple marked seams and clear their neighboring colors at once**!
 Among the final trial's 6 targets, **each completed shape earns another batch of analysis and logic components for your wires toolbar**. Build up your workshop into an automatic, intelligent factory, one step at a time!
 — MengLei`,
     "letter.freeplay.title": "A graduation letter from MengLei · Freeplay is open!",
@@ -96,7 +96,7 @@ export const lettersChinese: Record<keyof typeof lettersEnglish, string> = {
     "letter.trial.title": "工坊来信 · 里程碑 7：最终试炼",
     "letter.trial.body": `亲爱的工坊主：
 为你鼓掌！开缝、渗染、切角、消缝四大手艺你已经全部出师，现在的老工坊比当年最辉煌的时候还要气派！接下来，就是通往全自动工坊的最后一道大考——**最终试炼**！
-这次我在实体层 **5 号位**和 **7 号位**分别给你添置了**电路切割机**和**电路消缝机**，并且正式为你打开了**电路层**（含**导线、十字/直线/拐角三种导线隧道、开关与恒定信号**）。只要往这两台新机器侧面通入一个图形信号当模板，它们就能**在一台机器里同时按模板完成整圈的切角与开缝，或者一次性消掉模板指定的多条缝并清空邻格颜色**！
+这次我在实体层 **5 号位**和 **7 号位**分别给你添置了**电路切割机**和**电路消缝机**，并且正式为你打开了**电路层**（含**两种导线、交叉电线、直通电线、转角电线、开关与恒定信号**）。只要从新机器的**进料侧接入图形模板信号**，它们就能**在一台机器里同时按模板完成整圈的切角与开缝，或者一次性消掉模板指定的多条缝并清空邻格颜色**！
 在最终试炼的 6 个目标里，**你每多做出一个图形，我就会往你的电路层快捷栏里发一批全新的分析与逻辑元件**。一步步把你的工坊升级成全自动智能工厂吧！
 —— 萌泪`,
     "letter.freeplay.title": "来自萌泪的毕业贺信 · 自由模式开启！",
