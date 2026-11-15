@@ -17,7 +17,7 @@ Try giving that round ore a few evenly spaced seams. Can you divide it into thre
 — MengLei`,
     "letter.dye.title": "Workshop letter · Milestone 3: Dyeing and overdyeing",
     "letter.dye.body": `Dear workshop keeper,
-You're getting quite good at seams and rotation, so it's time to hand you the keys to the paint room. **Building speed is now 4x!** Look in **slot 9 for the painter**, and **slot 2 for the balancer, three-to-one merger, and one-to-three splitter**.
+You're getting quite good at seams and rotation, so it's time to hand you the keys to the paint room. **Building speed is now 4x!** Look in **slot 9 for the painter**, and **slot 2 for the balancer, three-to-one merger, and one-to-three splitter**. **Slot 3** now also has a **smart tunnel that automatically detects side ports**.
 Our **painter** has a particular habit: **dye enters through open seams and seeps out to both sides**. With no seam, there's nowhere for the dye to enter!
 But the ore fields only supply **red, green, and blue**, while the new order asks for cyan and white. The secret is **overdyeing**: **send an already painted shape through another primary dye, and the colors mix directly inside the shape**. Go and try a little color magic!
 — MengLei`,
@@ -25,7 +25,7 @@ But the ore fields only supply **red, green, and blue**, while the new order ask
     "letter.corners.body": `Dear workshop keeper,
 Those colorful products have brightened the whole workshop! Your reward is **5x building speed**, and the stars of today's delivery: **left and right corner cutters in slot 5**.
 A shape **does not need a seam** for corner cutting. Both machines work on **the same corner just right of the top**, trimming **its left or right curved side into a straight slope**. Trim **both sides of that same corner**, and it becomes a sharp little point. Press **<cycleKey>** or **<flipHKey> / <flipVKey>** while holding a cutter to switch sides.
-You'll also find **±60° rotators in slot 6**, a **crossing in slot 1**, and **both smart tunnel tiers in slot 3**, with automatic side-port detection. After the first target in this milestone, I'll send you an even finer rotation angle. Give the new tools a try!
+You'll also find **±60° rotators in slot 6**, a **crossing in slot 1**, and **a Tier II smart tunnel with a longer range in slot 3**. After the first target in this milestone, I'll send you an even finer rotation angle. Give the new tools a try!
 — MengLei`,
     "letter.penetrate.title": "Workshop letter · Milestone 5: Seepage range",
     "letter.penetrate.body": `Dear workshop keeper,
@@ -71,7 +71,7 @@ export const lettersChinese: Record<keyof typeof lettersEnglish, string> = {
 —— 萌泪`,
     "letter.dye.title": "工坊来信 · 里程碑 3：染色与复染",
     "letter.dye.body": `亲爱的工坊主：
-咔嚓咔嚓，看你把开缝和旋转玩得这么溜，我就可以放心把颜料房的钥匙交给你啦！恭喜你迈入新的阶段，全厂**建筑速度已经提升到 4x**！快看看你的快捷栏：**9 号位**新添了**染色机**，**2 号位**也放好了理线必备的**平衡器、三合一合并器与一分三分流器**。
+咔嚓咔嚓，看你把开缝和旋转玩得这么溜，我就可以放心把颜料房的钥匙交给你啦！恭喜你迈入新的阶段，全厂**建筑速度已经提升到 4x**！快看看你的快捷栏：**9 号位**新添了**染色机**，**2 号位**也放好了理线必备的**平衡器、三合一合并器与一分三分流器**，**3 号位**还开放了能**自动识别侧面接口的智能隧道**。
 我们工坊的**染色机**脾气很特别：**颜料只能从被切开的缝隙处流进去，顺着缝隙向两边渗透染色**；要是图形上连一道缝都没有，颜料可是流不进去的！
 另外你一定在好奇：矿地上只有**红、绿、蓝**三种原色，可新订单却要青色和白色，这可怎么办？秘密就在于**复染**——**把已经染过色的图形再送进染色机染上另一种原色，两种颜料就会在图形里直接叠加混合出新颜色**！快去试试这道神奇的色彩魔法吧～
 —— 萌泪`,
@@ -79,7 +79,7 @@ export const lettersChinese: Record<keyof typeof lettersEnglish, string> = {
     "letter.corners.body": `亲爱的工坊主：
 太漂亮了！五颜六色的成品一出来，整个工坊都亮堂了起来！为了犒劳能干的你，全厂**建筑速度提升到了 5x**，而且今天要为你揭晓工坊的重头戏——我已经把**左切角机与右切角机**放进了快捷栏的 **5 号位**！
 不管图形有没有切过缝，只要送进切角机，这两台机器都会对准**正上方偏右的那同一个角**动刀：**分别削去它左侧或右侧鼓鼓的弧面，修出利落的斜边**；如果对这同一个角**左右两边各削一次，它就会变成最尖的小尖角**（拿着切角机按 **<cycleKey> 键**或 **<flipHKey> / <flipVKey> 键**都能切换左右斜边）。
-与此同时，**6 号位**新增了 **±60° 旋转器**，**1 号位**补上了**交叉器**，**3 号位**也开放了能**自动识别侧面接口的两档智能隧道**。而且在这一阶段完成首个目标后，我还会给你补上更精细的旋转角度。快用新工具试试看吧！
+与此同时，**6 号位**新增了 **±60° 旋转器**，**1 号位**补上了**交叉器**，**3 号位**则追加了**跨距更远的二级智能隧道**。而且在这一阶段完成首个目标后，我还会给你补上更精细的旋转角度。快用新工具试试看吧！
 —— 萌泪`,
     "letter.penetrate.title": "工坊来信 · 里程碑 5：渗透范围",
     "letter.penetrate.body": `亲爱的工坊主：

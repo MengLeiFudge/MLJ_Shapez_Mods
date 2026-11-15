@@ -10,8 +10,8 @@ const stage = (id: string, required: number, keys: readonly string[], rewards: M
 /** 定稿图册的19个目标；图形名与制作步骤不进入玩家界面。 */
 const milestones: readonly Milestone[] = [
     stage("supply", 30, ["eueueueueueueueueueueueu"], [["seamCut", "rotate4", "rotateMinus4"]]),
-    stage("seams", 60, ["EueueueuEueueueuEueueueu"], [["seepPaint", "balancer", "merge", "split"]]),
-    stage("dye", 120, ["EbeueuecEceueuewEweueueb"], [["trimLeft", "trimRight", "rotate2", "rotateMinus2", "crossing", "tunnel1", "tunnel2"]]),
+    stage("seams", 60, ["EueueueuEueueueuEueueueu"], [["seepPaint", "balancer", "merge", "split", "tunnel1"]]),
+    stage("dye", 120, ["EbeueuecEceueuewEweueueb"], [["trimLeft", "trimRight", "rotate2", "rotateMinus2", "crossing", "tunnel2"]]),
     stage("corners", 200, ["aueudueuaueudueuaueudueu", "nueunueunueunueunueunueu"], [
         ["rotate", "rotateCCW"], ["rotate3", "rotateMinus3"],
     ]),
