@@ -51,12 +51,17 @@ function signals(scene: Scene, entry: BuildingEntry, x: number, y: number): void
         const [dx, dy, angle] = directions[port.side];
         const output = entry.kind === 'circuit' && index >= entry.node!.inputs.length;
         scene.placements.push({ building: 'wire', cell: cell(x + port.x + dx, y + port.y + dy) });
-        if (output) scene.placements.push({ building: 'wire', cell: cell(x + port.x + dx * 2, y + port.y + dy * 2) });
-        else scene.placements.push({ building: 'nativeConstant', cell: cell(x + port.x + dx * 2, y + port.y + dy * 2), rotation: (angle + 180) % 360, signal: port.role === 'color' ? 'color:blue' : port.role === 'boolean' ? (index ? 'false' : 'true') : port.role === 'template' ? 'template' : example(index) });
+        if (output) scene.placements.push({ building: 'nativeDisplay', cell: cell(x + port.x + dx * 2, y + port.y + dy * 2), rotation: angle });
+        else {
+            scene.placements.push({ building: 'nativeConstant', cell: cell(x + port.x + dx * 2, y + port.y + dy * 2), rotation: (angle + 180) % 360, signal: port.role === 'color' ? 'color:blue' : port.role === 'boolean' ? (index ? 'false' : 'true') : port.role === 'template' ? 'template' : example(index) });
+            if (entry.kind === 'circuit') scene.placements.push({ building: 'nativeDisplay',
+                cell: cell(x + port.x + dx + (port.side === 'bottom' ? -1 : 0), y + port.y + dy + (port.side === 'bottom' ? 0 : 1)),
+                rotation: port.side === 'bottom' ? 270 : 180 });
+        }
     });
 }
 function ordinary(entry: BuildingEntry): Scene {
-    const scene: Scene = { id: entry.id, columns: entry.width + 4, rows: entry.height + 4, layer: entry.layer, placements: [{ building: entry.id, cell: 'C3' }], feeds: [], seconds: 1.8 };
+    const scene: Scene = { id: entry.id, columns: entry.width + 4, rows: entry.height + 4, layer: entry.signals.length ? 'wires' : entry.layer, placements: [{ building: entry.id, cell: 'C3' }], feeds: [], seconds: 1.8 };
     entry.inputs.forEach((port, index) => connect(scene, port, 2, 2, false, index));
     entry.outputs.forEach((port, index) => connect(scene, port, 2, 2, true, index));
     signals(scene, entry, 2, 2);
@@ -146,8 +151,16 @@ function render(scene: Scene): HTMLCanvasElement {
     canvas.width = canvas.height = side * tilePixels;
     const context = canvas.getContext('2d')!; context.scale(scale, scale); context.translate(paddingX, paddingY);
     const params = new game.DrawParameters({ context, visibleRect: new game.Rectangle(-paddingX, -paddingY, side * 32, side * 32), desiredAtlasScale: .75, root, zoomLevel: scale });
+    root.signals.gameFrameStarted.dispatch();
     root.map.drawBackground(params); root.systemMgr.systems.belt.drawBeltItems(params); root.map.drawForeground(params);
-    if (scene.layer === 'wires') root.map.drawWiresForegroundLayer(params);
+    if (scene.layer === 'wires') {
+        // 与原版GameCore.draw同序：实体层 → 原版绿色遮罩 → 电路层。
+        const overlay = new game.HUDWiresOverlay(root);
+        overlay.generateTilePattern(); overlay.currentAlpha = 1; overlay.draw(params);
+        root.map.drawWiresForegroundLayer(params);
+        // 用途图将实体显示器读数叠回电路视图，避免绿色遮罩和端子挡住信号。
+        root.map.drawVisibleChunks(params, function (this: Engine, draw: Engine) { root.systemMgr.systems.display.drawChunk(draw, this) });
+    }
     root.signals.aboutToDestruct.dispatch();
     return canvas;
 }

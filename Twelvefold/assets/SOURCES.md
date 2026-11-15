@@ -206,3 +206,7 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 `twelvefold/makeTrimLeft*`、`makeTrimRight*`、`restoreCorners*`共9张素材，由`python3 Twelvefold/assets/build-corner-artwork.py`及Pillow生成。建筑与蓝图直接读取已入库的原版`vanilla/virtual_processor-painter.png`及对应蓝图，各144×144；保留原版机身、顶部显示框、底部输入和侧面输入，只替换中央(48,62)–(97,108)。30°圆扇与半径1/2切线对应E/A/D片型，左右切分明暗表示切掉的区域，补角为完整圆扇加补足符号。配色沿用既有虚拟加工的灰蓝／蓝图蓝，4倍绘制、Lanczos缩小。三张128×128菜单图标仅画对应功能符号，不缩放整张机身。
 
 三张`tutorials/{makeTrimLeft,makeTrimRight,restoreCorners}.png`从原版引擎导出，总计55张场景图。格子、朝向与两个输入信号见`tools/usage-scenes.json`，演示含E/A/D/N和不同颜色的完整图形与部分选区；调用当前电路实际求值和原版导线／机身绘图。生成流程见`tools/README.md`。
+
+## 电路层与信号读数（0.6.12）
+
+重画29张自定义电路用途图及实体电路切割、消缝两张接法图，共31张，沿用上述原版引擎和HQ图集。场景参数保存在`tools/usage-scenes.json`，`tools/scene-renderer.ts`按原版顺序绘制实体、`HUDWiresOverlay`绿色遮罩和电路；需要时同场保留传送带和实体加工。输入分支及输出接入原版显示器，最后调用`DisplaySystem.drawChunk`将实际读数叠回电路视图，避免绿色遮罩和端子遮住信号。图形、布尔或颜色都取真实网络求值，基础示例采用有输出的接法，不填造结果；原版自带的电路用途图保持原图。

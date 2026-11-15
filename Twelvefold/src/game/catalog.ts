@@ -58,7 +58,7 @@ export const NODES: readonly NodeSpec[] = [
 
 const COMPACT_NODES = ["maskColor", "maskAnd", "maskOr", "makeSeams", "safeSeams", "makeTrimLeft", "makeTrimRight", "restoreCorners"];
 const labels: Record<string, string> = { templateCut: "Q+│", templateErase: "│−◇", seamCut: "│+", seamErase: "│−", trimLeft: "◩ L", trimRight: "R ◪", rotate: "+30°", rotateCCW: "−30°", rotate2: "+60°", rotateMinus2: "−60°", rotate3: "+90°", rotateMinus3: "−90°", rotate4: "+120°", rotateMinus4: "−120°", rotate5: "+150°", rotateMinus5: "−150°", rotate6: "180°", paint: "8" };
-const OPPOSITE_IDS: Record<string, string> = { trimLeft: "trimRight", trimRight: "trimLeft", simulateTrimLeft: "simulateTrimRight", simulateTrimRight: "simulateTrimLeft", makeTrimLeft: "makeTrimRight", makeTrimRight: "makeTrimLeft", rotate: "rotateCCW", rotateCCW: "rotate", rotate2: "rotateMinus2", rotateMinus2: "rotate2", rotate3: "rotateMinus3", rotateMinus3: "rotate3", rotate4: "rotateMinus4", rotateMinus4: "rotate4", rotate5: "rotateMinus5", rotateMinus5: "rotate5" };
+const OPPOSITE_IDS: Record<string, string> = { trimLeft: "trimRight", trimRight: "trimLeft", simulateTrimLeft: "simulateTrimRight", simulateTrimRight: "simulateTrimLeft", makeTrimLeft: "makeTrimRight", makeTrimRight: "makeTrimLeft", compareGreater: "compareLess", compareLess: "compareGreater", rotate: "rotateCCW", rotateCCW: "rotate", rotate2: "rotateMinus2", rotateMinus2: "rotate2", rotate3: "rotateMinus3", rotateMinus3: "rotate3", rotate4: "rotateMinus4", rotateMinus4: "rotate4", rotate5: "rotateMinus5", rotateMinus5: "rotate5" };
 /** 每个数字键固定选择首项，其余项使用原版的切换变体按键。 */
 export interface ToolbarGroup { digit: number; buildings: readonly string[] }
 export const CLASSIC_GROUPS: Record<"regular" | "wires", readonly ToolbarGroup[]> = {
@@ -150,7 +150,7 @@ const NATIVE_MIRRORS = ["nativeTransistor", "nativeFilter", "storage", "reader"]
 export function hasMirror(entry: BuildingEntry): boolean { return entry.kind !== "native" || NATIVE_MIRRORS.includes(entry.id) }
 export function mirrorChangesPorts(entry: BuildingEntry): boolean {
     // 这些机器反射后仍是同一组有效接口；槽位编号交换不构成另一台机器。
-    if (["merge", "split", "hyperIn", "hyperOut", "reader", "nand", "nor", "xnor", "maskAnd", "maskOr"].includes(entry.id)) return false;
+    if (["merge", "split", "hyperIn", "hyperOut", "reader", "nand", "nor", "xnor", "maskAnd", "maskOr", "compareGreater", "compareLess"].includes(entry.id)) return false;
     if (entry.kind === "native") return NATIVE_MIRRORS.includes(entry.id);
     return [...entry.inputs, ...entry.outputs, ...entry.signals].some(port => { const mapped = mirrorPort(port, entry, 1); return mapped.x !== port.x || mapped.y !== port.y || mapped.side !== port.side });
 }

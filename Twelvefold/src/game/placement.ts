@@ -156,14 +156,16 @@ export function installPlacement(mod: Engine): void {
         if (!(root.gameMode instanceof game.RegularGameMode) || !position || root.camera.getIsMapOverlayActive()) return original(...args);
         const tile = root.camera.screenToWorld(position).toTileSpace(), entity = root.map.getTileContent(tile, root.currentLayer);
         const data = entity?.components.StaticMapEntity ? game.getBuildingDataFromCode(entity.components.StaticMapEntity.code) : null;
-        const entry = data ? catalogEntry(data.metaInstance.getId(), data.variant) : undefined;
+        const source = data ? catalogEntry(data.metaInstance.getId(), data.variant) : undefined;
+        // 已放置的反向比较器等价于另一种比较；吸管保留实际运算。
+        const entry = source && ["compareGreater", "compareLess"].includes(source.id) && data.rotationVariant === 1 ? oppositeBuilding(source) : source;
         if (!entry || !hasMirror(entry)) return original(...args);
         const mirror = mirrorChangesPorts(entry) ? data.rotationVariant ?? 0 : 0;
-        if (this.currentMetaBuilding.get()?.getId() === entry.metaId && this.currentVariant.get() === data.variant && (mirrorChangesPorts(entry) ? this.twelvefoldMirror ?? 0 : 0) === mirror) { this.abortPlacement(); return }
+        if (this.currentMetaBuilding.get()?.getId() === entry.metaId && this.currentVariant.get() === entry.variant && (mirrorChangesPorts(entry) ? this.twelvefoldMirror ?? 0 : 0) === mirror) { this.abortPlacement(); return }
         this.twelvefoldMirror = mirror;
-        this.preferredVariants[entry.metaId] = data.variant;
-        root.hud.signals.buildingSelectedForPlacement.dispatch(data.metaInstance);
-        this.currentVariant.set(data.variant); this.currentBaseRotation = entity.components.StaticMapEntity.rotation;
+        this.preferredVariants[entry.metaId] = entry.variant;
+        root.hud.signals.buildingSelectedForPlacement.dispatch(game.gMetaBuildingRegistry.findById(entry.metaId));
+        this.currentVariant.set(entry.variant); this.currentBaseRotation = entity.components.StaticMapEntity.rotation;
         syncPlacementPreview(this);
     });
 }
