@@ -141,10 +141,7 @@ export function mirrorPort(port: RolePort, entry: BuildingEntry, mirror: number)
     if (entry.id === "seepPaint") return { ...port, side: port.side === "top" ? "bottom" : port.side === "bottom" ? "top" : port.side };
     return { ...port, x: entry.width - 1 - port.x, side: port.side === "left" ? "right" : port.side === "right" ? "left" : port.side };
 }
-/** 电路层建筑和带信号接口的实体共用角标，与菜单归属无关。 */
-export function isCircuitRelated(entry: BuildingEntry): boolean {
-    return entry.layer === "wires" || entry.kind === "circuit" || entry.signals.length > 0 || !!entry.placementLayers?.includes("wires");
-}
+
 /** 其余原版建筑的水平接口对称，反射可由朝向表示；这些建筑另需独立镜像态。 */
 const NATIVE_MIRRORS = ["nativeTransistor", "nativeFilter", "storage", "reader"];
 export function hasMirror(entry: BuildingEntry): boolean { return entry.kind !== "native" || NATIVE_MIRRORS.includes(entry.id) }

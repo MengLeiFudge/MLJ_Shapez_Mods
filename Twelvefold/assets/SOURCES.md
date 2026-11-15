@@ -55,7 +55,7 @@ Shapez Industries 原目录：D:\project\shapez\shapez-industries\res\sprites\�
 
 - `industries/smart-tunnel-icon.png`：128×128；以上直入建筑图等比缩放到 108×108，透明留边居中，保留 SI 外观。
 - 选口／邻接更新行为参考 SI `js/extensions/underground_belt_extension.js`、`js/systems/smart_underground_belt.js`，由 `src/game/smart-tunnel.ts` 接入原版隧道系统。
-- 闪电为 `src/game/circuit-badge.ts` 定义的共用 SVG，仅在底部快捷栏叠加。使用原版菜单主填色 `#8e919b`、外框色 `#63656b` 和 2.4px 描边，不写入建筑图片。
+- 0.2.6曾在底部快捷栏叠加原版灰蓝配色的闪电SVG；0.6.14起移除角标及专用代码，机身、蓝图和独立功能图标保留。
 
 ## 原版加工与功能图标（0.2.7）
 
@@ -120,7 +120,7 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 
 0.6.10起移除此前裁取并叠加的侧面晶体管凸口；信号接口与物料进料同向，缺信号提示直接复用原版ItemProcessorOverlaysSystem。原晶体管素材保留作其他已登记资源来源，不再用于这两台机身。
 
-生成命令为 `python3 Twelvefold/assets/build-template-artwork.py`，依赖Pillow，所有输入均已入库。输出4张192×192建筑／蓝图和1张切割菜单图标。切割菜单基于已有 `seamCut-icon.png`，增加(96,24)至(168,96)的9像素切角线；消缝菜单复用 `seamErase-icon.png`，电路角标继续由快捷栏独立显示。
+生成命令为 `python3 Twelvefold/assets/build-template-artwork.py`，依赖Pillow，所有输入均已入库。输出4张192×192建筑／蓝图和1张切割菜单图标。切割菜单基于已有 `seamCut-icon.png`，增加(96,24)至(168,96)的9像素切角线；消缝菜单复用 `seamErase-icon.png`。
 
 `src/game/catalog-icons.ts` 仅登记当前仍在用的逻辑门、三个分析器及目标获取的专用SVG菜单符号，保留其既有路径、颜色和留白，不接受任意建筑标签。所有现用加工、物流、电路建筑均由 `borrowed-assets.ts` 登记机身和蓝图；原版建筑继续使用引擎自带资源。历史退役建筑不补素材。
 
@@ -132,7 +132,7 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 
 ## 整图选区与比较（0.5.12）
 
-生成命令：`python3 Twelvefold/assets/build-selection-artwork.py`。需要Pillow和DejaVuSans字体；原图读取 `.codex/reference/shapez/sprites/{buildings,blueprints}/` 中已提取的shapez 1.5.6素材，来源仍为上文游戏图集。生成物位于 `twelvefold/`，由 `borrowed-assets.ts` 逐项登记，没有通用绘图回退。
+生成命令：`python3 Twelvefold/assets/build-selection-artwork.py <原版sprites目录> [建筑ID...]`。需要Pillow和DejaVuSans字体；第一个参数指向已从shapez 1.5.6图集提取的`sprites/`目录，其下须有`buildings/`和`blueprints/`。不指定建筑ID时生成全部现行选区素材，指定时只更新这些建筑；未知ID立即报错。生成物位于 `twelvefold/`，由 `borrowed-assets.ts` 逐项登记，没有通用绘图回退。
 
 | 新建筑 | 原版机身 | 修改范围 |
 | --- | --- | --- |
@@ -146,7 +146,7 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 
 九台新机器保持144×144；上述区域外保留原版像素。局部符号采用4倍绘制、Lanczos缩小；实体灰蓝填色与深灰描边，蓝图沿用原版蓝色系。九张128×128专用菜单图标使用对应功能符号，不缩放整张建筑图。
 
-0.5.12曾单独生成旧档的两格布局；0.6.8起删除全部21张`legacy_*.png`、兼容注册和生成分支。当前脚本只生成现行一格建筑、蓝图及专用图标；镜像仍由加载层水平翻转。上文旧版处理方式作为历史来源记录，不再适用于当前版。此次不重画现行机身、菜单、蓝图或52张引擎场景用途图。
+0.5.12曾单独生成旧档的两格布局；0.6.8起删除全部21张`legacy_*.png`、兼容注册和生成分支。当前脚本只生成现行一格建筑、蓝图及专用图标；镜像功能区域的处理见0.6.14记录。上文旧版处理方式作为历史来源记录，不再适用于当前版。
 
 ## 合并／分离菜单图标（0.5.17）
 
@@ -210,3 +210,13 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 ## 电路层与信号读数（0.6.12）
 
 重画29张自定义电路用途图及实体电路切割、消缝两张接法图，共31张，沿用上述原版引擎和HQ图集。场景参数保存在`tools/usage-scenes.json`，`tools/scene-renderer.ts`按原版顺序绘制实体、`HUDWiresOverlay`绿色遮罩和电路；需要时同场保留传送带和实体加工。输入分支及输出接入原版显示器，最后调用`DisplaySystem.drawChunk`将实际读数叠回电路视图，避免绿色遮罩和端子遮住信号。图形、布尔或颜色都取真实网络求值，基础示例采用有输出的接法，不填造结果；原版自带的电路用途图保持原图。
+
+## 用途图比例、配色与功能符号（0.6.14）
+
+55张`assets/tutorials/*.png`由同一原版引擎场景工具重新导出，固定600×600。`tools/usage-scenes.json`保存主体取景范围：设备、导线及显示器的最长边加一格，延伸传送带不计入主体；1×1加工机按2×2格，1×3接收器示例按4×4格取景。带子按真实接口延伸至画外，连续来料与画外末端背压使画面内满载，多个线路使用不同形状。实体示例运行24秒，纯电路示例1.8秒；保持游戏机器速度、实际加工结果和物品比例。
+
+白底与网格颜色取自本机原版1.5.6安装包`async-resources.css`内传送带、旋转器用途PNG的`#ffffff`和`#fbfbfb`；仅工具的隔离主题使用这两色。电路仍按0.6.12的绿色层和实际显示器读数导出。图形配色取自原版`enumColorsToHexCode`：红`#ff666a`、绿`#78ff66`、蓝`#66a7ff`、黄`#fcf52a`、紫`#dd66ff`、青`#00fcff`、白`#ffffff`、无色`#aaaaaa`，由`domain/shape.ts`统一供实际图形绘制使用，不改染色规则。
+
+`python3 Twelvefold/assets/build-selection-artwork.py <原版sprites目录> maskAnd maskOr maskNot`只重画这三台的建筑、蓝图和菜单共9张图；机身替换区域保持上表不变。∩／∪／¬按实际字形边界裁切后等比缩放，机身最大边32像素，参照原版与、或、非符号；菜单使用128像素画布的既有80%区域，保留4倍采样和Lanczos缩小。
+
+`borrowed-assets.ts`对带独立接口镜像的虚拟双输入机身登记功能矩形：painter原型为(48,62)–(97,108)，stacker原型为(48,76)–(96,113)。`artwork.ts`先反射原机身与端口，用SVG遮罩移除旧符号区域，再裁切贴回未反射的同一功能区域，保留半透明蓝图的原始透明度，矩形使用crispEdges避免裁切边缘出现细框；实体与蓝图均适用，不新增通用绘图分支。渗染机继续优先使用原版专用镜像。

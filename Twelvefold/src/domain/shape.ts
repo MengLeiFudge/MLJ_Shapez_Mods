@@ -9,8 +9,9 @@ export type Color = (typeof COLORS)[number];
 /** seam 是本角与逆时针前角间的缝；空角仅用于分析信号。 */
 export interface Slot { readonly piece: Piece; readonly color: Color; readonly seam: boolean }
 export type Layer = readonly (Slot | null)[];
+/** 原版shapez 1.5.6八色色表；图形、颜色信号与资源共用，不另设浅深色。 */
 export const COLOR_HEX: Record<Color, string> = {
-    r: "#ee737e", g: "#77c76e", b: "#7194e5", y: "#eed564", c: "#6dcdd2", p: "#bc78cc", w: "#f2f0e7", u: "#858996",
+    r: "#ff666a", g: "#78ff66", b: "#66a7ff", y: "#fcf52a", c: "#00fcff", p: "#dd66ff", w: "#ffffff", u: "#aaaaaa",
 };
 export const mod12 = (n: number): number => ((n % SLOT_COUNT) + SLOT_COUNT) % SLOT_COUNT;
 const isPiece = (value: string): value is Piece => (PIECES as readonly string[]).includes(value);

@@ -1,9 +1,8 @@
 import { game, patch, type Engine } from "./api.ts";
-import { BUILDING_BY_ID, CLASSIC_GROUPS, SHARED_TOOLS, catalogEntry, isCircuitRelated, mirrorChangesPorts, type BuildingEntry, type ToolbarGroup } from "./catalog.ts";
+import { BUILDING_BY_ID, CLASSIC_GROUPS, SHARED_TOOLS, catalogEntry, mirrorChangesPorts, type BuildingEntry, type ToolbarGroup } from "./catalog.ts";
 import { toolbarArtwork, hasVariantIcon } from "./artwork.ts";
 import { isBuildingUnlocked } from "./state.ts";
 import { buildingName, buildingDescription, text } from "../i18n/index.ts";
-import { CIRCUIT_BADGE_URI } from "./circuit-badge.ts";
 import { syncPlacementPreview } from "./placement.ts";
 
 interface ToolbarVariant { entry: BuildingEntry; mirror: number }
@@ -12,7 +11,6 @@ export const TOOLBAR_CSS = `
 .twelvefold-toolbar{z-index:330;pointer-events:auto}
 .twelvefold-toolbar[hidden],.twelvefold-toolbar .buildings[hidden]{display:none}
 .twelvefold-tool{position:relative;appearance:none;border:0;padding:0;background:transparent;color:inherit;font:inherit}
-.twelvefold-tool .tf-circuit-badge{position:absolute;top:calc(1px * var(--ui-scale));left:calc(1px * var(--ui-scale));width:calc(13px * var(--ui-scale));height:calc(13px * var(--ui-scale));background:url("${CIRCUIT_BADGE_URI}") center/contain no-repeat;pointer-events:none}
 .twelvefold-tool img{width:70%;height:70%;object-fit:contain;pointer-events:none}
 .twelvefold-catalog #ingame_HUD_PlacerVariants{max-height:calc(100vh - 290px * var(--ui-scale));max-width:calc(100vw - 20px * var(--ui-scale));overflow:auto;pointer-events:auto}
 .twelvefold-catalog #ingame_HUD_PlacerVariants .variant{appearance:none;border:0;font:inherit}
@@ -145,9 +143,6 @@ export class TwelvefoldToolbar extends game.BaseHUDPart {
         if (entry.kind === "native" && !hasVariantIcon(entry)) button.dataset.icon = `building_icons/${entry.metaId}.png`;
         else {
             const image = document.createElement("img"); image.src = toolbarArtwork(entry); image.alt = ""; icon.appendChild(image);
-        }
-        if (isCircuitRelated(entry)) {
-            const badge = document.createElement("span"); badge.className = "tf-circuit-badge"; badge.setAttribute("aria-hidden", "true"); button.appendChild(badge);
         }
         const code = document.createElement("code"); code.className = "keybinding"; code.textContent = key; button.appendChild(code);
         button.onclick = handler; parent.appendChild(button); return button;

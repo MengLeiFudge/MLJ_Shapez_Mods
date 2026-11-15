@@ -34,13 +34,15 @@
       {
         "cell": "C5",
         "item": "raw",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 1.5,
+      "y": 1.5,
+      "size": 2
+    }
   },
   {
     "id": "seamErase",
@@ -77,13 +79,15 @@
       {
         "cell": "C5",
         "item": "seamed",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 1.5,
+      "y": 1.5,
+      "size": 2
+    }
   },
   {
     "id": "trimLeft",
@@ -120,13 +124,15 @@
       {
         "cell": "C5",
         "item": "seamed",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 1.5,
+      "y": 1.5,
+      "size": 2
+    }
   },
   {
     "id": "trimRight",
@@ -163,13 +169,15 @@
       {
         "cell": "C5",
         "item": "seamed",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 1.5,
+      "y": 1.5,
+      "size": 2
+    }
   },
   {
     "id": "rotate",
@@ -206,13 +214,15 @@
       {
         "cell": "C5",
         "item": "seamed",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 1.5,
+      "y": 1.5,
+      "size": 2
+    }
   },
   {
     "id": "rotateCCW",
@@ -249,13 +259,15 @@
       {
         "cell": "C5",
         "item": "seamed",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 1.5,
+      "y": 1.5,
+      "size": 2
+    }
   },
   {
     "id": "rotate2",
@@ -292,13 +304,15 @@
       {
         "cell": "C5",
         "item": "seamed",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 1.5,
+      "y": 1.5,
+      "size": 2
+    }
   },
   {
     "id": "rotateMinus2",
@@ -335,13 +349,15 @@
       {
         "cell": "C5",
         "item": "seamed",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 1.5,
+      "y": 1.5,
+      "size": 2
+    }
   },
   {
     "id": "rotate3",
@@ -378,13 +394,15 @@
       {
         "cell": "C5",
         "item": "seamed",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 1.5,
+      "y": 1.5,
+      "size": 2
+    }
   },
   {
     "id": "rotateMinus3",
@@ -421,13 +439,15 @@
       {
         "cell": "C5",
         "item": "seamed",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 1.5,
+      "y": 1.5,
+      "size": 2
+    }
   },
   {
     "id": "rotate4",
@@ -464,13 +484,15 @@
       {
         "cell": "C5",
         "item": "seamed",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 1.5,
+      "y": 1.5,
+      "size": 2
+    }
   },
   {
     "id": "rotateMinus4",
@@ -507,13 +529,15 @@
       {
         "cell": "C5",
         "item": "seamed",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 1.5,
+      "y": 1.5,
+      "size": 2
+    }
   },
   {
     "id": "rotate5",
@@ -550,13 +574,15 @@
       {
         "cell": "C5",
         "item": "seamed",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 1.5,
+      "y": 1.5,
+      "size": 2
+    }
   },
   {
     "id": "rotateMinus5",
@@ -593,13 +619,15 @@
       {
         "cell": "C5",
         "item": "seamed",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 1.5,
+      "y": 1.5,
+      "size": 2
+    }
   },
   {
     "id": "rotate6",
@@ -636,13 +664,15 @@
       {
         "cell": "C5",
         "item": "seamed",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 1.5,
+      "y": 1.5,
+      "size": 2
+    }
   },
   {
     "id": "seepPaint",
@@ -689,21 +719,20 @@
       {
         "cell": "A3",
         "item": "seamed",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       },
       {
         "cell": "D1",
         "item": "color:blue",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 1.5,
+      "y": 1,
+      "size": 3
+    }
   },
   {
     "id": "templateCut",
@@ -755,13 +784,15 @@
       {
         "cell": "C5",
         "item": "seamed",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 0,
+      "y": 1.5,
+      "size": 4
+    }
   },
   {
     "id": "templateErase",
@@ -813,13 +844,15 @@
       {
         "cell": "C5",
         "item": "Erererererererererererer",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 0,
+      "y": 1.5,
+      "size": 4
+    }
   },
   {
     "id": "merge",
@@ -876,26 +909,25 @@
       {
         "cell": "C5",
         "item": "seamed",
-        "times": [
-          0
-        ]
+        "rate": 8
       },
       {
         "cell": "A3",
         "item": "blue-star",
-        "times": [
-          0.45
-        ]
+        "rate": 8
       },
       {
         "cell": "E3",
         "item": "red-circle",
-        "times": [
-          0.9
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.1
+    "seconds": 24,
+    "view": {
+      "x": 1.5,
+      "y": 1.5,
+      "size": 2
+    }
   },
   {
     "id": "split",
@@ -951,27 +983,30 @@
     "feeds": [
       {
         "cell": "C5",
-        "item": "seamed",
-        "times": [
-          0
-        ]
+        "item": [
+          "seamed",
+          "blue-star",
+          "red-circle"
+        ],
+        "rate": 8
       },
       {
         "cell": "C5",
         "item": "blue-star",
-        "times": [
-          0.4
-        ]
+        "rate": 8
       },
       {
         "cell": "C5",
         "item": "red-circle",
-        "times": [
-          0.8
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 1.5,
+      "y": 1.5,
+      "size": 2
+    }
   },
   {
     "id": "crossing",
@@ -1028,21 +1063,20 @@
       {
         "cell": "C5",
         "item": "seamed",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       },
       {
         "cell": "A3",
         "item": "blue-star",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 1.5,
+      "y": 1.5,
+      "size": 2
+    }
   },
   {
     "id": "hyperline",
@@ -1127,29 +1161,25 @@
       {
         "cell": "D9",
         "item": "seamed",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       },
       {
         "cell": "B7",
         "item": "blue-star",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       },
       {
         "cell": "F7",
         "item": "red-circle",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 0.5,
+      "y": 1.5,
+      "size": 6
+    }
   },
   {
     "id": "hyperIn",
@@ -1234,29 +1264,25 @@
       {
         "cell": "D9",
         "item": "seamed",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       },
       {
         "cell": "B7",
         "item": "blue-star",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       },
       {
         "cell": "F7",
         "item": "red-circle",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 0.5,
+      "y": 1.5,
+      "size": 6
+    }
   },
   {
     "id": "hyperOut",
@@ -1341,29 +1367,25 @@
       {
         "cell": "D9",
         "item": "seamed",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       },
       {
         "cell": "B7",
         "item": "blue-star",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       },
       {
         "cell": "F7",
         "item": "red-circle",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
     ],
-    "seconds": 1.8
+    "seconds": 24,
+    "view": {
+      "x": 0.5,
+      "y": 1.5,
+      "size": 6
+    }
   },
   {
     "id": "target1",
@@ -1385,7 +1407,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": 0.5,
+      "y": -0.5,
+      "size": 4
+    }
   },
   {
     "id": "target2",
@@ -1407,7 +1434,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": 0.5,
+      "y": -0.5,
+      "size": 4
+    }
   },
   {
     "id": "analyzePiece",
@@ -1444,7 +1476,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": -1,
+      "y": -0.5,
+      "size": 6
+    }
   },
   {
     "id": "analyzeColor",
@@ -1481,7 +1518,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": -1,
+      "y": -0.5,
+      "size": 6
+    }
   },
   {
     "id": "analyzeSeam",
@@ -1518,7 +1560,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": -1,
+      "y": -0.5,
+      "size": 6
+    }
   },
   {
     "id": "simulateRotate",
@@ -1555,7 +1602,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": -1,
+      "y": -0.5,
+      "size": 6
+    }
   },
   {
     "id": "simulatePaint",
@@ -1607,7 +1659,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": 0,
+      "y": -0.5,
+      "size": 6
+    }
   },
   {
     "id": "simulateTemplateCut",
@@ -1659,7 +1716,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": 0,
+      "y": -0.5,
+      "size": 6
+    }
   },
   {
     "id": "simulateTemplateErase",
@@ -1711,7 +1773,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": 0,
+      "y": -0.5,
+      "size": 6
+    }
   },
   {
     "id": "simulateSeamCut",
@@ -1748,7 +1815,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": -1,
+      "y": -0.5,
+      "size": 6
+    }
   },
   {
     "id": "simulateSeamErase",
@@ -1785,7 +1857,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": -1,
+      "y": -0.5,
+      "size": 6
+    }
   },
   {
     "id": "nand",
@@ -1837,7 +1914,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": -0.5,
+      "y": -1,
+      "size": 6
+    }
   },
   {
     "id": "nor",
@@ -1889,7 +1971,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": -0.5,
+      "y": -1,
+      "size": 6
+    }
   },
   {
     "id": "xnor",
@@ -1941,7 +2028,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": -0.5,
+      "y": -1,
+      "size": 6
+    }
   },
   {
     "id": "simulateTrimLeft",
@@ -1978,7 +2070,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": -1,
+      "y": -0.5,
+      "size": 6
+    }
   },
   {
     "id": "simulateTrimRight",
@@ -2015,7 +2112,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": -1,
+      "y": -0.5,
+      "size": 6
+    }
   },
   {
     "id": "maskColor",
@@ -2067,7 +2169,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": 0,
+      "y": -0.5,
+      "size": 6
+    }
   },
   {
     "id": "maskPiece",
@@ -2119,7 +2226,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": 0,
+      "y": -0.5,
+      "size": 6
+    }
   },
   {
     "id": "maskSeams",
@@ -2156,7 +2268,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": -1,
+      "y": -0.5,
+      "size": 6
+    }
   },
   {
     "id": "maskAnd",
@@ -2208,7 +2325,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": -0.5,
+      "y": -1,
+      "size": 6
+    }
   },
   {
     "id": "maskOr",
@@ -2260,7 +2382,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": -0.5,
+      "y": -1,
+      "size": 6
+    }
   },
   {
     "id": "maskNot",
@@ -2297,7 +2424,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": -1,
+      "y": -0.5,
+      "size": 6
+    }
   },
   {
     "id": "makeSeams",
@@ -2349,7 +2481,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": 0,
+      "y": -0.5,
+      "size": 6
+    }
   },
   {
     "id": "safeSeams",
@@ -2401,7 +2538,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": 0,
+      "y": -0.5,
+      "size": 6
+    }
   },
   {
     "id": "compareGreater",
@@ -2453,7 +2595,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": -0.5,
+      "y": -1,
+      "size": 6
+    }
   },
   {
     "id": "compareLess",
@@ -2505,13 +2652,18 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": -0.5,
+      "y": -1,
+      "size": 6
+    }
   },
   {
     "id": "tunnel1",
     "columns": 5,
     "rows": 3,
-    "seconds": 1.8,
+    "seconds": 24,
     "placements": [
       {
         "building": "belt",
@@ -2540,18 +2692,20 @@
       {
         "cell": "A2",
         "item": "blue-star",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
-    ]
+    ],
+    "view": {
+      "x": 0.5,
+      "y": -0.5,
+      "size": 4
+    }
   },
   {
     "id": "tunnel2",
     "columns": 5,
     "rows": 3,
-    "seconds": 1.8,
+    "seconds": 24,
     "placements": [
       {
         "building": "belt",
@@ -2580,12 +2734,14 @@
       {
         "cell": "A2",
         "item": "blue-star",
-        "times": [
-          0,
-          1.65
-        ]
+        "rate": 8
       }
-    ]
+    ],
+    "view": {
+      "x": 0.5,
+      "y": -0.5,
+      "size": 4
+    }
   },
   {
     "id": "makeTrimLeft",
@@ -2637,7 +2793,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": 0,
+      "y": -0.5,
+      "size": 6
+    }
   },
   {
     "id": "makeTrimRight",
@@ -2689,7 +2850,12 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": 0,
+      "y": -0.5,
+      "size": 6
+    }
   },
   {
     "id": "restoreCorners",
@@ -2741,6 +2907,11 @@
       }
     ],
     "feeds": [],
-    "seconds": 1.8
+    "seconds": 1.8,
+    "view": {
+      "x": 0,
+      "y": -0.5,
+      "size": 6
+    }
   }
 ]

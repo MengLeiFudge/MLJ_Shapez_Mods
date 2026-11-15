@@ -48,7 +48,7 @@ Among the final trial's 6 targets, **each completed shape earns another batch of
     "letter.freeplay.title": "A graduation letter from MengLei · Freeplay is open!",
     "letter.freeplay.body": `Dear master workshop keeper,
 Confetti! Congratulations on completing the final trial and collecting every machine and circuit component in **Twelvefold**. You've brought this abandoned workshop back to life!
-The stage is yours: **freeplay is now open!** The **target reader I (\`R\`) and target reader II (\`RⅡ\`)** by the hub offer two independent, never-ending order routes.
+The stage is yours: **freeplay is now open!** The **Signal receiver (No erasure) (\`R\`) and Signal receiver (With erasure) (\`RⅡ\`)** by the hub offer two independent, never-ending order routes.
 One tests your barriers and staged cutting with **no erasure**; the other invites temporary dye entrances and cleanup **with erasure**. Both begin with simple, single-color orders, bringing new challenges every 10 levels.
 Gather your circuit tools and build your own **Make Anything Machine (MAM)**, ready to analyze and manufacture the shapes ahead. Whatever the next order brings, may your workshop keep running forever!
 — MengLei, always proud of you`,
@@ -102,7 +102,7 @@ export const lettersChinese: Record<keyof typeof lettersEnglish, string> = {
     "letter.freeplay.title": "来自萌泪的毕业贺信 · 自由模式开启！",
     "letter.freeplay.body": `亲爱的大工坊主：
 撒花撒花！恭喜你完成了最终试炼的全部考验，集齐了「萌泪的不妙工坊」的所有机器与电路元件，这座曾经荒废的工坊已经在你手里彻底复活啦！
-从现在开始，**自由模式**的大舞台正式向你敞开！中心交付台旁边的**目标读取器 I（\`R\`）与目标读取器 II（\`RⅡ\`）**会同时为你提供两条独立的源源不断的订单路线：
+从现在开始，**自由模式**的大舞台正式向你敞开！中心交付台旁边的**信号接收器（无消色）（\`R\`）与信号接收器（有消色）（\`RⅡ\`）**会同时为你提供两条独立的源源不断的订单路线：
 一条是考验极致挡色与分步切削的**「无消色」路线**，另一条是大刀阔斧借道清色的**「有消色」路线**。两条路线都会从最简单的单色订单起步，每 10 关一步步给你提出更有意思的新挑战。
 叫上你解锁的全部电路神器，去搭建那台属于你的、能自动拆解并制造一切图形的**终极全自动机器（MAM）**吧！无论未来订单怎么变，你的不妙工坊都会永不停歇地运转下去～
 —— 永远为你骄傲的萌泪`,

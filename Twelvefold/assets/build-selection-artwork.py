@@ -1,9 +1,11 @@
 """整图电路沿用原版外壳与接口，只替换当前建筑的功能标识。"""
 from pathlib import Path
+import sys
 from PIL import Image, ImageDraw, ImageFont
 
-ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / '.codex/reference/shapez/sprites'
+if len(sys.argv) < 2:
+    raise SystemExit('Usage: build-selection-artwork.py <extracted-sprites> [building ...]')
+SOURCE = Path(sys.argv[1])
 OUTPUT = Path(__file__).parent / 'twelvefold'
 FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
 SCALE = 4
@@ -20,6 +22,9 @@ TOOLS = {
     'compareGreater': ('comparator', (49, 83, 97, 120), (35, 102), '>'),
     'compareLess': ('comparator', (49, 83, 97, 120), (35, 102), '<'),
 }
+SELECTED = set(sys.argv[2:]) or set(TOOLS)
+if not SELECTED <= TOOLS.keys():
+    raise SystemExit(f'Unknown buildings: {sorted(SELECTED - TOOLS.keys())}')
 
 
 
@@ -47,6 +52,17 @@ def glyph(size, symbol, blueprint=False, background=(0, 0, 0, 0)):
         draw.ellipse((cx-r, cy-r, cx+r, cy+r), outline=ink, width=width)
         for endpoint in [(cx, cy-r), (cx+r*.87, cy+r*.5), (cx-r*.87, cy+r*.5)]:
             draw.line([(cx, cy), endpoint], fill=ink, width=width)
+    elif symbol in ('∩', '∪', '¬'):
+        # 以实际字形边界统一尺寸，避免字体的留白使交、并、补看起来忽大忽小。
+        text = Image.new('RGBA', (128 * SCALE, 128 * SCALE))
+        font = ImageFont.truetype(FONT, 64 * SCALE)
+        ImageDraw.Draw(text).text((16 * SCALE, 16 * SCALE), symbol, font=font, fill=fill,
+                                  stroke_width=4 * SCALE, stroke_fill=ink)
+        text = text.crop(text.getbbox())
+        extent = (min(size) * .8 if min(size) >= 100 else 32) * SCALE
+        ratio = extent / max(text.size)
+        text = text.resize((round(text.width * ratio), round(text.height * ratio)), Image.Resampling.LANCZOS)
+        image.alpha_composite(text, ((image.width - text.width) // 2, (image.height - text.height) // 2))
     else:
         font = ImageFont.truetype(FONT, round(min(image.size) * .95))
         draw.text((cx, cy), symbol, font=font, fill=fill, stroke_width=max(1, width//3), stroke_fill=ink, anchor='mm')
@@ -55,6 +71,8 @@ def glyph(size, symbol, blueprint=False, background=(0, 0, 0, 0)):
 
 for kind, suffix in [('buildings', ''), ('blueprints', '-blueprint')]:
     for name, (template, box, sample, symbol) in TOOLS.items():
+        if name not in SELECTED:
+            continue
         base = Image.open(SOURCE / kind / (template+'.png')).convert('RGBA')
         x0, y0, x1, y1 = box
         patch = glyph((x1-x0, y1-y0), symbol, kind == 'blueprints', base.getpixel(sample))
@@ -69,5 +87,6 @@ for kind, suffix in [('buildings', ''), ('blueprints', '-blueprint')]:
         base.save(OUTPUT / (name+suffix+'.png'))
 
 for name, (_, _, _, symbol) in TOOLS.items():
-    glyph((128, 128), symbol).save(OUTPUT / (name+'-icon.png'))
-print('Generated 10 buildings, 10 blueprints and 10 icons.')
+    if name in SELECTED:
+        glyph((128, 128), symbol).save(OUTPUT / (name+'-icon.png'))
+print(f'Generated {len(SELECTED)} buildings, blueprints and icons.')

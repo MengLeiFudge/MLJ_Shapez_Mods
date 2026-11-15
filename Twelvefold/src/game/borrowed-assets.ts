@@ -165,19 +165,22 @@ import compareLessIcon from "../../assets/twelvefold/compareLess-icon.png";
 export const SMART_TUNNEL_SPRITES = [[tunnel0, tunnel1, tunnel2, tunnel3, tunnel4, tunnel5], [tierTwoTunnel0, tierTwoTunnel1, tierTwoTunnel2, tierTwoTunnel3, tierTwoTunnel4, tierTwoTunnel5]] as const;
 export const SMART_TUNNEL_BLUEPRINTS = [tunnelBlueprint0, tunnelBlueprint1, tunnelBlueprint2, tunnelBlueprint3, tunnelBlueprint4, tunnelBlueprint5] as const;
 
+/** 144×144源图的功能区域；镜像后按原方向贴回，不反射运算符。 */
+const PAINTER_SYMBOL = [48, 62, 97, 108] as const;
+const STACKER_SYMBOL = [48, 76, 96, 113] as const;
 /** 原版、参考模组与按端口适配的贴图分别记录来源；菜单只取独立图标。 */
-export const BORROWED: Readonly<Record<string, { building: string; blueprint?: string; icon?: string; mirroredBuilding?: string; mirroredBlueprint?: string }>> = {
-    maskColor: { building: maskColor, blueprint: maskColorBlueprint, icon: maskColorIcon },
-    maskPiece: { building: maskPiece, blueprint: maskPieceBlueprint, icon: maskPieceIcon },
+export const BORROWED: Readonly<Record<string, { building: string; blueprint?: string; icon?: string; mirroredBuilding?: string; mirroredBlueprint?: string; symbolBox?: readonly [number, number, number, number] }>> = {
+    maskColor: { building: maskColor, blueprint: maskColorBlueprint, icon: maskColorIcon, symbolBox: PAINTER_SYMBOL },
+    maskPiece: { building: maskPiece, blueprint: maskPieceBlueprint, icon: maskPieceIcon, symbolBox: STACKER_SYMBOL },
     maskSeams: { building: maskSeams, blueprint: maskSeamsBlueprint, icon: maskSeamsIcon },
     maskAnd: { building: maskAnd, blueprint: maskAndBlueprint, icon: maskAndIcon },
     maskOr: { building: maskOr, blueprint: maskOrBlueprint, icon: maskOrIcon },
     maskNot: { building: maskNot, blueprint: maskNotBlueprint, icon: maskNotIcon },
-    makeSeams: { building: makeSeams, blueprint: makeSeamsBlueprint, icon: makeSeamsIcon },
-    safeSeams: { building: safeSeams, blueprint: safeSeamsBlueprint, icon: safeSeamsIcon },
-    makeTrimLeft: { building: makeTrimLeft, blueprint: makeTrimLeftBlueprint, icon: makeTrimLeftIcon },
-    makeTrimRight: { building: makeTrimRight, blueprint: makeTrimRightBlueprint, icon: makeTrimRightIcon },
-    restoreCorners: { building: restoreCorners, blueprint: restoreCornersBlueprint, icon: restoreCornersIcon },
+    makeSeams: { building: makeSeams, blueprint: makeSeamsBlueprint, icon: makeSeamsIcon, symbolBox: STACKER_SYMBOL },
+    safeSeams: { building: safeSeams, blueprint: safeSeamsBlueprint, icon: safeSeamsIcon, symbolBox: PAINTER_SYMBOL },
+    makeTrimLeft: { building: makeTrimLeft, blueprint: makeTrimLeftBlueprint, icon: makeTrimLeftIcon, symbolBox: PAINTER_SYMBOL },
+    makeTrimRight: { building: makeTrimRight, blueprint: makeTrimRightBlueprint, icon: makeTrimRightIcon, symbolBox: PAINTER_SYMBOL },
+    restoreCorners: { building: restoreCorners, blueprint: restoreCornersBlueprint, icon: restoreCornersIcon, symbolBox: PAINTER_SYMBOL },
 
     compareGreater: { building: compareGreater, blueprint: compareGreaterBlueprint, icon: compareGreaterIcon },
     compareLess: { building: compareLess, blueprint: compareLessBlueprint, icon: compareLessIcon },
@@ -195,9 +198,9 @@ export const BORROWED: Readonly<Record<string, { building: string; blueprint?: s
     nor: { building: nor, blueprint: norBlueprint },
     xnor: { building: xnor, blueprint: xnorBlueprint },
     simulateRotate: { building: virtualRotate, blueprint: virtualRotateBlueprint, icon: virtualRotateIcon },
-    simulatePaint: { building: virtualPaint, blueprint: virtualPaintBlueprint, icon: paintIcon },
-    simulateTemplateCut: { building: simulateTemplateCut, blueprint: simulateTemplateCutBlueprint, icon: templateCutIcon },
-    simulateTemplateErase: { building: simulateTemplateErase, blueprint: simulateTemplateEraseBlueprint, icon: seamEraseIcon },
+    simulatePaint: { building: virtualPaint, blueprint: virtualPaintBlueprint, icon: paintIcon, symbolBox: PAINTER_SYMBOL },
+    simulateTemplateCut: { building: simulateTemplateCut, blueprint: simulateTemplateCutBlueprint, icon: templateCutIcon, symbolBox: PAINTER_SYMBOL },
+    simulateTemplateErase: { building: simulateTemplateErase, blueprint: simulateTemplateEraseBlueprint, icon: seamEraseIcon, symbolBox: PAINTER_SYMBOL },
     seepPaint: { building: vanillaPainter, blueprint: vanillaPainterBlueprint, icon: paintIcon, mirroredBuilding: vanillaPainterMirrored, mirroredBlueprint: vanillaPainterMirroredBlueprint },
     merge: { building: merge, blueprint: mergeBlueprint, icon: mergeIcon }, split: { building: split, blueprint: splitBlueprint, icon: splitIcon }, crossing: { building: crossing, blueprint: crossingBlueprint, icon: crossingIcon },
     seamCut: { building: seamCut, blueprint: seamCutBlueprint, icon: seamCutIcon },

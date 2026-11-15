@@ -17,15 +17,17 @@ import { progress } from '../src/game/state.ts';
 import { Shape, ring, seam } from '../src/domain/shape.ts';
 
 type Placement = { building: string; cell: string; rotation?: number; rotationVariant?: number; signal?: string };
-type Feed = { cell: string; item: string; times: number[] };
-type Scene = { id: string; columns: number; rows: number; layer?: 'regular' | 'wires'; placements: Placement[]; feeds: Feed[]; seconds: number };
+type Feed = { cell: string; item: string | string[]; times?: number[]; rate?: number };
+type View = { x: number; y: number; size: number };
+type Scene = { id: string; columns: number; rows: number; view?: View; layer?: 'regular' | 'wires'; placements: Placement[]; feeds: Feed[]; seconds: number };
 const status = document.querySelector('#status')!;
 const button = document.querySelector<HTMLButtonElement>('#export')!;
 const settings = { disableTileGrid: false, offerHints: false, theme: 'light', soundVolume: 0, musicVolume: 0, lowQualityMapResources: false };
 const app: Engine = { settings: { getAllSettings: () => settings, getLanguage: () => 'en', getSetting: (key: keyof typeof settings) => settings[key] }, restrictionMgr: { getIsStandaloneMarketingActive: () => false, getIsFullVersion: () => true }, sound: { playUiSound() {} } };
 const directions = { top: [0, -1, 0], right: [1, 0, 90], bottom: [0, 1, 180], left: [-1, 0, 270] } as const;
-const cell = (x: number, y: number): string => `${String.fromCharCode(65 + x)}${y + 1}`;
+const cell = (x: number, y: number): string => x >= 0 && x < 26 && y >= 0 ? `${String.fromCharCode(65 + x)}${y + 1}` : `${x},${y}`;
 function coordinates(value: string): Engine {
+    if (/^-?\d+,-?\d+$/.test(value)) { const [x, y] = value.split(',').map(Number); return vector(x!, y!) }
     if (!/^[A-Z][1-9]\d*$/.test(value)) throw new Error(`Invalid cell: ${value}`);
     return vector(value.charCodeAt(0) - 65, Number(value.slice(1)) - 1);
 }
@@ -44,7 +46,7 @@ function item(root: Engine, key: string): Engine {
 function connect(scene: Scene, port: RolePort, x: number, y: number, output: boolean, index: number): void {
     const [dx, dy, angle] = directions[port.side];
     for (let distance = 1; distance <= 2; distance++) scene.placements.push({ building: 'belt', cell: cell(x + port.x + dx * distance, y + port.y + dy * distance), rotation: output ? angle : (angle + 180) % 360 });
-    if (!output) scene.feeds.push({ cell: cell(x + port.x + dx * 2, y + port.y + dy * 2), item: port.role === 'dye' ? 'color:blue' : example(index), times: [0, 1.65] });
+    if (!output) scene.feeds.push({ cell: cell(x + port.x + dx * 2, y + port.y + dy * 2), item: port.role === 'dye' ? 'color:blue' : example(index), rate: 8 });
 }
 function signals(scene: Scene, entry: BuildingEntry, x: number, y: number): void {
     entry.signals.forEach((port, index) => {
@@ -61,19 +63,18 @@ function signals(scene: Scene, entry: BuildingEntry, x: number, y: number): void
     });
 }
 function ordinary(entry: BuildingEntry): Scene {
-    const scene: Scene = { id: entry.id, columns: entry.width + 4, rows: entry.height + 4, layer: entry.signals.length ? 'wires' : entry.layer, placements: [{ building: entry.id, cell: 'C3' }], feeds: [], seconds: 1.8 };
+    const scene: Scene = { id: entry.id, columns: entry.width + 4, rows: entry.height + 4, layer: entry.signals.length ? 'wires' : entry.layer, placements: [{ building: entry.id, cell: 'C3' }], feeds: [], seconds: entry.kind === 'circuit' ? 1.8 : 24 };
     entry.inputs.forEach((port, index) => connect(scene, port, 2, 2, false, index));
     entry.outputs.forEach((port, index) => connect(scene, port, 2, 2, true, index));
     signals(scene, entry, 2, 2);
     if (entry.id === 'seamCut') scene.feeds[0]!.item = 'raw';
     if (entry.id === 'simulateSeamCut') scene.placements.find(placement => placement.building === 'nativeConstant')!.signal = 'raw';
-    if (entry.id === 'merge') { scene.seconds = 1.1; scene.feeds.forEach((feed, index) => { feed.times = [index * .45] }) }
-    if (entry.id === 'split') scene.feeds = [0, 1, 2].map(index => ({ cell: 'C5', item: example(index), times: [index * .4] }));
+    if (entry.id === 'split') scene.feeds[0]!.item = [example(0), example(1), example(2)];
     return scene;
 }
 function scenes(): Scene[] {
     const result = BUILDINGS.filter(entry => entry.kind !== 'native').map(ordinary);
-    const hyperlink: Scene = { id: 'hyperline', columns: 7, rows: 9, placements: [], feeds: [], seconds: 1.8 };
+    const hyperlink: Scene = { id: 'hyperline', columns: 7, rows: 9, placements: [], feeds: [], seconds: 24 };
     for (const [id, y] of [['hyperOut', 2], ['hyperline', 4], ['hyperIn', 5]] as const) {
         const entry = BUILDING_BY_ID.get(id)!;
         hyperlink.placements.push({ building: id, cell: cell(3, y) });
@@ -81,11 +82,54 @@ function scenes(): Scene[] {
         entry.outputs.forEach((port, index) => connect(hyperlink, port, 3, y, true, index));
     }
     for (const scene of result) if (scene.id.startsWith('hyper')) Object.assign(scene, hyperlink, { id: scene.id });
-    for (const id of ['tunnel1', 'tunnel2']) result.push({ id, columns: 5, rows: 3, seconds: 1.8, placements: [
+    for (const id of ['tunnel1', 'tunnel2']) result.push({ id, columns: 5, rows: 3, seconds: 24, placements: [
         { building: 'belt', cell: 'A2', rotation: 90 }, { building: id, cell: 'B2', rotation: 90, rotationVariant: 0 },
         { building: id, cell: 'D2', rotation: 90, rotationVariant: 1 }, { building: 'belt', cell: 'E2', rotation: 90 },
-    ], feeds: [{ cell: 'A2', item: 'blue-star', times: [0, 1.65] }] });
+    ], feeds: [{ cell: 'A2', item: 'blue-star', rate: 8 }] });
     return result;
+}
+/** 按原版局部格旋转换算完整占地，包含多格建筑中不在原点的格子。 */
+function placementTiles(placement: Placement): Engine[] {
+    const entry = BUILDING_BY_ID.get(placement.building);
+    if (!entry) throw new Error(`Unknown scene building: ${placement.building}`);
+    const origin = coordinates(placement.cell), result: Engine[] = [];
+    for (let x = 0; x < entry.width; x++) for (let y = 0; y < entry.height; y++) result.push(vector(x, y).rotateFastMultipleOf90(placement.rotation ?? 0).add(origin));
+    return result;
+}
+/** 非传送带的设备及接线构成主体；最长边加一格，居中保留约半格边距。 */
+function sceneView(scene: Scene): View {
+    const tiles = scene.placements.filter(placement => placement.building !== 'belt').flatMap(placementTiles);
+    const left = Math.min(...tiles.map(tile => tile.x)), top = Math.min(...tiles.map(tile => tile.y));
+    const right = Math.max(...tiles.map(tile => tile.x + 1)), bottom = Math.max(...tiles.map(tile => tile.y + 1));
+    const size = Math.max(right - left, bottom - top) + 1;
+    return { x: (left + right - size) / 2, y: (top + bottom - size) / 2, size };
+}
+/** 传送带端点放在取景框外，保留真实路径和背压；延伸部分不挤占画面。 */
+function extendBelts(scene: Scene): Scene {
+    const placements = scene.placements.map(placement => ({ ...placement })), feeds = scene.feeds.map(feed => ({ ...feed })), view = scene.view!;
+    const key = (point: Engine): string => `${point.x}/${point.y}`;
+    const occupied = new Map<string, Placement>();
+    for (const placement of placements.filter(placement => BUILDING_BY_ID.get(placement.building)?.layer === 'regular')) for (const tile of placementTiles(placement)) occupied.set(key(tile), placement);
+    const extend = (placement: Placement, reverse: boolean): string => {
+        let point = coordinates(placement.cell);
+        const step = game.enumDirectionToVector[game.enumAngleToDirection[((placement.rotation ?? 0) + (reverse ? 180 : 0)) % 360]];
+        while (point.x + 1 > view.x && point.x < view.x + view.size && point.y + 1 > view.y && point.y < view.y + view.size) {
+            point = point.add(step);
+            if (occupied.has(key(point))) throw new Error(`Blocked scene extension: ${scene.id}/${cell(point.x, point.y)}`);
+            const belt = { ...placement, cell: cell(point.x, point.y) }; placements.push(belt); occupied.set(key(point), belt);
+        }
+        return cell(point.x, point.y);
+    };
+    for (const feed of feeds) {
+        const inlet = occupied.get(key(coordinates(feed.cell)));
+        if (inlet?.building !== 'belt') throw new Error(`Missing scene inlet: ${scene.id}/${feed.cell}`);
+        feed.cell = extend(inlet, true);
+    }
+    for (const placement of scene.placements.filter(placement => placement.building === 'belt')) {
+        const next = coordinates(placement.cell).add(game.enumDirectionToVector[game.enumAngleToDirection[placement.rotation ?? 0]]);
+        if (!occupied.has(key(next))) extend(placement, false);
+    }
+    return { ...scene, placements, feeds };
 }
 async function initialize(): Promise<void> {
     game.MODS.linkApp(app);
@@ -96,6 +140,8 @@ async function initialize(): Promise<void> {
     game.Loader.internalParseAtlas({ meta: atlas.meta, sourceData: atlas.frames }, image);
     const mod = { app, metadata: { id: 'twelvefold-scene-assets', name: 'Scene exporter' }, modInterface: game.MODS.modInterface, signals: game.MOD_SIGNALS };
     for (const install of [installShapes, installSignals, installMachineSystem, installMachines, installLogistics, installWorld, installItemTransfer, installCircuits, installSmartTunnel, installWireTunnels, installTheme, installIntegration, installTranslations]) install(mod);
+    // 原版用途图使用白底和#fbfbfb网格；仅隔离导出主题改色，电路仍用原版浅色主题。
+    game.THEMES.twelvefoldUsage = { ...game.THEMES.light, map: { ...game.THEMES.light.map, background: '#ffffff', gridRegular: '#fbfbfb' } };
     game.initSpriteCache();
     const images = new Set<HTMLImageElement>();
     for (const sprite of game.Loader.sprites.values()) for (const link of Object.values(sprite.linksByResolution) as Engine[]) if (link.atlas instanceof HTMLImageElement) images.add(link.atlas);
@@ -136,21 +182,25 @@ function createRoot(scene: Scene): Engine {
 }
 function render(scene: Scene): HTMLCanvasElement {
     if (!/^[A-Za-z0-9_-]+$/.test(scene.id) || !Number.isInteger(scene.columns) || scene.columns < 1 || scene.columns > 26 || !Number.isInteger(scene.rows) || scene.rows < 1 || scene.rows > 30 || !Number.isFinite(scene.seconds) || scene.seconds <= 0 || scene.seconds > 30) throw new Error(`Invalid scene bounds: ${scene.id}`);
-    const root = createRoot(scene);
+    const view = scene.view ?? sceneView(scene);
+    if (![view.x, view.y, view.size].every(Number.isFinite) || view.size <= 0 || view.size > 32) throw new Error(`Invalid scene view: ${scene.id}`);
+    game.applyGameTheme(scene.layer === 'wires' ? 'light' : 'twelvefoldUsage');
+    scene = extendBelts({ ...scene, view });
+    const root = createRoot(scene), delivered = new Map<Feed, number>();
     for (let frame = 0; frame < Math.round(scene.seconds * 60); frame++) {
         root.time.timeSeconds = frame / 60; root.time.realtimeSeconds = frame / 60;
-        for (const feed of scene.feeds) if (feed.times.some(time => Math.round(time * 60) === frame)) {
-            const belt = root.map.getTileContent(coordinates(feed.cell), 'regular');
-            if (!belt.components.Belt.assignedPath.tryAcceptItem(item(root, feed.item))) throw new Error(`Blocked scene inlet: ${scene.id}/${feed.cell}`);
+        for (const feed of scene.feeds) if (feed.times?.some(time => Math.round(time * 60) === frame) || (feed.rate && Math.floor((frame + 1) * feed.rate / 60) > Math.floor(frame * feed.rate / 60))) {
+            const belt = root.map.getTileContent(coordinates(feed.cell), 'regular'), count = delivered.get(feed) ?? 0;
+            const material = Array.isArray(feed.item) ? feed.item[count % feed.item.length]! : feed.item;
+            if (belt.components.Belt.assignedPath.tryAcceptItem(item(root, material))) delivered.set(feed, count + 1);
+            else if (!feed.rate) throw new Error(`Blocked scene inlet: ${scene.id}/${feed.cell}`);
         }
         root.entityMgr.update(); root.systemMgr.update();
     }
-    const canvas = document.createElement('canvas'), tilePixels = 96, scale = tilePixels / 32;
-    // 原版用途框为正方形；居中补足画布，保持横竖格距一致。
-    const side = Math.max(scene.columns, scene.rows) + 1, paddingX = (side - scene.columns) * 16, paddingY = (side - scene.rows) * 16;
-    canvas.width = canvas.height = side * tilePixels;
-    const context = canvas.getContext('2d')!; context.scale(scale, scale); context.translate(paddingX, paddingY);
-    const params = new game.DrawParameters({ context, visibleRect: new game.Rectangle(-paddingX, -paddingY, side * 32, side * 32), desiredAtlasScale: .75, root, zoomLevel: scale });
+    const canvas = document.createElement('canvas'), pixels = 600, scale = pixels / (view.size * 32);
+    canvas.width = canvas.height = pixels;
+    const context = canvas.getContext('2d')!; context.scale(scale, scale); context.translate(-view.x * 32, -view.y * 32);
+    const params = new game.DrawParameters({ context, visibleRect: new game.Rectangle(view.x * 32, view.y * 32, view.size * 32, view.size * 32), desiredAtlasScale: .75, root, zoomLevel: scale });
     root.signals.gameFrameStarted.dispatch();
     root.map.drawBackground(params); root.systemMgr.systems.belt.drawBeltItems(params); root.map.drawForeground(params);
     if (scene.layer === 'wires') {
@@ -169,6 +219,7 @@ async function exportScenes(): Promise<void> {
     const configured = new URLSearchParams(location.search).get('scene');
     const saved: Scene[] = await (await fetch('/scenes.json')).json();
     const definitions = saved.length && !new URLSearchParams(location.search).has('defaults') ? saved : scenes();
+    for (const scene of definitions) scene.view = sceneView(scene);
     const list = definitions.filter(scene => !configured || scene.id === configured);
     if (!list.length) throw new Error(`Unknown scene: ${configured}`);
     for (const scene of list) {
