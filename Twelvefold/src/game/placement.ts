@@ -142,7 +142,6 @@ function installCenteredPlacement(mod: Engine): void {
 
 export function installPlacement(mod: Engine): void {
     installCenteredPlacement(mod);
-    installExistingMirrors(mod, game.MetaBalancerBuilding, { "merger-inverse": "merger", "splitter-inverse": "splitter" });
     installExistingMirrors(mod, game.MetaTransistorBuilding, { mirrored: "default" });
     installNativeMirrors(mod);
     for (const [suffix, code, vertical, key] of [["h", 72, false, "horizontal"], ["v", 86, true, "vertical"]] as const) {

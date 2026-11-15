@@ -1,7 +1,7 @@
 import { game, vector, type Engine } from '../src/game/api.ts';
 import { BUILDINGS, BUILDING_BY_ID, type BuildingEntry, type RolePort } from '../src/game/catalog.ts';
 import { installShapes, shapeItem } from '../src/game/shapes.ts';
-import { installScalars } from '../src/game/signals.ts';
+import { installSignals } from '../src/game/signals.ts';
 import { installMachineSystem } from '../src/game/machine-system.ts';
 import { installMachines } from '../src/game/buildings.ts';
 import { installLogistics } from '../src/game/logistics.ts';
@@ -90,13 +90,8 @@ async function initialize(): Promise<void> {
     const image = new Image(); image.src = '/atlas.png'; await image.decode();
     game.Loader.internalParseAtlas({ meta: atlas.meta, sourceData: atlas.frames }, image);
     const mod = { app, metadata: { id: 'twelvefold-scene-assets', name: 'Scene exporter' }, modInterface: game.MODS.modInterface, signals: game.MOD_SIGNALS };
-    for (const install of [installShapes, installScalars, installMachineSystem, installMachines, installLogistics, installWorld, installItemTransfer, installCircuits, installSmartTunnel, installWireTunnels, installTheme, installIntegration, installTranslations]) install(mod);
+    for (const install of [installShapes, installSignals, installMachineSystem, installMachines, installLogistics, installWorld, installItemTransfer, installCircuits, installSmartTunnel, installWireTunnels, installTheme, installIntegration, installTranslations]) install(mod);
     game.initSpriteCache();
-    // 历史颜色已映射到当前单例；显示器的资源查询沿用同一别名。
-    for (const name of Object.values(game.enumColors) as string[]) {
-        const path = `sprites/wires/display/${name}.png`, canonical = `sprites/wires/display/${game.COLOR_ITEM_SINGLETONS[name]?.color}.png`;
-        if (!game.Loader.sprites.has(path) && game.Loader.sprites.has(canonical)) game.Loader.sprites.set(path, game.Loader.sprites.get(canonical));
-    }
     const images = new Set<HTMLImageElement>();
     for (const sprite of game.Loader.sprites.values()) for (const link of Object.values(sprite.linksByResolution) as Engine[]) if (link.atlas instanceof HTMLImageElement) images.add(link.atlas);
     await Promise.all([...images].map(image => image.decode()));

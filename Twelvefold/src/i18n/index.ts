@@ -9,38 +9,24 @@ import { engineColor } from "../game/colors.ts";
 import { teachingEnglish, teachingChinese } from "./teaching.ts";
 import { automationEnglish, automationChinese } from "./automation.ts";
 import { lettersEnglish, lettersChinese } from "./letters.ts";
-import { BUILDINGS, LEGACY_CIRCUITS, type BuildingEntry } from "../game/catalog.ts";
+import { BUILDINGS, type BuildingEntry } from "../game/catalog.ts";
 export const SUPPORTED_LANGUAGES = schema.languages;
 export type Catalog = Record<string, string>;
 const catalogs: Record<string, Catalog> = {};
 const aliases: Record<string, readonly [string, string]> = {
     rotateCCW: ["rotate", "↶30°"], rotate2: ["rotate", "↷60°"], rotateMinus2: ["rotate", "↶60°"], rotate3: ["rotate", "↷90°"], rotateMinus3: ["rotate", "↶90°"],
     rotate4: ["rotate", "↷120°"], rotateMinus4: ["rotate", "↶120°"], rotate5: ["rotate", "↷150°"], rotateMinus5: ["rotate", "↶150°"], rotate6: ["rotate", "180°"],
-    sector1: ["cut", "30°"], sector2: ["cut", "60°"], sector3: ["cut", "90°"], cut3: ["cut", "×3"], cut4: ["cut", "×4"], cutSignal: ["cut", "◇"], swapMirror: ["swap", "⇄"], stack3: ["stack", "×3"],
-    smartTunnelIn: ["smartTunnel", "↓"], smartTunnelOut: ["smartTunnel", "↑"], hyperlink: ["hyperline", "⇔"],
 };
-const helpKeys: Record<string, string> = { virtual: "circuits", cut: "processing", sector1: "processing", sector2: "processing", sector3: "processing", cut3: "processing", cut4: "processing", cutSignal: "circuits", rotate: "processing", swap: "processing", swapMirror: "processing", stack: "processing", stack3: "processing", delayer: "processing", paint: "processing", paint2: "processing", smelt: "processing", flipBlock: "geometry", mirror: "geometry", chainMiner: "processing", merge: "center", split: "center", priority: "center", filter: "center", crossing: "center", smartTunnel: "center" };
 for (const language of SUPPORTED_LANGUAGES) {
     const rows = (source as Record<string, Record<string, string[]>>)[language]!, catalog: Catalog = {};
     for (const [group, keys] of Object.entries(schema.groups)) keys.forEach((key, i) => { catalog[`${group}.${key}`] = rows[group]![i]! });
     const extra = (experience.catalogs as Record<string, Record<string, string[]>>)[language]!;
     for (const [group, keys] of Object.entries(experience.groups)) keys.forEach((key, i) => { catalog[`${group}.${key}`] = extra[group]![i]! });
     for (const entry of BUILDINGS) catalog[entry.tip] = catalog[`tip.${entry.kind === "circuit" ? "circuits" : entry.kind === "machine" ? "machine" : "logistics"}`]!;
-    // 原帮助第一句使用固定方位；只保留之后的玩法说明，并用角色语义替换该句。
-    for (const [help, tip] of [["processing", "machine"], ["circuits", "circuits"]]) {
-        const value = catalog[`help.${help}`]!, sentence = value.search(/[。.]/);
-        if (sentence < 0) throw new Error(`Missing help sentence: ${language}.${help}`);
-        catalog[`help.${help}`] = `${catalog[`tip.${tip}`]} ${value.slice(sentence + 1).trim()}`;
-    }
-    catalog["ui.ports"] = catalog["tip.circuits"]!;
+
     catalog["mod.name"] = language.startsWith("zh") ? "萌泪的不妙工坊" : "Twelvefold";
-    for (const [key, base] of Object.entries(helpKeys)) catalog[`help.${key}`] = catalog[`help.${base}`]!;
     Object.assign(catalog, language === "zh-CN" ? mamChinese : mamEnglish, language === "zh-CN" ? teachingChinese : teachingEnglish, language === "zh-CN" ? progressionChinese : progressionEnglish, language === "zh-CN" ? automationChinese : automationEnglish, language === "zh-CN" ? lettersChinese : lettersEnglish);
-    // 旧几何帮助含完整分块规则，界面仅保留详情入口名称。
-    catalog["help.geometry"] = catalog["ui.shapeDetails"]!;
     for (const [key, [base, detail]] of Object.entries(aliases)) catalog[`machine.${key}`] = `${catalog[`machine.${base}`]} ${detail}`;
-    catalog["help.circuits"] = catalog["tip.circuits"]!;
-    for (const operation of ["seamCut", "seamErase", "trimLeft", "trimRight", "paint", "swap", "rotate", "templateCut", "templateErase"]) catalog[`help.${operation}`] = catalog[`tip.${operation}`]!;
     catalogs[language] = catalog;
 }
 export function language(root: Engine): string {
@@ -76,7 +62,7 @@ export function installTranslations(mod: Engine): void {
     for (const code of SUPPORTED_LANGUAGES) {
         const catalog = catalogs[code]!;
         const buildings: Record<string, Engine> = {};
-        for (const entry of [...BUILDINGS, ...LEGACY_CIRCUITS].filter(entry => entry.kind !== "native")) {
+        for (const entry of BUILDINGS.filter(entry => entry.kind !== "native")) {
             const name = catalog[entry.key], description = describe(catalog, entry);
             if (!name || !description) throw new Error(`Missing ${code}: ${entry.key}/${entry.tip}`);
             buildings[entry.metaId] ??= {}; buildings[entry.metaId][entry.variant] = { name, description };

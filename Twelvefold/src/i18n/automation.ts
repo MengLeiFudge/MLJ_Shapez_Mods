@@ -20,12 +20,7 @@ export const automationEnglish = {
     "tip.makeSeams": "Shape + selection → <strong>replace seams at selected positions</strong>; preserve pieces and colors.",
     "tip.compareGreater": "<strong>Input A is greater than input B</strong> → 1, otherwise 0. Compare colored corner counts or booleans; missing or unsupported signals give no output.",
     "tip.compareLess": "<strong>Input A is less than input B</strong> → 1, otherwise 0. Compare colored corner counts or booleans; missing or unsupported signals give no output.",
-    "node.maskCount": "Legacy selection counter", "node.maskEdges": "Legacy adjacent edges",
-    "node.maskVertices": "Legacy edge corners", "node.makeGeometry": "Legacy piece template",
-    "tip.maskCount": "Encode the selected corner count as consecutive white corners, starting at the first corner.",
-    "tip.maskEdges": "Select the edges shared by two selected corners.",
-    "tip.maskVertices": "Select both corners adjacent to each selected edge.",
-    "tip.makeGeometry": "Shape + selection → selected pieces, with other pieces round and all corners uncolored.",
+
 } as const;
 export const automationChinese: Record<keyof typeof automationEnglish, string> = {
     "machine.templateCut": "电路切割机", "machine.templateErase": "电路消缝机",
@@ -48,10 +43,5 @@ export const automationChinese: Record<keyof typeof automationEnglish, string> =
     "tip.makeSeams": "图形＋选区 → <strong>按选区替换接缝</strong>，保留片型和颜色。",
     "tip.compareGreater": "<strong>输入A大于输入B</strong>时输出1，否则0。比较有色角数量或布尔0/1；缺失或不支持的信号无输出。",
     "tip.compareLess": "<strong>输入A小于输入B</strong>时输出1，否则0。比较有色角数量或布尔0/1；缺失或不支持的信号无输出。",
-    "node.maskCount": "旧版选区计数器", "node.maskEdges": "旧版相邻边转换器",
-    "node.maskVertices": "旧版边角转换器", "node.makeGeometry": "旧版片型模板器",
-    "tip.maskCount": "从首角起输出连续白角，白角数量等于选区数量。",
-    "tip.maskEdges": "选出两个选中角之间的公共边。",
-    "tip.maskVertices": "选出每条选中边两侧的角。",
-    "tip.makeGeometry": "图形＋选区 → 保留选中片型，其余为圆角，全图无色。"
+
 };

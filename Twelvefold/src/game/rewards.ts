@@ -32,7 +32,7 @@ export function rewardRows(root: Engine, index: number, completed: number, view:
 const escape = (value: string): string => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 /** 同一阶段只弹一封来信；自由模式复用通知索引的最后一位，不再另弹欢迎窗。 */
 export function showWorkshopLetter(root: Engine, state: Progress): void {
-    if (state.introductionSeen && state.announcedMilestone === state.campaignIndex) return;
+    if (state.announcedMilestone === state.campaignIndex) return;
     const id = state.milestone?.id ?? "freeplay";
     const keys: Record<string, string> = { cycleKey: "twelvefold_cycle", flipHKey: "twelvefold_flip_h", flipVKey: "twelvefold_flip_v" };
     const html = text(root, `letter.${id}.body`).split("\n").map(paragraph => {
@@ -41,7 +41,6 @@ export function showWorkshopLetter(root: Engine, state: Progress): void {
         return `<p>${content}</p>`;
     }).join("");
     root.hud.parts.dialogs.showInfo(text(root, `letter.${id}.title`), `<div class="twelvefold-letter">${html}</div>`);
-    state.introductionSeen = true;
     state.announcedMilestone = state.campaignIndex;
 }
 export function announceCompletion(root: Engine, state: Progress, previousIndex: number, previousCompleted: number): void {

@@ -1,4 +1,4 @@
-"""整图电路沿用原版外壳与接口，只替换功能标识；旧档两格布局单独生成。"""
+"""整图电路沿用原版外壳与接口，只替换当前建筑的功能标识。"""
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -20,12 +20,7 @@ TOOLS = {
     'compareGreater': ('comparator', (49, 83, 97, 120), (35, 102), '>'),
     'compareLess': ('comparator', (49, 83, 97, 120), (35, 102), '<'),
 }
-LEGACY = {
-    'maskColor': ('color', 2), 'maskAnd': ('∩', 2), 'maskOr': ('∪', 2),
-    'makeSeams': ('seams', 2), 'safeSeams': ('safe', 2), 'integerLess': ('<', 2),
-    'maskCount': ('#', 1), 'maskEdges': ('∩', 1),
-    'maskVertices': ('∪', 1), 'makeGeometry': ('piece', 2),
-}
+
 
 
 def glyph(size, symbol, blueprint=False, background=(0, 0, 0, 0)):
@@ -58,28 +53,6 @@ def glyph(size, symbol, blueprint=False, background=(0, 0, 0, 0)):
     return image.resize(size, Image.Resampling.LANCZOS)
 
 
-def legacy_body(kind, width, symbol):
-    # 延长原版比较器的机身中段，保留左格显示窗；两个输入移动到旧档的两格底部。
-    base = Image.open(SOURCE / kind / 'comparator.png').convert('RGBA')
-    base.paste((0, 0, 0, 0), (0, 0, 16, 144))
-    base.paste((0, 0, 0, 0), (128, 0, 144, 144))
-    for x in (16, 120):
-        strip = base.crop((x, 48, x+8, 49)).resize((8, 33))
-        base.paste(strip, (x, 57))
-    result = Image.new('RGBA', (144 * width, 144))
-    result.paste(base.crop((0, 0, 100, 144)), (0, 0))
-    result.paste(base.crop((100, 0, 101, 144)).resize((144*(width-1)+1, 144)), (100, 0))
-    result.paste(base.crop((101, 0, 144, 144)), (101+144*(width-1), 0))
-    background = base.getpixel((35, 102))
-    result.paste(glyph((48, 30), symbol, kind == 'blueprints', background), (49, 83))
-    result.paste(background, (49, 113, 97, 120))
-    input_base = Image.open(SOURCE / kind / 'virtual_processor-painter.png').convert('RGBA')
-    pin = input_base.crop((56, 109, 88, 144))
-    for index in range(width):
-        result.paste(pin, (56+144*index, 109), pin)
-    return result
-
-
 for kind, suffix in [('buildings', ''), ('blueprints', '-blueprint')]:
     for name, (template, box, sample, symbol) in TOOLS.items():
         base = Image.open(SOURCE / kind / (template+'.png')).convert('RGBA')
@@ -94,9 +67,7 @@ for kind, suffix in [('buildings', ''), ('blueprints', '-blueprint')]:
         else:
             base.paste(patch, (x0, y0))
         base.save(OUTPUT / (name+suffix+'.png'))
-    for name, (symbol, width) in LEGACY.items():
-        legacy_body(kind, width, symbol).save(OUTPUT / ('legacy_'+name+suffix+'.png'))
+
 for name, (_, _, _, symbol) in TOOLS.items():
     glyph((128, 128), symbol).save(OUTPUT / (name+'-icon.png'))
-glyph((128, 128), '#').save(OUTPUT / 'legacy_maskCount-icon.png')
-print('Generated 20 buildings, 20 blueprints and 11 icons; other legacy icons reuse current tools.')
+print('Generated 10 buildings, 10 blueprints and 10 icons.')

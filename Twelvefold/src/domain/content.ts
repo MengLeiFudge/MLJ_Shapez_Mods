@@ -1,10 +1,8 @@
 import type { Operation } from "./operations.ts";
-export type SpeedCategory = "belt" | "mining" | "processing" | "painting";
 /** ratio 按一次完整加工相对基础带速计算；教学解锁由 campaign 定义。 */
-export interface MachineSpec { id: string; operation: Operation; stage: number; research?: string; width: number; ratio: number; category: SpeedCategory; steps?: number }
+export interface MachineSpec { id: string; operation: Operation; width: number; ratio: number; steps?: number }
 const machine = (id: string, operation: Operation, width = 1, steps?: number): MachineSpec => ({
-    id, operation, stage: 1, width, ratio: operation === "paint" ? 1 / 6 : operation === "templateCut" || operation === "templateErase" ? 1 / 4 : 1,
-    category: operation === "paint" ? "painting" : "processing",
+    id, operation, width, ratio: operation === "paint" ? 1 / 6 : operation === "templateCut" || operation === "templateErase" ? 1 / 4 : 1,
     ...(steps !== undefined ? { steps } : {}),
 });
 export const MACHINES: readonly MachineSpec[] = [

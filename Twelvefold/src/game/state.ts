@@ -1,11 +1,7 @@
 import { Progress } from "../domain/progress.ts";
-import { MILESTONE_SPEEDS } from "../domain/speed.ts";
-import type { SpeedCategory } from "../domain/content.ts";
-import { installSaveCleanup } from "./save-cleanup.ts";
 import { game, patch, type Engine } from "./api.ts";
 import { text } from "../i18n/index.ts";
 import { toDefinition } from "./shapes.ts";
-import { LEGACY_NODES } from "./catalog.ts";
 import { rewardRows, showWorkshopLetter } from "./rewards.ts";
 export const MOD_ID = "mlj-twelvefold";
 const states = new WeakMap<object, Progress>();
@@ -16,11 +12,7 @@ export function progress(root: Engine): Progress {
 }
 /** 沙盒通过游戏模式开放物品生成器；菜单、放置与运行统一服从该能力，不写入主线解锁记录。 */
 export function isBuildingUnlocked(root: Engine, id: string): boolean {
-    return LEGACY_NODES.some(node => node.kind === id) || !root.gameMode.isBuildingExcluded(game.MetaItemProducerBuilding) || progress(root).isBuildingUnlocked(id);
-}
-/** 领域层保存绝对速率；这里换算为既有加工调度需要的相对系数。 */
-export function upgradeMultiplier(root: Engine, _category: SpeedCategory): number {
-    return progress(root).speed / MILESTONE_SPEEDS[0];
+    return !root.gameMode.isBuildingExcluded(game.MetaItemProducerBuilding) || progress(root).isBuildingUnlocked(id);
 }
 /** 中心保持第一个未完成目标；左侧卡片由进度提供全部目标。 */
 export function refreshGoal(root: Engine, goals: Engine = root.hubGoals): void {
@@ -34,8 +26,6 @@ export function refreshGoal(root: Engine, goals: Engine = root.hubGoals): void {
     root.hud?.parts?.pinnedShapes?.rerenderFull();
 }
 export function installPersistence(mod: Engine): void {
-    installSaveCleanup(mod);
-    const migrated = new WeakSet<object>();
     patch(mod, game.GameCore, "initNewGame", function (original, args) {
         const result = original(...args);
         states.set(this.root, new Progress(this.root.map.seed)); refreshGoal(this.root); return result;
@@ -46,7 +36,6 @@ export function installPersistence(mod: Engine): void {
         if (!saved) throw new Error(text(root, "ui.newSave"));
         try { states.set(root, Progress.restore(saved)) }
         catch (error) { throw Object.assign(new Error(text(root, "ui.newSave")), { cause: error }) }
-        if (saved.version < 8 && !progress(root).freeplay) migrated.add(root);
         refreshGoal(root);
     });
     mod.signals.gameStarted.add((root: Engine) => {
@@ -54,9 +43,8 @@ export function installPersistence(mod: Engine): void {
         const onManualOperation = (): void => { if (progress(root).markManualOperation()) refreshGoal(root) };
         root.signals.entityAdded.add(onManualOperation);
         root.signals.entityDestroyed.add(onManualOperation);
-        if (migrated.delete(root)) root.hud.signals.notification.dispatch(text(root, "mam.migrated"), game.enumNotificationType.info);
         const state = progress(root);
-        if (!state.introductionSeen || state.announcedMilestone !== state.campaignIndex) showWorkshopLetter(root, state);
+        if (state.announcedMilestone !== state.campaignIndex) showWorkshopLetter(root, state);
     });
     mod.signals.gameInitialized.add((root: Engine) => { progress(root); refreshGoal(root) });
 }

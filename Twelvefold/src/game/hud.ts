@@ -32,7 +32,7 @@ export class WorkshopGoalsHUD extends game.HUDPinnedShapes {
             this.internalPinShape({ key: goal.shape.key, canUnpin: false, className: "goal", throughputOnly: false });
             const handle = this.handles[this.handles.length - 1];
             const quota = handle.element.querySelector(".goalLabel");
-            const routeLabel = goal.legacy ? "mam.route.legacy" : `mam.route.${goal.route}`;
+            const routeLabel = `mam.route.${goal.route}`;
             const label = goal.route ? text(this.root, "ui.routeLevel").replace("<route>", text(this.root, routeLabel)).replace("<level>", String(goal.level)) : "";
             if (quota) quota.textContent = `${label} / ${game.formatBigNumber(goal.required)}`;
         });

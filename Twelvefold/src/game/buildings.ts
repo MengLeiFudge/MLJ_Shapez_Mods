@@ -18,7 +18,7 @@ export function registerBuilding(mod: Engine, entry: BuildingEntry, setup: (enti
         getLayer(): string { return entry.layer }
         getDimensions(): Engine { return vector(entry.width, entry.height) }
         getIsUnlocked(root: Engine): boolean { return isBuildingUnlocked(root, entry.id) }
-        getRenderPins(): boolean { return !(entry.kind === "circuit" && BORROWED[entry.artwork ?? entry.id]) }
+        getRenderPins(): boolean { return !(entry.kind === "circuit" && BORROWED[entry.id]) }
         getAdditionalStatistics(root: Engine): string[][] {
             if (entry.kind === "circuit" || root.gameMode.throughputDoesNotMatter()) return [];
             const lanes = entry.id === "crossing" ? 2 : entry.id.startsWith("hyper") ? 3 : 1;

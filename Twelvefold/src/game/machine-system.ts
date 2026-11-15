@@ -1,12 +1,10 @@
 import { dyeHue } from "../domain/shape.ts";
 import { MACHINES } from "../domain/content.ts";
-import { MILESTONE_SPEEDS } from "../domain/speed.ts";
 import { operate, OPERATION_ARITY } from "../domain/operations.ts";
 import { game, inputPin, type Engine } from "./api.ts";
 import { MachineComponent, machineOf } from "./components.ts";
 import { itemShape, shapeItem, colorCode } from "./shapes.ts";
-import { isBuildingUnlocked, upgradeMultiplier } from "./state.ts";
-export const BASE_BELT_SPEED = MILESTONE_SPEEDS[0];
+import { isBuildingUnlocked, progress } from "./state.ts";
 /** 待发产物交给原版出口后即可加工下一批；出料动画并行推进，堵塞时最多保留一批待发产物。 */
 export class MachineSystem extends game.GameSystemWithFilter {
     constructor(root: Engine) { super(root, [MachineComponent]) }
@@ -18,14 +16,14 @@ export class MachineSystem extends game.GameSystemWithFilter {
             const ejector = entity.components.ItemEjector;
             if (!machine.outputs.some(Boolean)) {
                 const [shapeCount] = OPERATION_ARITY[spec.operation];
-                const color = spec.category === "painting" ? colorCode(machine.inputs[shapeCount]?.color) : null;
+                const color = spec.operation === "paint" ? colorCode(machine.inputs[shapeCount]?.color) : null;
                 const result = operate(spec.operation, { shapes: machine.inputs.slice(0, shapeCount).map(itemShape), dye: dyeHue(color), steps: spec.steps,
                     template: itemShape(inputPin(entity, 0)) });
                 if (!result.canProcess) continue;
                 machine.inputs.fill(null); machine.outputs = result.products.map(product => product ? shapeItem(this.root, product) : null);
                 machine.progress = Math.max(0, machine.progress - 1);
             }
-            if (machine.progress < 1) machine.progress += delta * BASE_BELT_SPEED * spec.ratio * upgradeMultiplier(this.root, spec.category);
+            if (machine.progress < 1) machine.progress += delta * progress(this.root).speed * spec.ratio;
             if (machine.progress >= 1) machine.outputs.forEach((item, i) => {
                 if (item && ejector.tryEject(i, item)) {
                     machine.outputs[i] = null; this.root.signals.itemProduced.dispatch(item);

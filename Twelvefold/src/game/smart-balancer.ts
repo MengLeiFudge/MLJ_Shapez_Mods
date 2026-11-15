@@ -86,8 +86,7 @@ function registerSmartBalancer(mod: Engine, entry: BuildingEntry): void {
     class MetaSmartBalancer extends game.ModMetaBuilding {
         constructor() { super(entry.metaId) }
         static getAllVariantCombinations(): Engine[] {
-            // 旧twoPorts编号仅供载入识别，载入前统一转为default，不进入当前工具目录。
-            return ["default", "twoPorts"].flatMap(variant => Array.from({ length: variant === "default" ? 10 : 2 }, (_, rotationVariant) => ({ variant, rotationVariant, name: entry.key, description: entry.tip })));
+            return Array.from({ length: 10 }, (_, rotationVariant) => ({ variant: "default", rotationVariant, name: entry.key, description: entry.tip }));
         }
         getLayer(): string { return "regular" }
         getDimensions(): Engine { return vector(1, 1) }
@@ -151,14 +150,7 @@ class SmartBalancerSystem extends game.GameSystemWithFilter {
             map.code = code;
             this.root.signals.entityChanged.dispatch(entity);
         }
-        // 旧自定义队列逐槽交给原版处理器，已存在的物品不丢弃或复制。
-        for (const entity of this.allEntities as Engine[]) {
-            const machine = machineOf(entity)!, processor = entity.components.ItemProcessor;
-            for (let index = 0; index < machine.inputs.length; index++) {
-                const item = machine.inputs[index];
-                if (item && processor.tryTakeItem(item, index)) machine.inputs[index] = null;
-            }
-        }
+
     }
 }
 

@@ -17,11 +17,7 @@ const isPiece = (value: string): value is Piece => (PIECES as readonly string[])
 export const isColor = (value: unknown): value is Color => typeof value === "string" && (COLORS as readonly string[]).includes(value);
 export const isDye = (value: unknown): value is Dye => typeof value === "string" && (DYES as readonly string[]).includes(value);
 export const dyeHue = (color: unknown): Dye | null => typeof color === "string" && isDye(color.toLowerCase()) ? color.toLowerCase() as Dye : null;
-/** 旧深浅色折叠到同一色相，旧偏色迁移到最近的 RGB 组合色。 */
-export function decodeColor(code: string): Color | null {
-    const value = code.toLowerCase();
-    return isColor(value) ? value : ({ o: "y", l: "g", m: "c", h: "b", z: "p", i: "r" } as Record<string, Color>)[value] ?? null;
-}
+
 
 /** 不可变单层图形；加工保留绝对朝向，交付使用旋转等价码。 */
 export class Shape {
@@ -46,7 +42,7 @@ export class Shape {
         return new Shape([Array.from({ length: SLOT_COUNT }, (_, i): Slot | null => {
             const code = key.slice(i * 2, i * 2 + 2);
             if (code === "--") return null;
-            const letter = code[0]!, piece = letter.toUpperCase(), color = decodeColor(code[1]!);
+            const letter = code[0]!, piece = letter.toUpperCase(), color = code[1]!;
             if (!isPiece(piece) || !isColor(color) || !/[ENDAenda]/.test(letter)) throw new Error("Invalid shape code");
             return { piece, color, seam: letter === piece };
         })]);

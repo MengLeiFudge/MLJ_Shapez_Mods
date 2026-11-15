@@ -1,6 +1,6 @@
 import { game, registerMod, metadata } from "./game/api.ts";
 import { installShapes } from "./game/shapes.ts";
-import { installScalars } from "./game/signals.ts";
+import { installSignals } from "./game/signals.ts";
 import { installMachineSystem } from "./game/machine-system.ts";
 import { installMachines } from "./game/buildings.ts";
 import { installLogistics } from "./game/logistics.ts";
@@ -24,7 +24,7 @@ class Twelvefold extends game.Mod {
     init(): void {
         installDiagnostics(this);
         installShapes(this);
-        installScalars(this);
+        installSignals(this);
         installMachineSystem(this);
         installMachines(this);
         installLogistics(this);

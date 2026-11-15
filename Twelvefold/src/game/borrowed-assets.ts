@@ -67,8 +67,7 @@ import rotate6Blueprint from "../../assets/twelvefold/rotate6-blueprint.png";
 import rotate6Icon from "../../assets/twelvefold/rotate6-icon.png";
 import mergeIcon from "../../assets/twelvefold/merge-icon.png";
 import splitIcon from "../../assets/twelvefold/split-icon.png";
-import mergerIcon from "../../assets/twelvefold/merger-icon.png";
-import splitterIcon from "../../assets/twelvefold/splitter-icon.png";
+
 import tunnel0 from "../../assets/smart-tunnel/tier1-0.png";
 import tunnel1 from "../../assets/smart-tunnel/tier1-1.png";
 import tunnel2 from "../../assets/smart-tunnel/tier1-2.png";
@@ -87,7 +86,7 @@ import tunnelBlueprint2 from "../../assets/industries/smart-tunnel-2-blueprint.p
 import tunnelBlueprint3 from "../../assets/industries/smart-tunnel-3-blueprint.png";
 import tunnelBlueprint4 from "../../assets/industries/smart-tunnel-4-blueprint.png";
 import tunnelBlueprint5 from "../../assets/industries/smart-tunnel-5-blueprint.png";
-import tunnelIcon from "../../assets/industries/smart-tunnel-icon.png";
+
 import virtualRotate from "../../assets/vanilla/virtual_processor-rotater.png";
 import virtualRotateBlueprint from "../../assets/vanilla/virtual_processor-rotater-blueprint.png";
 import virtualPaint from "../../assets/vanilla/virtual_processor-painter.png";
@@ -143,33 +142,14 @@ import makeSeamsIcon from "../../assets/twelvefold/makeSeams-icon.png";
 import safeSeams from "../../assets/twelvefold/safeSeams.png";
 import safeSeamsBlueprint from "../../assets/twelvefold/safeSeams-blueprint.png";
 import safeSeamsIcon from "../../assets/twelvefold/safeSeams-icon.png";
-import legacySafeSeams from "../../assets/twelvefold/legacy_safeSeams.png";
-import legacySafeSeamsBlueprint from "../../assets/twelvefold/legacy_safeSeams-blueprint.png";
+
 import compareGreater from "../../assets/twelvefold/compareGreater.png";
 import compareGreaterBlueprint from "../../assets/twelvefold/compareGreater-blueprint.png";
 import compareGreaterIcon from "../../assets/twelvefold/compareGreater-icon.png";
 import compareLess from "../../assets/twelvefold/compareLess.png";
 import compareLessBlueprint from "../../assets/twelvefold/compareLess-blueprint.png";
 import compareLessIcon from "../../assets/twelvefold/compareLess-icon.png";
-import legacyMaskColor from "../../assets/twelvefold/legacy_maskColor.png";
-import legacyMaskColorBlueprint from "../../assets/twelvefold/legacy_maskColor-blueprint.png";
-import legacyMaskAnd from "../../assets/twelvefold/legacy_maskAnd.png";
-import legacyMaskAndBlueprint from "../../assets/twelvefold/legacy_maskAnd-blueprint.png";
-import legacyMaskOr from "../../assets/twelvefold/legacy_maskOr.png";
-import legacyMaskOrBlueprint from "../../assets/twelvefold/legacy_maskOr-blueprint.png";
-import legacyMakeSeams from "../../assets/twelvefold/legacy_makeSeams.png";
-import legacyMakeSeamsBlueprint from "../../assets/twelvefold/legacy_makeSeams-blueprint.png";
-import legacyLess from "../../assets/twelvefold/legacy_integerLess.png";
-import legacyLessBlueprint from "../../assets/twelvefold/legacy_integerLess-blueprint.png";
-import legacyCount from "../../assets/twelvefold/legacy_maskCount.png";
-import legacyCountBlueprint from "../../assets/twelvefold/legacy_maskCount-blueprint.png";
-import legacyCountIcon from "../../assets/twelvefold/legacy_maskCount-icon.png";
-import legacyEdges from "../../assets/twelvefold/legacy_maskEdges.png";
-import legacyEdgesBlueprint from "../../assets/twelvefold/legacy_maskEdges-blueprint.png";
-import legacyVertices from "../../assets/twelvefold/legacy_maskVertices.png";
-import legacyVerticesBlueprint from "../../assets/twelvefold/legacy_maskVertices-blueprint.png";
-import legacyGeometry from "../../assets/twelvefold/legacy_makeGeometry.png";
-import legacyGeometryBlueprint from "../../assets/twelvefold/legacy_makeGeometry-blueprint.png";
+
 
 export const SMART_TUNNEL_SPRITES = [[tunnel0, tunnel1, tunnel2, tunnel3, tunnel4, tunnel5], [tierTwoTunnel0, tierTwoTunnel1, tierTwoTunnel2, tierTwoTunnel3, tierTwoTunnel4, tierTwoTunnel5]] as const;
 export const SMART_TUNNEL_BLUEPRINTS = [tunnelBlueprint0, tunnelBlueprint1, tunnelBlueprint2, tunnelBlueprint3, tunnelBlueprint4, tunnelBlueprint5] as const;
@@ -184,19 +164,10 @@ export const BORROWED: Readonly<Record<string, { building: string; blueprint?: s
     maskNot: { building: maskNot, blueprint: maskNotBlueprint, icon: maskNotIcon },
     makeSeams: { building: makeSeams, blueprint: makeSeamsBlueprint, icon: makeSeamsIcon },
     safeSeams: { building: safeSeams, blueprint: safeSeamsBlueprint, icon: safeSeamsIcon },
-    legacy_safeSeams: { building: legacySafeSeams, blueprint: legacySafeSeamsBlueprint, icon: safeSeamsIcon },
+
     compareGreater: { building: compareGreater, blueprint: compareGreaterBlueprint, icon: compareGreaterIcon },
     compareLess: { building: compareLess, blueprint: compareLessBlueprint, icon: compareLessIcon },
-    legacy_maskColor: { building: legacyMaskColor, blueprint: legacyMaskColorBlueprint, icon: maskColorIcon },
-    legacy_maskAnd: { building: legacyMaskAnd, blueprint: legacyMaskAndBlueprint, icon: maskAndIcon },
-    legacy_maskOr: { building: legacyMaskOr, blueprint: legacyMaskOrBlueprint, icon: maskOrIcon },
-    legacy_makeSeams: { building: legacyMakeSeams, blueprint: legacyMakeSeamsBlueprint, icon: makeSeamsIcon },
-    legacy_integerLess: { building: legacyLess, blueprint: legacyLessBlueprint, icon: compareLessIcon },
-    legacy_maskCount: { building: legacyCount, blueprint: legacyCountBlueprint, icon: legacyCountIcon },
-    legacy_maskEdges: { building: legacyEdges, blueprint: legacyEdgesBlueprint, icon: maskAndIcon },
-    legacy_maskVertices: { building: legacyVertices, blueprint: legacyVerticesBlueprint, icon: maskOrIcon },
-    legacy_makeGeometry: { building: legacyGeometry, blueprint: legacyGeometryBlueprint, icon: maskPieceIcon },
-    smartTunnel: { building: tunnel0, blueprint: tunnelBlueprint0, icon: tunnelIcon },
+
     analyzePiece: { building: analyzePiece, blueprint: analyzePieceBlueprint },
     analyzeColor: { building: analyzeColor, blueprint: analyzeColorBlueprint },
     analyzeSeam: { building: analyzeSeam, blueprint: analyzeSeamBlueprint },
@@ -235,4 +206,3 @@ export const BORROWED: Readonly<Record<string, { building: string; blueprint?: s
     hyperline: { building: hyperline, blueprint: hyperlineBlueprint, icon: hyperlineIcon },
     hyperIn: { building: hyperIn, blueprint: hyperInBlueprint, icon: hyperInIcon }, hyperOut: { building: hyperOut, blueprint: hyperOutBlueprint, icon: hyperOutIcon },
 };
-export const VARIANT_ICONS: Readonly<Record<string, string>> = { merger: mergerIcon, splitter: splitterIcon };
