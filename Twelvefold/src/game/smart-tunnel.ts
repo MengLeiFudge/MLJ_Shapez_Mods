@@ -73,6 +73,13 @@ function configure(entity: Engine, rotationVariant: number, variant: string): vo
     }
 }
 
+function setPort(root: Engine, entity: Engine, selected: number): void {
+    const map = entity.components.StaticMapEntity, variant = VARIANTS[entity.components.UndergroundBelt.tier - 2]!;
+    configure(entity, selected, variant);
+    map.code = game.getCodeFromBuildingData(game.gMetaBuildingRegistry.findById("underground_belt"), variant, selected);
+    root.signals.entityChanged.dispatch(entity);
+}
+
 class SmartTunnelSystem extends game.GameSystem {
     private pending = new Set<Engine>();
     constructor(root: Engine) {
@@ -93,7 +100,6 @@ class SmartTunnelSystem extends game.GameSystem {
     }
     update(): void {
         const pending = [...this.pending]; this.pending.clear();
-        const meta = game.gMetaBuildingRegistry.findById("underground_belt");
         for (const entity of pending) {
             if (!entity.registered || entity.queuedForDestroy || entity.destroyed) continue;
             if (!isSmart(entity)) continue;
@@ -101,10 +107,7 @@ class SmartTunnelSystem extends game.GameSystem {
             const current = game.getBuildingDataFromCode(map.code).rotationVariant;
             const selected = selectPort(this.root, map.origin, map.rotation, entity.components.UndergroundBelt.mode === game.enumUndergroundBeltMode.receiver, current);
             if (selected === current) continue;
-            const variant = VARIANTS[entity.components.UndergroundBelt.tier - 2]!;
-            configure(entity, selected, variant);
-            map.code = game.getCodeFromBuildingData(meta, variant, selected);
-            this.root.signals.entityChanged.dispatch(entity);
+            setPort(this.root, entity, selected);
         }
     }
 }
@@ -139,6 +142,18 @@ export function installSmartTunnel(mod: Engine): void {
     });
     patch(mod, owner, "computeOptimalDirectionAndRotationVariantAtTile", function (original, args) {
         return VARIANTS.includes(args[0].variant) ? placement(args[0]) : original(...args);
+    });
+    // 从隧道口拖出传送带时，显式拖拽方向优先于原有地面连接。
+    patch(mod, game.HUDBuildingPlacerLogic, "tryPlaceCurrentBuildingAt", function (original, args) {
+        if (this.root.currentLayer !== "regular" || this.currentMetaBuilding.get()?.getId() !== "belt" || !this.currentlyDragging || this.currentlyDeleting || !this.lastDragTile || this.root.camera.getIsMapOverlayActive()) return original(...args);
+        const entity = this.root.map.getTileContent(args[0], "regular");
+        if (!isSmart(entity)) return original(...args);
+        const map = entity.components.StaticMapEntity, receiver = entity.components.UndergroundBelt.mode === game.enumUndergroundBeltMode.receiver;
+        const facing = (this.currentBaseRotation + (receiver ? 0 : 180) - map.rotation + 360) % 360;
+        const selected = (receiver ? [1, 5, 3] : [0, 2, 4]).find(index => game.enumDirectionToAngle[sides[index]] === facing);
+        if (selected === undefined || selected === game.getBuildingDataFromCode(map.code).rotationVariant) return false;
+        setPort(this.root, entity, selected);
+        return true;
     });
     // 按所有隧道的最大射程刷新连接缓存。
     patch(mod, game.StaleAreaDetector, "recomputeOnComponentsChanged", function (original, args) {
