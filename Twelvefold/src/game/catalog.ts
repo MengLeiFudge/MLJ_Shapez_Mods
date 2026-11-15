@@ -149,8 +149,8 @@ export function isCircuitRelated(entry: BuildingEntry): boolean {
 const NATIVE_MIRRORS = ["nativeTransistor", "nativeFilter", "storage", "reader"];
 export function hasMirror(entry: BuildingEntry): boolean { return entry.kind !== "native" || NATIVE_MIRRORS.includes(entry.id) }
 export function mirrorChangesPorts(entry: BuildingEntry): boolean {
-    // 这些机器反射后仍是同一组有效接口；槽位编号交换不构成另一台机器。
-    if (["merge", "split", "hyperIn", "hyperOut", "reader", "nand", "nor", "xnor", "maskAnd", "maskOr", "compareGreater", "compareLess"].includes(entry.id)) return false;
+    // 按接口和运算判定；反射与原态或旋转态等价、或已有独立相反机型时不重复列出。
+    if (["merge", "split", "crossing", "hyperIn", "hyperOut", "reader", "nand", "nor", "xnor", "maskAnd", "maskOr", "compareGreater", "compareLess"].includes(entry.id)) return false;
     if (entry.kind === "native") return NATIVE_MIRRORS.includes(entry.id);
     return [...entry.inputs, ...entry.outputs, ...entry.signals].some(port => { const mapped = mirrorPort(port, entry, 1); return mapped.x !== port.x || mapped.y !== port.y || mapped.side !== port.side });
 }

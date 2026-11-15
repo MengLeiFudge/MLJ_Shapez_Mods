@@ -30,8 +30,8 @@ function flip(root: Engine, vertical: boolean): Engine {
     }
     if (entry.machine?.operation === "rotate") return game.STOP_PROPAGATION;
     if (hasMirror(entry) && mirrorChangesPorts(entry)) placer.twelvefoldMirror = 1 - (placer.twelvefoldMirror ?? 0);
-    // 染色器沿用原版上下换染料口的镜像，其余机器采用局部左右反射。
-    const turn = vertical !== (entry.id === "seepPaint") ? 180 : 0;
+    // 交叉的功能反射等价于旋转；染色器保留原版上下换染料口的专用镜像。
+    const turn = entry.id === "crossing" ? (vertical ? 90 : 270) : vertical !== (entry.id === "seepPaint") ? 180 : 0;
     placer.currentBaseRotation = (turn - placer.currentBaseRotation + 360) % 360;
     syncPlacementPreview(placer); return game.STOP_PROPAGATION;
 }
@@ -165,7 +165,9 @@ export function installPlacement(mod: Engine): void {
         this.twelvefoldMirror = mirror;
         this.preferredVariants[entry.metaId] = entry.variant;
         root.hud.signals.buildingSelectedForPlacement.dispatch(game.gMetaBuildingRegistry.findById(entry.metaId));
-        this.currentVariant.set(entry.variant); this.currentBaseRotation = entity.components.StaticMapEntity.rotation;
+        // 交叉的反射态等价于本体转270°，吸管按等价朝向保留两路流向。
+        const turn = entry.id === "crossing" && data.rotationVariant === 1 ? 270 : 0;
+        this.currentVariant.set(entry.variant); this.currentBaseRotation = (entity.components.StaticMapEntity.rotation + turn) % 360;
         syncPlacementPreview(this);
     });
 }

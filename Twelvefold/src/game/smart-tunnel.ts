@@ -80,6 +80,28 @@ function setPort(root: Engine, entity: Engine, selected: number): void {
     root.signals.entityChanged.dispatch(entity);
 }
 
+/** 两格按物料流向排序；入口只接上游带，出口只接下游带。 */
+function connectDraggedBelt(root: Engine, from: Engine, to: Engine): boolean {
+    const offset = to.sub(from);
+    if (Math.abs(offset.x) + Math.abs(offset.y) !== 1) return false;
+    const source = root.map.getTileContent(from, "regular"), target = root.map.getTileContent(to, "regular");
+    let entity: Engine;
+    if (isSmart(target) && target.components.UndergroundBelt.mode === game.enumUndergroundBeltMode.sender && source?.components.Belt) entity = target;
+    else if (isSmart(source) && source.components.UndergroundBelt.mode === game.enumUndergroundBeltMode.receiver && target?.components.Belt) entity = source;
+    else return false;
+    const map = entity.components.StaticMapEntity, receiver = entity === source;
+    const neighbor = (receiver ? to : from).sub(map.origin);
+    const facing = neighbor.x === 0 ? (neighbor.y < 0 ? direction.top : direction.bottom) : (neighbor.x < 0 ? direction.left : direction.right);
+    const angle = (game.enumDirectionToAngle[facing] - map.rotation + 360) % 360;
+    const selected = (receiver ? [1, 5, 3] : [0, 2, 4]).find(index => game.enumDirectionToAngle[sides[index]] === angle);
+    if (selected === undefined || selected === game.getBuildingDataFromCode(map.code).rotationVariant) return false;
+    const neighbors = root.logic.getEjectorsAndAcceptorsAtTile(map.origin), opposite = game.enumInvertedDirections[facing];
+    if (!(receiver ? neighbors.acceptors.some((port: Engine) => port.fromDirection === opposite)
+        : neighbors.ejectors.some((port: Engine) => port.toDirection === opposite))) return false;
+    setPort(root, entity, selected);
+    return true;
+}
+
 class SmartTunnelSystem extends game.GameSystem {
     private pending = new Set<Engine>();
     constructor(root: Engine) {
@@ -143,17 +165,21 @@ export function installSmartTunnel(mod: Engine): void {
     patch(mod, owner, "computeOptimalDirectionAndRotationVariantAtTile", function (original, args) {
         return VARIANTS.includes(args[0].variant) ? placement(args[0]) : original(...args);
     });
-    // 从隧道口拖出传送带时，显式拖拽方向优先于原有地面连接。
+    // 原版会重访拖拽起点；逐对处理实际经过的格子，不能把离开入口当成新进料。
+    const dragTiles = new WeakMap<object, Engine>();
+    for (const method of ["onMouseDown", "onMouseMove", "executeDirectionLockedPlacement"]) patch(mod, game.HUDBuildingPlacerLogic, method, function (original, args) {
+        dragTiles.delete(this);
+        try { return original(...args) } finally { dragTiles.delete(this) }
+    });
     patch(mod, game.HUDBuildingPlacerLogic, "tryPlaceCurrentBuildingAt", function (original, args) {
         if (this.root.currentLayer !== "regular" || this.currentMetaBuilding.get()?.getId() !== "belt" || !this.currentlyDragging || this.currentlyDeleting || !this.lastDragTile || this.root.camera.getIsMapOverlayActive()) return original(...args);
-        const entity = this.root.map.getTileContent(args[0], "regular");
-        if (!isSmart(entity)) return original(...args);
-        const map = entity.components.StaticMapEntity, receiver = entity.components.UndergroundBelt.mode === game.enumUndergroundBeltMode.receiver;
-        const facing = (this.currentBaseRotation + (receiver ? 0 : 180) - map.rotation + 360) % 360;
-        const selected = (receiver ? [1, 5, 3] : [0, 2, 4]).find(index => game.enumDirectionToAngle[sides[index]] === facing);
-        if (selected === undefined || selected === game.getBuildingDataFromCode(map.code).rotationVariant) return false;
-        setPort(this.root, entity, selected);
-        return true;
+        const tile = args[0], previous = dragTiles.get(this);
+        dragTiles.set(this, tile);
+        const placed = isSmart(this.root.map.getTileContent(tile, "regular")) ? false : original(...args);
+        if (!previous) return placed;
+        // 锁定方向的路径已由原版按反向铺带键倒序，普通拖拽则在这里交换物料流向。
+        const inverse = !this.isDirectionLockActive && this.root.keyMapper.getBinding(game.KEYMAPPINGS.placementModifiers.placeInverse).pressed;
+        return connectDraggedBelt(this.root, inverse ? tile : previous, inverse ? previous : tile) || placed;
     });
     // 按所有隧道的最大射程刷新连接缓存。
     patch(mod, game.StaleAreaDetector, "recomputeOnComponentsChanged", function (original, args) {
