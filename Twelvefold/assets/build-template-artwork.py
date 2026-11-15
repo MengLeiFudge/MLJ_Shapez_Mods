@@ -20,10 +20,6 @@ for name, source in [('templateCut', 'seamCut'), ('templateErase', 'seamErase')]
         if name == 'templateCut':
             ink = image.getpixel((96, 80))
             add_cut(image, [(96, 69), (128, 101)], 4, ink)
-        # 复用原版晶体管向右的信号入口，位置对应本机左侧端口。
-        with Image.open(ASSETS / 'vanilla' / ('transistor' + suffix + '.png')) as transistor:
-            inlet = transistor.convert('RGBA').crop((0, 57, 28, 88)).resize((37, 41), Image.Resampling.LANCZOS)
-        image.alpha_composite(inlet, (0, 76))
         image.save(OUTPUT / (name + suffix + '.png'))
 
 with Image.open(OUTPUT / 'seamCut-icon.png') as original:

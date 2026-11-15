@@ -34,10 +34,11 @@ const escape = (value: string): string => value.replace(/&/g, "&amp;").replace(/
 export function showWorkshopLetter(root: Engine, state: Progress): void {
     if (state.announcedMilestone === state.campaignIndex) return;
     const id = state.milestone?.id ?? "freeplay";
-    const keys: Record<string, string> = { cycleKey: "twelvefold_cycle", flipHKey: "twelvefold_flip_h", flipVKey: "twelvefold_flip_v" };
+    const keys: Record<string, Engine> = { cycleKey: root.keyMapper.getBinding(game.KEYMAPPINGS.placement.cycleBuildingVariants),
+        flipHKey: root.keyMapper.getBindingById("twelvefold_flip_h"), flipVKey: root.keyMapper.getBindingById("twelvefold_flip_v") };
     const html = text(root, `letter.${id}.body`).split("\n").map(paragraph => {
         const content = escape(paragraph).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>")
-            .replace(/&lt;(cycleKey|flipHKey|flipVKey)&gt;/g, (_match, key: string) => escape(root.keyMapper.getBindingById(keys[key]!).getKeyCodeString()));
+            .replace(/&lt;(cycleKey|flipHKey|flipVKey)&gt;/g, (_match, key: string) => escape(keys[key]!.getKeyCodeString()));
         return `<p>${content}</p>`;
     }).join("");
     root.hud.parts.dialogs.showInfo(text(root, `letter.${id}.title`), `<div class="twelvefold-letter">${html}</div>`);

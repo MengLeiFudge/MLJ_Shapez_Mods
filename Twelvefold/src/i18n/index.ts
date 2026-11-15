@@ -13,10 +13,6 @@ import { BUILDINGS, type BuildingEntry } from "../game/catalog.ts";
 export const SUPPORTED_LANGUAGES = schema.languages;
 export type Catalog = Record<string, string>;
 const catalogs: Record<string, Catalog> = {};
-const aliases: Record<string, readonly [string, string]> = {
-    rotateCCW: ["rotate", "↶30°"], rotate2: ["rotate", "↷60°"], rotateMinus2: ["rotate", "↶60°"], rotate3: ["rotate", "↷90°"], rotateMinus3: ["rotate", "↶90°"],
-    rotate4: ["rotate", "↷120°"], rotateMinus4: ["rotate", "↶120°"], rotate5: ["rotate", "↷150°"], rotateMinus5: ["rotate", "↶150°"], rotate6: ["rotate", "180°"],
-};
 for (const language of SUPPORTED_LANGUAGES) {
     const rows = (source as Record<string, Record<string, string[]>>)[language]!, catalog: Catalog = {};
     for (const [group, keys] of Object.entries(schema.groups)) keys.forEach((key, i) => { catalog[`${group}.${key}`] = rows[group]![i]! });
@@ -26,7 +22,6 @@ for (const language of SUPPORTED_LANGUAGES) {
 
     catalog["mod.name"] = language.startsWith("zh") ? "萌泪的不妙工坊" : "Twelvefold";
     Object.assign(catalog, language === "zh-CN" ? mamChinese : mamEnglish, language === "zh-CN" ? teachingChinese : teachingEnglish, language === "zh-CN" ? progressionChinese : progressionEnglish, language === "zh-CN" ? automationChinese : automationEnglish, language === "zh-CN" ? lettersChinese : lettersEnglish);
-    for (const [key, [base, detail]] of Object.entries(aliases)) catalog[`machine.${key}`] = `${catalog[`machine.${base}`]} ${detail}`;
     catalogs[language] = catalog;
 }
 export function language(root: Engine): string {
@@ -42,8 +37,13 @@ export function text(root: Engine, key: string): string {
 }
 
 
+function describeName(catalog: Catalog, entry: BuildingEntry): string {
+    if (entry.machine?.operation !== "rotate") return catalog[entry.key]!;
+    const steps = entry.machine.steps!;
+    return catalog["ui.rotatorName"]!.replace("<name>", catalog["machine.rotate"]!).replace("<direction>", catalog[steps < 0 ? "tip.counterclockwise" : "tip.clockwise"]!).replace("<angle>", String(Math.abs(steps) * 30));
+}
 export function buildingName(root: Engine, entry: BuildingEntry): string {
-    return entry.kind === "native" ? (game.T.buildings[entry.metaId]?.[entry.variant]?.name ?? game.T.buildings[entry.metaId]?.default?.name ?? entry.id).replace(/<[^>]*>/g, "") : text(root, entry.key);
+    return entry.kind === "native" ? (game.T.buildings[entry.metaId]?.[entry.variant]?.name ?? game.T.buildings[entry.metaId]?.default?.name ?? entry.id).replace(/<[^>]*>/g, "") : describeName(catalogs[language(root)]!, entry);
 }
 function describe(catalog: Catalog, entry: BuildingEntry): string {
     if (entry.machine?.operation === "rotate") {
@@ -63,7 +63,7 @@ export function installTranslations(mod: Engine): void {
         const catalog = catalogs[code]!;
         const buildings: Record<string, Engine> = {};
         for (const entry of BUILDINGS.filter(entry => entry.kind !== "native")) {
-            const name = catalog[entry.key], description = describe(catalog, entry);
+            const name = describeName(catalog, entry), description = describe(catalog, entry);
             if (!name || !description) throw new Error(`Missing ${code}: ${entry.key}/${entry.tip}`);
             buildings[entry.metaId] ??= {}; buildings[entry.metaId][entry.variant] = { name, description };
         }
@@ -75,7 +75,7 @@ export function installTranslations(mod: Engine): void {
         buildings.wire_tunnel = Object.fromEntries(BUILDINGS.filter(entry => entry.metaId === "wire_tunnel" && entry.variant !== "default").map(entry => [entry.variant, {
             name: catalog[`native.${entry.id}`]!, description: catalog[`tip.${entry.id}`]!,
         }]));
-        const mappings: Record<string, string> = { twelvefold_cycle: catalog["toolbar.cycle"]!, twelvefold_flip_h: catalog["toolbar.horizontal"]!, twelvefold_flip_v: catalog["toolbar.vertical"]! };
+        const mappings: Record<string, string> = { twelvefold_flip_h: catalog["toolbar.horizontal"]!, twelvefold_flip_v: catalog["toolbar.vertical"]! };
         for (let digit = 0; digit <= 9; digit++) mappings[`twelvefold_category_${digit}`] = `${catalog["toolbar.shortcut"]} ${digit}`;
         mod.modInterface.registerTranslations(code, { twelvefold: catalog, buildings, keybindings: { mappings },
             ingame: { colors: Object.fromEntries(COLORS.map(color => [engineColor(color), catalog[`color.${color}`]])) } });

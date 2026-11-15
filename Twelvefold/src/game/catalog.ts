@@ -56,7 +56,7 @@ export const NODES: readonly NodeSpec[] = [
 const COMPACT_NODES = ["maskColor", "maskAnd", "maskOr", "makeSeams", "safeSeams"];
 const labels: Record<string, string> = { templateCut: "Q+│", templateErase: "│−◇", seamCut: "│+", seamErase: "│−", trimLeft: "◩ L", trimRight: "R ◪", rotate: "+30°", rotateCCW: "−30°", rotate2: "+60°", rotateMinus2: "−60°", rotate3: "+90°", rotateMinus3: "−90°", rotate4: "+120°", rotateMinus4: "−120°", rotate5: "+150°", rotateMinus5: "−150°", rotate6: "180°", paint: "8" };
 const OPPOSITE_IDS: Record<string, string> = { trimLeft: "trimRight", trimRight: "trimLeft", simulateTrimLeft: "simulateTrimRight", simulateTrimRight: "simulateTrimLeft", rotate: "rotateCCW", rotateCCW: "rotate", rotate2: "rotateMinus2", rotateMinus2: "rotate2", rotate3: "rotateMinus3", rotateMinus3: "rotate3", rotate4: "rotateMinus4", rotateMinus4: "rotate4", rotate5: "rotateMinus5", rotateMinus5: "rotate5" };
-/** 每个数字键固定选择首项，其余项在右侧或通过 T / Shift+T 选择。 */
+/** 每个数字键固定选择首项，其余项使用原版的切换变体按键。 */
 export interface ToolbarGroup { digit: number; buildings: readonly string[] }
 export const CLASSIC_GROUPS: Record<"regular" | "wires", readonly ToolbarGroup[]> = {
     regular: [
@@ -100,7 +100,7 @@ const machine = (spec: MachineSpec): BuildingEntry => {
     return { id: spec.id, metaId: `tf_machine_${spec.id}`, variant: "default", kind: "machine", machine: spec, layer: "regular", key: `machine.${spec.id}`, tip: `tip.${spec.operation}`, label: labels[spec.id] ?? labels[spec.operation]!, width: spec.width, height: 1,
         inputs: spec.id === "seepPaint" ? [port("main", "left", 0, 0, "shape"), port("dye", "top", 1, 0, "color")] : [...Array.from({ length: count }, (_, i) => port(inputRoles[i]!, "bottom", i, 0, "shape")), ...(dye ? [port("dye", "bottom", count, 0, "color")] : [])],
         outputs: spec.id === "seepPaint" ? [port("product", "right", 1)] : Array.from({ length: outputs }, (_, i) => port(outputRoles[i]!, "top", i)),
-        signals: spec.operation === "templateCut" || spec.operation === "templateErase" ? [port("template", "left")] : [] };
+        signals: spec.operation === "templateCut" || spec.operation === "templateErase" ? [port("template", "bottom")] : [] };
 };
 /** 工具栏、注册、端口、解锁和资源均只消费这份目录。原版建筑的实际组件仍归游戏所有。 */
 export const BUILDINGS: readonly BuildingEntry[] = [
@@ -132,8 +132,11 @@ export function catalogEntry(metaId: string, variant: string): BuildingEntry | u
 
 /** 接口相同的左右操作通过 H/V 切换，保留当前建筑朝向。 */
 export function oppositeBuilding(entry: BuildingEntry): BuildingEntry | undefined { return BUILDING_BY_ID.get(OPPOSITE_IDS[entry.id] ?? "") }
-export function mirrorPort(port: RolePort, width: number, mirror: number): RolePort {
-    return mirror ? { ...port, x: width - 1 - port.x, side: port.side === "left" ? "right" : port.side === "right" ? "left" : port.side } : port;
+export function mirrorPort(port: RolePort, entry: BuildingEntry, mirror: number): RolePort {
+    if (!mirror) return port;
+    // 原版染色器镜像保留物料流向，只把染料入口从上侧换到下侧。
+    if (entry.id === "seepPaint") return { ...port, side: port.side === "top" ? "bottom" : port.side === "bottom" ? "top" : port.side };
+    return { ...port, x: entry.width - 1 - port.x, side: port.side === "left" ? "right" : port.side === "right" ? "left" : port.side };
 }
 /** 电路层建筑和带信号接口的实体共用角标，与菜单归属无关。 */
 export function isCircuitRelated(entry: BuildingEntry): boolean {
@@ -143,6 +146,8 @@ export function isCircuitRelated(entry: BuildingEntry): boolean {
 const NATIVE_MIRRORS = ["nativeTransistor", "nativeFilter", "storage", "reader"];
 export function hasMirror(entry: BuildingEntry): boolean { return entry.kind !== "native" || NATIVE_MIRRORS.includes(entry.id) }
 export function mirrorChangesPorts(entry: BuildingEntry): boolean {
+    // 这些机器反射后仍是同一组有效接口；槽位编号交换不构成另一台机器。
+    if (["merge", "split", "hyperIn", "hyperOut", "reader", "nand", "nor", "xnor", "maskAnd", "maskOr"].includes(entry.id)) return false;
     if (entry.kind === "native") return NATIVE_MIRRORS.includes(entry.id);
-    return [...entry.inputs, ...entry.outputs, ...entry.signals].some(port => { const mapped = mirrorPort(port, entry.width, 1); return mapped.x !== port.x || mapped.side !== port.side });
+    return [...entry.inputs, ...entry.outputs, ...entry.signals].some(port => { const mapped = mirrorPort(port, entry, 1); return mapped.x !== port.x || mapped.y !== port.y || mapped.side !== port.side });
 }

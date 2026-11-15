@@ -5,11 +5,13 @@ export { MENU_ICON_COLORS } from "./catalog-icons.ts";
 
 const cache = new Map<string, string>();
 
-/** 只使用已登记的建筑和蓝图素材；镜像只水平翻转原图。 */
+/** 只使用已登记素材；原版专用镜像优先，其余按实际接口水平反射。 */
 export function buildingArtwork(entry: BuildingEntry, blueprint = false, mirror = 0): string {
     const assets = BORROWED[entry.id], source = blueprint ? assets?.blueprint : assets?.building;
     if (!source) throw new Error(`Twelvefold: missing ${blueprint ? "blueprint" : "building"} artwork for ${entry.id}`);
     if (!mirror) return source;
+    const mirrored = blueprint ? assets?.mirroredBlueprint : assets?.mirroredBuilding;
+    if (mirrored) return mirrored;
     const key = `${entry.id}:${Number(blueprint)}:${mirror}`, cached = cache.get(key);
     if (cached) return cached;
     const w = entry.width * 192, h = entry.height * 192;

@@ -30,8 +30,9 @@ function flip(root: Engine, vertical: boolean): Engine {
     }
     if (entry.machine?.operation === "rotate") return game.STOP_PROPAGATION;
     if (hasMirror(entry) && mirrorChangesPorts(entry)) placer.twelvefoldMirror = 1 - (placer.twelvefoldMirror ?? 0);
-    // 镜像位表示局部左右反射；角度同时反向，才能始终沿屏幕的 H/V 轴翻转。
-    placer.currentBaseRotation = ((vertical ? 180 : 0) - placer.currentBaseRotation + 360) % 360;
+    // 染色器沿用原版上下换染料口的镜像，其余机器采用局部左右反射。
+    const turn = vertical !== (entry.id === "seepPaint") ? 180 : 0;
+    placer.currentBaseRotation = (turn - placer.currentBaseRotation + 360) % 360;
     syncPlacementPreview(placer); return game.STOP_PROPAGATION;
 }
 /** 原版已有的镜像使用原编号，统一放到 rotationVariant，不增加快捷栏项目。 */
@@ -157,7 +158,7 @@ export function installPlacement(mod: Engine): void {
         const data = entity?.components.StaticMapEntity ? game.getBuildingDataFromCode(entity.components.StaticMapEntity.code) : null;
         const entry = data ? catalogEntry(data.metaInstance.getId(), data.variant) : undefined;
         if (!entry || !hasMirror(entry)) return original(...args);
-        const mirror = ["merge", "split"].includes(entry.id) && data.variant === "default" ? data.rotationVariant % 2 : data.rotationVariant ?? 0;
+        const mirror = mirrorChangesPorts(entry) ? data.rotationVariant ?? 0 : 0;
         if (this.currentMetaBuilding.get()?.getId() === entry.metaId && this.currentVariant.get() === data.variant && (mirrorChangesPorts(entry) ? this.twelvefoldMirror ?? 0 : 0) === mirror) { this.abortPlacement(); return }
         this.twelvefoldMirror = mirror;
         this.preferredVariants[entry.metaId] = data.variant;

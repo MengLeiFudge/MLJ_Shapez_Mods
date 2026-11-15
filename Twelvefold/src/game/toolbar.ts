@@ -135,8 +135,8 @@ export class TwelvefoldToolbar extends game.BaseHUDPart {
         return group ? this.keyLabel(group.digit) : (SHARED_TOOLS as readonly string[]).includes(entry.id) ? this.sharedKey(entry) : "";
     }
     private name(entry: BuildingEntry, mirror = 0): string {
-        const name = entry.machine?.operation === "rotate" ? `${text(this.root, "machine.rotate")} ${entry.label}` : buildingName(this.root, entry);
-        return mirror ? `${name} · ${text(this.root, "toolbar.mirrored")}` : name;
+        const name = buildingName(this.root, entry);
+        return mirror ? name + text(this.root, "toolbar.mirrored") : name;
     }
     private button(parent: HTMLElement, entry: BuildingEntry, key: string, handler: () => void): HTMLButtonElement {
         const label = `${this.name(entry)} [${key}]`;
@@ -158,9 +158,10 @@ export class TwelvefoldToolbar extends game.BaseHUDPart {
         container.replaceChildren();
         const selected = this.current(); if (!selected) return;
         const variants = this.variants(selected), selectedMirror = this.currentMirror(selected);
+        placer.buildingInfoElements.label.textContent = this.name(selected, selectedMirror);
         if (variants.length < 2) return;
         const title = document.createElement("div"); title.className = "explanation";
-        const hint = document.createElement("code"); hint.className = "keybinding"; hint.textContent = this.root.keyMapper.getBindingById("twelvefold_cycle").getKeyCodeString();
+        const hint = document.createElement("code"); hint.className = "keybinding"; hint.textContent = this.root.keyMapper.getBinding(game.KEYMAPPINGS.placement.cycleBuildingVariants).getKeyCodeString();
         title.innerHTML = game.T.ingame.buildingPlacement.cycleBuildingVariants.replace("<key>", hint.outerHTML); container.appendChild(title);
         const list = document.createElement("div"); list.className = "variants"; container.appendChild(list);
         for (const { entry, mirror } of variants) {
@@ -202,7 +203,6 @@ export class TwelvefoldToolbar extends game.BaseHUDPart {
 export function installToolbar(mod: Engine): void {
     mod.modInterface.registerCss(TOOLBAR_CSS);
     for (let digit = 0; digit <= 9; digit++) mod.modInterface.registerIngameKeybinding({ id: keyId(digit), keyCode: 48 + digit, translation: `Twelvefold ${digit}`, handler: (root: Engine) => root.hud.parts.buildingsToolbar instanceof TwelvefoldToolbar ? root.hud.parts.buildingsToolbar.chooseDigit(digit) : undefined });
-    mod.modInterface.registerIngameKeybinding({ id: "twelvefold_cycle", keyCode: 84, translation: text(null, "toolbar.cycle"), handler: (root: Engine) => root.hud.parts.buildingsToolbar instanceof TwelvefoldToolbar ? root.hud.parts.buildingsToolbar.cycle() : undefined });
     mod.signals.gameStarted.add((root: Engine) => {
         const bindings = root.keyMapper.keybindings, own = Object.fromEntries(Object.entries(bindings).filter(([id]) => id.startsWith("twelvefold_")));
         root.keyMapper.keybindings = { ...own, ...bindings };

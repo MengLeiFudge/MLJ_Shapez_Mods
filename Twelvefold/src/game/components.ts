@@ -45,12 +45,12 @@ export function setPorts(entity: Engine, inputs: readonly Port[], outputs: reado
 /** 物料槽与信号槽保持目录顺序，使加工结果始终从对应角色输出。 */
 export function setRolePorts(entity: Engine, entry: BuildingEntry, mirror: number): void {
     const convert = (port: import("./catalog.ts").RolePort): Port => {
-        const mapped = mirrorPort(port, entry.width, mirror);
+        const mapped = mirrorPort(port, entry, mirror);
         return { x: mapped.x, y: mapped.y, direction: direction[mapped.side], ...(mapped.filter ? { filter: mapped.filter } : {}) };
     };
     setPorts(entity, entry.inputs.map(convert), entry.outputs.map(convert));
     if (entity.components.WiredPins) entity.components.WiredPins.setSlots(entry.signals.map((port, index) => {
-        const mapped = mirrorPort(port, entry.width, mirror);
+        const mapped = mirrorPort(port, entry, mirror);
         // 电路端口按输入、输出顺序排列；输出也可以位于侧面。
         return { pos: vector(mapped.x, mapped.y), direction: direction[mapped.side], type: entry.kind === "circuit" && index >= entry.node!.inputs.length ? game.enumPinSlotType.logicalEjector : game.enumPinSlotType.logicalAcceptor };
     }));

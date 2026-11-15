@@ -737,12 +737,12 @@
       },
       {
         "building": "wire",
-        "cell": "B3"
+        "cell": "C4"
       },
       {
         "building": "nativeConstant",
-        "cell": "A3",
-        "rotation": 90,
+        "cell": "C5",
+        "rotation": 0,
         "signal": "template"
       }
     ],
@@ -790,12 +790,12 @@
       },
       {
         "building": "wire",
-        "cell": "B3"
+        "cell": "C4"
       },
       {
         "building": "nativeConstant",
-        "cell": "A3",
-        "rotation": 90,
+        "cell": "C5",
+        "rotation": 0,
         "signal": "template"
       }
     ],

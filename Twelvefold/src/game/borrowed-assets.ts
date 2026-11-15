@@ -10,7 +10,7 @@ import hyperInIcon from "../../assets/twelvefold/hyper-in-icon.png";
 import hyperOut from "../../assets/industries/hyper-out.png";
 import hyperOutBlueprint from "../../assets/industries/hyper-out-blueprint.png";
 import hyperOutIcon from "../../assets/twelvefold/hyper-out-icon.png";
-import hyperline from "../../assets/industries/hyperline.png";
+import hyperline from "../../assets/twelvefold/hyperline.png";
 import hyperlineBlueprint from "../../assets/industries/hyperline-blueprint.png";
 import hyperlineIcon from "../../assets/industries/hyperline-icon.png";
 import crossingIcon from "../../assets/industries/crossing-icon.png";
@@ -94,6 +94,8 @@ import virtualPaintBlueprint from "../../assets/vanilla/virtual_processor-painte
 import virtualRotateIcon from "../../assets/vanilla/rotater-icon.png";
 import vanillaPainter from "../../assets/vanilla/painter.png";
 import vanillaPainterBlueprint from "../../assets/vanilla/painter-blueprint.png";
+import vanillaPainterMirrored from "../../assets/vanilla/painter-mirrored.png";
+import vanillaPainterMirroredBlueprint from "../../assets/vanilla/painter-mirrored-blueprint.png";
 import analyzePiece from "../../assets/twelvefold/analyzePiece.png";
 import analyzePieceBlueprint from "../../assets/twelvefold/analyzePiece-blueprint.png";
 import analyzeColor from "../../assets/twelvefold/analyzeColor.png";
@@ -155,7 +157,7 @@ export const SMART_TUNNEL_SPRITES = [[tunnel0, tunnel1, tunnel2, tunnel3, tunnel
 export const SMART_TUNNEL_BLUEPRINTS = [tunnelBlueprint0, tunnelBlueprint1, tunnelBlueprint2, tunnelBlueprint3, tunnelBlueprint4, tunnelBlueprint5] as const;
 
 /** 原版、参考模组与按端口适配的贴图分别记录来源；菜单只取独立图标。 */
-export const BORROWED: Readonly<Record<string, { building: string; blueprint?: string; icon?: string }>> = {
+export const BORROWED: Readonly<Record<string, { building: string; blueprint?: string; icon?: string; mirroredBuilding?: string; mirroredBlueprint?: string }>> = {
     maskColor: { building: maskColor, blueprint: maskColorBlueprint, icon: maskColorIcon },
     maskPiece: { building: maskPiece, blueprint: maskPieceBlueprint, icon: maskPieceIcon },
     maskSeams: { building: maskSeams, blueprint: maskSeamsBlueprint, icon: maskSeamsIcon },
@@ -184,7 +186,7 @@ export const BORROWED: Readonly<Record<string, { building: string; blueprint?: s
     simulatePaint: { building: virtualPaint, blueprint: virtualPaintBlueprint, icon: paintIcon },
     simulateTemplateCut: { building: simulateTemplateCut, blueprint: simulateTemplateCutBlueprint, icon: templateCutIcon },
     simulateTemplateErase: { building: simulateTemplateErase, blueprint: simulateTemplateEraseBlueprint, icon: seamEraseIcon },
-    seepPaint: { building: vanillaPainter, blueprint: vanillaPainterBlueprint, icon: paintIcon },
+    seepPaint: { building: vanillaPainter, blueprint: vanillaPainterBlueprint, icon: paintIcon, mirroredBuilding: vanillaPainterMirrored, mirroredBlueprint: vanillaPainterMirroredBlueprint },
     merge: { building: merge, blueprint: mergeBlueprint, icon: mergeIcon }, split: { building: split, blueprint: splitBlueprint, icon: splitIcon }, crossing: { building: crossing, blueprint: crossingBlueprint, icon: crossingIcon },
     seamCut: { building: seamCut, blueprint: seamCutBlueprint, icon: seamCutIcon },
     seamErase: { building: seamErase, blueprint: seamEraseBlueprint, icon: seamEraseIcon },

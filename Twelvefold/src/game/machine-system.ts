@@ -1,7 +1,7 @@
 import { dyeHue } from "../domain/shape.ts";
 import { MACHINES } from "../domain/content.ts";
 import { operate, OPERATION_ARITY } from "../domain/operations.ts";
-import { game, inputPin, type Engine } from "./api.ts";
+import { game, inputPin, patch, type Engine } from "./api.ts";
 import { MachineComponent, machineOf } from "./components.ts";
 import { itemShape, shapeItem, colorCode } from "./shapes.ts";
 import { isBuildingUnlocked, progress } from "./state.ts";
@@ -44,4 +44,14 @@ export class MachineSystem extends game.GameSystemWithFilter {
 export function installMachineSystem(mod: Engine): void {
     mod.modInterface.registerComponent(MachineComponent);
     mod.modInterface.registerGameSystem({ id: "twelvefoldMachines", systemClass: MachineSystem, before: "belt" });
+    // 电路实体使用与原版四染、过滤器相同的缺信号图标与闪烁方式。
+    patch(mod, game.ItemProcessorOverlaysSystem, "drawChunk", function (original, args) {
+        const result = original(...args), [parameters, chunk] = args;
+        for (const entity of chunk.containedEntitiesByLayer.regular) {
+            if (!["templateCut", "templateErase"].includes(machineOf(entity)?.kind ?? "") || this.drawnUids.has(entity.uid)) continue;
+            this.drawnUids.add(entity.uid);
+            this.drawConnectedSlotRequirement(parameters, entity, { drawIfFalse: true });
+        }
+        return result;
+    });
 }

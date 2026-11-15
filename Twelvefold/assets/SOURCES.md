@@ -118,7 +118,7 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 
 `twelvefold/templateCut.png`、`templateErase.png` 及对应蓝图，分别复用本目录已有的 `seamCut`、`seamErase` 原版适配素材。切割机只在圆内增加(96,69)至(128,101)的切角线，线宽4像素、颜色取原图(96,80)处的接缝色；消缝机保留原符号。两台均保留原机身、阴影和上下物料口。
 
-左侧信号入口取自原版 `sprites/buildings/transistor.png` 和 `sprites/blueprints/transistor.png`，原图各144×144，逐字节保存为 `vanilla/transistor.png`、`transistor-blueprint.png`。裁取(0,57)–(28,88)，以Lanczos缩放为37×41，叠加到机身(0,76)，对应目录定义的左侧输入。镜像由素材加载层水平翻转，端口位置由目录同步镜像。
+0.6.10起移除此前裁取并叠加的侧面晶体管凸口；信号接口与物料进料同向，缺信号提示直接复用原版ItemProcessorOverlaysSystem。原晶体管素材保留作其他已登记资源来源，不再用于这两台机身。
 
 生成命令为 `python3 Twelvefold/assets/build-template-artwork.py`，依赖Pillow，所有输入均已入库。输出4张192×192建筑／蓝图和1张切割菜单图标。切割菜单基于已有 `seamCut-icon.png`，增加(96,24)至(168,96)的9像素切角线；消缝菜单复用 `seamErase-icon.png`，电路角标继续由快捷栏独立显示。
 
@@ -194,3 +194,9 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 复现命令及参数见[场景导出说明](../tools/README.md)。本地原版资源来自上文Steam安装，完整引擎与图集只放在忽略的build目录，不随模组打包。原版入口模块不执行；应用设置、离线时钟和无选择状态由工具提供，输送与加工仍运行真实系统。Wires+已有用途图保持原文件。
 
 `smart-tunnel/tier{1,2}-{0..5}.png`共12张192×192机身，基于上文SI六种原图，将主体底色由`#d3d7df`换为原版隧道一级`#797a80`、二级`#f0f4fd`。由`tools/build-smart-tunnel-artwork.py`和Pillow生成；底色邻域内与轮廓混合的抗锯齿像素按相同比例换色，端口、箭头、轮廓、透明度和投影保留。实体与蓝图均使用纯机身；实体通过灰白底色区分，蓝图复用原SI六图。两级名称分别为“智能隧道”“二级智能隧道”，级别顺序沿用原版；未改变接口、射程或缓存规则。
+
+## 镜像与超链接清晰度（0.6.10）
+
+`vanilla/painter-mirrored.png`和`painter-mirrored-blueprint.png`逐字节取自原版1.5.6图集中`sprites/buildings/painter-mirrored.png`与`sprites/blueprints/painter-mirrored.png`，各288×144；保留原版物料左右通路，只将染料口由上侧移到下侧。实际接口按原版MetaPainterBuilding.updateVariants配置，素材层优先使用该专用镜像，不对整张普通染色机做水平反射。
+
+`twelvefold/hyperline.png`由`python3 Twelvefold/assets/build-hyperline-artwork.py`及Pillow生成：只读取已入库的SI原图`industries/hyperline.png`，保留RGB、尺寸和轮廓，将alpha按255/130同比例提升并限制至255；透明画布仍透明，抗锯齿边缘同比例处理。原SI文件和蓝图不改。超链接三张用途图以及电路切割、消缝两张接法图通过现有原版引擎场景导出器重画；电路信号线接到新的底部端口。

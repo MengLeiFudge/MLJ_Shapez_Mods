@@ -6,6 +6,7 @@ export const teachingEnglish = {
 
     "tip.rotateExact": "Rotate the shape <strong><direction> by <angle>°</strong>.",
     "tip.clockwise": "clockwise", "tip.counterclockwise": "counterclockwise",
+    "ui.rotatorName": "<name> (<direction> <angle>°)",
     "tip.merge": "Merge <strong>three incoming belts into one output</strong>.",
     "tip.split": "Distribute <strong>one incoming belt between three outputs</strong>.",
     "tip.crossing": "Cross <strong>two belts</strong> without mixing their items.",
@@ -21,6 +22,7 @@ export const teachingChinese: Record<keyof typeof teachingEnglish, string> = {
 
     "tip.rotateExact": "将图形<strong><direction>旋转 <angle>°</strong>。",
     "tip.clockwise": "顺时针", "tip.counterclockwise": "逆时针",
+    "ui.rotatorName": "<name>（<direction><angle>°）",
     "tip.merge": "将<strong>三路来料合流到一个出口</strong>。",
     "tip.split": "将<strong>一路来料分配到三个出口</strong>。",
     "tip.crossing": "让<strong>两条传送带交叉通过</strong>，物料互不混合。",
