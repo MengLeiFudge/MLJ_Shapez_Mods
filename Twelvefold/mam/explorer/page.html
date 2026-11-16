@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MAM · 出题与制作</title>
+<style>
+:root{color-scheme:light;--ink:#263549;--muted:#69778a;--line:#dce4ec;--accent:#256eaa;--paper:#fff;--green:#227550;--red:#af4057}
+*{box-sizing:border-box}body{margin:0;background:#f4f7fa;color:var(--ink);font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+button,input{font:inherit;color:inherit}button{cursor:pointer}button,input{border:1px solid var(--line);border-radius:7px;background:#fff;padding:7px 12px}
+button:hover{border-color:#92aeca}button:focus-visible,a:focus-visible{outline:3px solid #d5a52f;outline-offset:3px}button:disabled{cursor:wait;opacity:.55}
+main{max-width:1440px;margin:auto;padding:28px clamp(14px,3vw,42px) 50px}h1,h2,h3,h4,p{margin:0}h1{font-size:30px}h2{font-size:25px}h3{font-size:19px}h4{font-size:14px;font-weight:600}
+a{color:var(--accent);text-underline-offset:4px}header.top{display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:20px}nav{display:flex;gap:20px}
+.muted,small,figcaption{color:var(--muted)}.muted{font-size:13px}.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px}
+.controls label{display:flex;gap:8px;align-items:center}.controls input{width:135px}.controls #level{width:105px}#generate{background:var(--accent);color:#fff;border-color:var(--accent)}.bands{display:flex;gap:6px}.bands button{font-size:13px;padding:6px 10px}
+#status{display:block;min-height:28px;margin:10px 2px;color:var(--muted);font-size:14px}.scope{font-size:12px;color:var(--muted)}.route{scroll-margin-top:15px;margin-top:30px;border:1px solid var(--line);border-radius:14px;background:var(--paper);overflow:hidden}
+.route>header{padding:17px 24px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:#edf5fc}.route.erase>header{background:#f0eefb}.route-body{padding:18px 24px 28px}
+.target-heading{display:flex;align-items:center;gap:20px;margin-bottom:16px}.target-heading>.state{width:125px;flex:0 0 125px}.target-heading h3{font-size:22px}.strategies{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.strategy{display:grid;grid-template-columns:1fr auto;gap:2px 10px;text-align:left;min-height:83px;padding:10px 12px}.strategy strong{font-size:18px}.strategy span{grid-column:1;font-size:13px}.strategy b{font-size:12px;grid-column:2;grid-row:1/3;align-self:center;padding:3px 6px;border-radius:5px}
+button[aria-pressed="true"]{border:2px solid var(--accent);padding:6px 11px;background:#edf5fd}.strategy[aria-pressed="true"]{padding:9px 11px}.yes{color:var(--green);background:#e9f5ee}.no{color:var(--red);background:#fbeef1}.guards{display:flex;align-items:center;gap:9px;margin-top:12px}.guards button{font-size:13px;padding:5px 11px}.guards button[aria-pressed="true"]{padding:4px 10px}
+.part-heading{display:flex;align-items:center;gap:15px;justify-content:space-between;flex-wrap:wrap;margin:28px 0 12px;padding-top:20px;border-top:1px solid var(--line)}.flow,.sort{display:flex;align-items:center;gap:8px;overflow-x:auto;padding:8px 0 14px}.flow>.state{width:125px;flex:1 0 105px;max-width:170px}.sort>.state{width:112px;flex:0 0 112px}
+.state{margin:0;text-align:center;min-width:0}.shape{display:block;appearance:none;border:0;background:transparent;padding:0;width:100%;border-radius:50%}.shape:hover{background:#f4f7fa}.shape canvas{display:block;width:100%;height:auto}.state figcaption{font-size:12px;line-height:1.45;min-height:18px;margin-top:3px}
+.arrow{flex:0 0 128px;display:flex;align-items:center;flex-direction:column;justify-content:center;border:0;background:transparent;padding:5px 0;min-height:90px;border-radius:6px}.arrow span{font-size:13px;white-space:normal;max-width:128px;text-wrap:balance}.arrow b{font-size:34px;font-weight:400;line-height:1.15;color:#7d92a9}.arrow small{font-size:11px;min-height:17px}.arrow.bypass span,.arrow.bypass b{color:#9ba6b3}.unused{opacity:.6}.round{padding:10px 0;border-bottom:1px solid #edf1f5}.round .flow{justify-content:center}.round:last-child{border:0}
+.table-scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}th{font-weight:600;color:var(--muted)}.signals{table-layout:fixed;min-width:740px}.signals th:first-child{width:128px}.signals .state{max-width:94px;margin:auto}.signals td{padding:4px 8px}
+details{margin:10px 0;border:1px solid var(--line);border-radius:8px;padding:10px 14px}summary{cursor:pointer;font-size:14px}details[open]>summary{margin-bottom:12px}.pseudocode{padding:16px;background:#f4f7fa;border-radius:8px;font:14px/1.8 "Cascadia Code",Consolas,"Microsoft YaHei",monospace;white-space:pre-wrap;overflow-wrap:anywhere}.devices{margin:13px 0;color:#45637c;font-size:14px}.outcome{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap;margin-top:18px;border-radius:9px;padding:14px 20px}.outcome strong{font-size:15px}.result-pair{display:flex;gap:16px}.result-pair .state{width:96px}
+.loading{padding:35px;text-align:center;color:var(--muted)}.error{color:var(--red);padding:20px;border:1px solid #ecc6cf;border-radius:8px}footer{margin-top:28px;color:var(--muted);font-size:12px}footer details{background:#fff}footer p{margin-top:8px}
+dialog{width:min(94vw,980px);max-height:92vh;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:22px;color:var(--ink)}dialog::backdrop{background:#17273c80}.dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:15px}.dialog-heading h2{font-size:20px}.zoom-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin:10px 0 18px}.zoom-pair .state{width:100%;max-width:300px;margin:auto}.shape-code{display:block;text-align:center;overflow-wrap:anywhere;font-size:12px;color:var(--muted);margin-top:10px}#inspect-body>h3{margin-top:18px}.zoom-pair>.state:only-child{grid-column:1/-1}
+@media(max-width:850px){.strategies{grid-template-columns:repeat(2,minmax(0,1fr))}.route-body{padding:14px}.route>header{padding:14px}.arrow{flex-basis:110px}.flow>.state{flex-basis:95px}.controls{padding:12px}h1{font-size:24px}.bands{width:100%}.zoom-pair{gap:6px}dialog{padding:13px}.outcome{padding:12px}.sort>.state{flex-basis:94px}}
+@media print{body{background:white}.controls,nav,#status,footer{display:none}.route{break-before:page;border:0}.flow,.sort{overflow:visible}.route-body{padding:0}button{color:inherit}.round{break-inside:avoid}.signals .state{max-width:65px}.arrow{flex-basis:95px}.flow>.state{flex-basis:80px}.part-heading{margin-top:18px}}
+</style>
+</head>
+<body>
+<main>
+<header class="top"><div><h1>MAM · 出题与制作</h1><p class="muted" id="version"></p></div><nav><a href="#plain">无消色</a><a href="#erase">有消色</a></nav></header>
+<form id="controls" class="controls">
+<label>地图种子<input id="seed" type="number" min="0" max="4294967295" step="1" value="84" required></label>
+<label>关卡<input id="level" type="number" min="1" max="1000000" step="1" value="31" required></label>
+<button id="generate" type="submit">生成两条路线</button><button id="next" type="button">下一关</button><button id="new-seed" type="button">换种子</button>
+<div class="bands" aria-label="关段快选"><button type="button" data-level="1">1–10</button><button type="button" data-level="11">11–20</button><button type="button" data-level="21">21–30</button><button type="button" data-level="31">31起</button></div>
+</form>
+<output id="status" aria-live="polite">准备离线计算…</output>
+<p class="scope">展示该种子与关号在没有历史记录时的首次出题；存档中的去重历史可能改变实际目标。白角表示选中，灰角表示未选中；角与缝从正上方起按0–11顺时针编号。</p>
+<section id="plain" class="route" aria-labelledby="plain-title"><header><h2 id="plain-title">无消色 MAM</h2><span class="muted">信号接收器（无消色）</span></header><div id="plain-body" class="route-body"></div></section>
+<section id="erase" class="route erase" aria-labelledby="erase-title"><header><h2 id="erase-title">有消色 MAM</h2><span class="muted">信号接收器（有消色）</span></header><div id="erase-body" class="route-body"></div></section>
+<footer><details><summary>出题排期</summary><div class="table-scroll"><table id="schedule"></table></div><p>以上是抽取权重。有消色第2、4档至少双色；40关后第1档有额外单色倾向，部分高档单色候选不足会改取双色，实际分布会受接纳检查影响。</p></details><p>每台机器固定三个染色槽位；无效操作保留并旁路。补开消色缝与消缝合为一个阶段，实体仍使用电路切割机接电路消缝机。点图形放大，点判断选区或箭头看固定伪代码与所用建筑。</p></footer>
+<noscript><p class="error">请启用JavaScript后查看图形制作链。</p></noscript>
+</main>
+<dialog id="inspect" aria-labelledby="inspect-title"><div class="dialog-heading"><h2 id="inspect-title">固定判断</h2><button type="button" id="inspect-close">关闭</button></div><div id="inspect-body"></div></dialog>
+<!-- APPLICATION -->
+</body>
+</html>
