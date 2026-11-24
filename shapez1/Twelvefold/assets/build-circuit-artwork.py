@@ -2,7 +2,7 @@
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / '.codex/reference/shapez/sprites'
 OUTPUT = Path(__file__).parent / 'twelvefold'
 SCALE = 4

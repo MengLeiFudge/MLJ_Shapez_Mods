@@ -1,10 +1,10 @@
 # AfterBuildEvent
 
-仓库共用的 TypeScript 构建与打包程序，运行在 Node.js 22.18.0 及以上版本。它按根目录下的 `mod.json` 发现模组，读取 `src/main.ts`，生成一代 shapez 可加载的单文件 JavaScript 和版本化安装包。
+shapez 一代的 TypeScript 构建与打包程序，运行在 Node.js 22.18.0 及以上版本。它查找 `shapez1/<ModName>/mod.json` 与 `src/main.ts`，生成游戏可加载的单文件 JavaScript 和版本化安装包。
 
 ## 命令
 
-在仓库根目录执行：
+在 `shapez1/` 执行以下命令。
 
 ```bash
 npm ci
@@ -47,6 +47,8 @@ TypeScript Program 只读取所选模组及其导入依赖、共用工具的源�
 
 ## 输出
 
+以下 `dist` 和 `build` 构建报告位于 `shapez1/`，`ModZips` 与 QQ 发布回执位于仓库根目录。
+
 ```text
 <ModName>/dist/<ModName>_<version>.js
 <ModName>/dist/mod.json
@@ -65,7 +67,7 @@ ZIP 内使用上述 dist 文件名，时间戳固定。输出目录中的独立 
 
 ## 本机路径
 
-将根目录的 `DefaultPath.example.json` 复制为 `DefaultPath.json`：
+将仓库根目录的 `DefaultPath.example.json` 复制为同级的 `DefaultPath.json`。
 
 ```json
 {
@@ -81,7 +83,7 @@ ZIP 内使用上述 dist 文件名，时间戳固定。输出目录中的独立 
 提交采用 `类型(具体模块): 改动内容`，例如 `修复(显示): 按色相配对排列浅深颜色`。范围使用显示、运输、染色、推送等实际模块，不使用模组名称；标题不带版本号，版本由 `mod.json` 与安装包文件名记录。正文只补充必要细节，不重复标题。
 
 每次完成改动后，必须依次自审和静态检查、提交本次改动、生成版本化 JS 与 ZIP、本地安装更新、上传指定 QQ 群文件夹并发送更新说明。最后核对安装文件哈希与群发布回执，所有步骤完成才算交付完成。这是用户持续授权的固定流程，每次直接执行；仅用户明确要求暂停或跳过时调整。
-提交后统一执行以下命令，一次完成检查、构建、打包、本地安装与群发布：
+提交后在 `shapez1/` 执行以下命令，一次完成检查、构建、打包、本地安装与群发布。
 
 ```bash
 npm run publish -- --mod Twelvefold

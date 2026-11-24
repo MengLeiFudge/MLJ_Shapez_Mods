@@ -5,7 +5,7 @@ from pathlib import Path
 import struct
 from PIL import Image, ImageOps
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 ATLAS = json.loads((ROOT / '.codex/reference/shapez/atlas.json').read_text())
 OUTPUT = Path(__file__).parent / 'vanilla'
 ARCHIVE = Path('/mnt/d/Steam/steamapps/common/shapez.io/resources/app.asar')

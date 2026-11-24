@@ -11,7 +11,7 @@ const project = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const output = join(project, 'build/twelvefold-scenes');
 const assets = join(project, 'Twelvefold/assets/tutorials');
 const archivePath = process.env.SHAPEZ_ARCHIVE ?? '/mnt/d/Steam/steamapps/common/shapez.io/resources/app.asar';
-const bundlePath = process.env.SHAPEZ_SOURCE ?? join(project, '.codex/reference/shapez/bundle.js');
+const bundlePath = process.env.SHAPEZ_SOURCE ?? join(project, '../.codex/reference/shapez/bundle.js');
 await mkdir(output, { recursive: true });
 await mkdir(assets, { recursive: true });
 const archive = await readFile(archivePath);

@@ -108,7 +108,7 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 
 `twelvefold/rotate4.png`、`rotate5.png` 使用 `vanilla/rotater.png`；`rotateMinus4.png`、`rotateMinus5.png` 使用 `vanilla/rotater-ccw.png`。四种蓝图分别使用对应原版 `-blueprint.png`，共生成8张192×192图片。原图均为上文记录的 shapez 1.5.6 图集提取素材。
 
-生成脚本为本目录的 `build-rotation-artwork.py`。在仓库根目录执行 `python3 Twelvefold/assets/build-rotation-artwork.py`；需要 Pillow 和 `/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf`。脚本仅读取已入库的原版PNG，不需要游戏或外部素材目录。
+生成脚本为本目录的 `build-rotation-artwork.py`。在 `shapez1/` 执行 `python3 Twelvefold/assets/build-rotation-artwork.py`；需要 Pillow 和 `/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf`。脚本仅读取已入库的原版PNG，不需要游戏或外部素材目录。
 
 处理沿用既有30°、60°、90°旋转器的步骤：原图以Lanczos放大到768×768；在192像素逻辑画布的(177,178)处，以右对齐基线、26像素DejaVu Sans Bold叠加120°或150°；最后以Lanczos缩小到192×192。实体角标色为RGBA(100,102,110,255)，蓝图为(46,145,192,255)。除角标外不增删图案，保留原机身轮廓、阴影、旋转箭头和上下物料接口。
 

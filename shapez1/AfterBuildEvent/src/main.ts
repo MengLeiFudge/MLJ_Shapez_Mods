@@ -6,6 +6,7 @@ import { buildMod, packageMod } from "./artifacts.ts";
 import { preparePublication, publishArtifact } from "./publishing.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
+const workspace = path.resolve(root, "..");
 const usage = `共用 shapez 一代模组工具\n  npm run check -- [--mod Twelvefold | --all]\n  npm run build -- [--mod Twelvefold | --all]\n  npm run pack -- [--mod Twelvefold | --all] [--output ModZips]\n  npm run publish -- --mod Twelvefold\n默认选择全部模组；pack 重新检查、构建与打包。publish 要求先提交改动，再重新打包并推送到配置的 QQ 群文件夹。`;
 interface Options { command: "check" | "build" | "pack" | "list" | "publish"; mod?: string; output?: string }
 function options(args: string[]): Options | null {
@@ -30,11 +31,11 @@ function options(args: string[]): Options | null {
 /** 解析产物和游戏模组目录；支持在 WSL 使用用户指定的 Windows 盘符路径。 */
 function outputPath(value: string): string {
     if (process.platform !== "win32" && /^[A-Za-z]:[\\/]/.test(value)) return `/mnt/${value[0]!.toLowerCase()}/${value.slice(3).replace(/\\/g, "/")}`;
-    return path.resolve(root, value);
+    return path.resolve(workspace, value);
 }
 /** 读取打包与可选的游戏安装目录；--output 只覆盖打包目录。 */
 async function packagePaths(override: string | undefined): Promise<{ output: string; modsDirectory?: string }> {
-    const filename = path.join(root, "DefaultPath.json");
+    const filename = path.join(workspace, "DefaultPath.json");
     let config: { packageOutput?: unknown; modsDirectory?: unknown } = { packageOutput: "ModZips" };
     try { await stat(filename); config = await readJson(filename) as typeof config }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error }
@@ -61,8 +62,8 @@ async function main(): Promise<void> {
     for (const mod of mods) {
         const built = await buildMod(root, mod, locales.get(mod.name) ?? null);
         if (paths) {
-            const artifact = await packageMod(built, paths.output, paths.modsDirectory);
-            if (publication) await publishArtifact(root, artifact, publication);
+            const artifact = await packageMod(built, paths.output, path.join(workspace, ".codex", "trash"), paths.modsDirectory);
+            if (publication) await publishArtifact(workspace, artifact, publication);
         }
     }
 }

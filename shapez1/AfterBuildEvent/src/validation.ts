@@ -47,7 +47,9 @@ export function checkTypes(root: string, mods: readonly ModProject[]): void {
     if (config.error) throw new Error(ts.formatDiagnosticsWithColorAndContext([config.error], host));
     const parsed = ts.parseJsonConfigFileContent(config.config, ts.sys, root, { noEmit: true }, filename);
     if (parsed.errors.length) throw new Error(ts.formatDiagnosticsWithColorAndContext(parsed.errors, host));
-    const selected = parsed.fileNames.filter(file => file.startsWith(path.join(root, "AfterBuildEvent") + path.sep) || mods.some(mod => file.startsWith(mod.directory + path.sep)));
+    const sourceRoots = [path.join(root, "AfterBuildEvent"), ...mods.map(mod => mod.directory)];
+    const selected = parsed.fileNames.map(file => path.normalize(file))
+        .filter(file => sourceRoots.some(directory => file.startsWith(directory + path.sep)));
     const program = ts.createProgram([...new Set([...selected, ...mods.map(mod => path.join(mod.directory, "src", "main.ts"))])], parsed.options);
     const diagnostics = ts.getPreEmitDiagnostics(program);
     if (diagnostics.length) throw new Error(ts.formatDiagnosticsWithColorAndContext(diagnostics, host));

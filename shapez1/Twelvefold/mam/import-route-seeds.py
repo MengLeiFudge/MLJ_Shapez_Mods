@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import sys
 
-source = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(".codex/drafts/twelvefold-mam-chain")
+source = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[3] / ".codex/drafts/twelvefold-mam-chain"
 target = Path(__file__).resolve().parents[1] / "src/domain/route-seeds.ts"
 lines = [
     '// 由 mam/import-route-seeds.py 从 routes-plain.json / routes-erase.json 导入。',

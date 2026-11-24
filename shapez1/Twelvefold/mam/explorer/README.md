@@ -10,7 +10,7 @@
 
 ## 更新网页
 
-在仓库根目录、已安装现有开发依赖的环境中执行：
+在 `shapez1/` 安装现有开发依赖后执行。
 
 ```bash
 node Twelvefold/mam/explorer/build.mjs

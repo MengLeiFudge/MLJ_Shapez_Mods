@@ -7,4 +7,4 @@
 - `Twelvefold-0.1.0/dist/Twelvefold.js`：移动时已有的旧版 JS，本地保留；生成物仍受仓库忽略规则约束。
 - `Twelvefold-0.1.0/REPOSITORY-README.md`：移动前仓库说明快照。
 
-此目录不参与当前模组发现或 TypeScript 编译。当前模组在仓库根目录的 `Twelvefold/`，当前合同为根目录 `NEW-MOD-DESIGN.md`。旧目录内文档保留原文，其中相对链接仍可能采用旧仓库布局。
+此目录不参与当前模组发现或 TypeScript 编译。当前模组在 [`shapez1/Twelvefold/`](../Twelvefold/README.md)，设计见 [`NEW-MOD-DESIGN.md`](../NEW-MOD-DESIGN.md)。旧目录内文档保留原文，其中相对链接仍可能采用旧仓库布局。

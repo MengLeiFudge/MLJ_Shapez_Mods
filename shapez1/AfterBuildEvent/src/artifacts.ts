@@ -47,7 +47,7 @@ export async function buildMod(root: string, project: ModProject, locale: Locali
 }
 
 /** 输出本次构建的 ZIP 与独立 JS；配置游戏模组目录时同步复制同一份 JS。 */
-export async function packageMod(built: BuiltMod, output: string, modsDirectory?: string): Promise<Artifact> {
+export async function packageMod(built: BuiltMod, output: string, trash: string, modsDirectory?: string): Promise<Artifact> {
     const scriptName = `${built.project.name}_${built.project.metadata.version}.js`, script = built.files.get(scriptName);
     if (!script) throw new Error(`${built.project.name} 缺少本次构建的 JavaScript`);
     const contents: Zippable = {};
@@ -63,14 +63,14 @@ export async function packageMod(built: BuiltMod, output: string, modsDirectory?
     if (modsDirectory) {
         const installed = path.join(modsDirectory, scriptName);
         await writeAtomic(installed, script);
-        await archivePreviousInstalls(built.project, modsDirectory, scriptName);
+        await archivePreviousInstalls(built.project, modsDirectory, scriptName, trash);
         console.log(`模组已复制：${installed}`);
     }
     return artifact;
 }
 
 /** 只归档具有本工具来源标记和同一模组 ID 的旧安装文件，避免升级后重复加载。 */
-async function archivePreviousInstalls(project: ModProject, directory: string, current: string): Promise<void> {
+async function archivePreviousInstalls(project: ModProject, directory: string, current: string, trash: string): Promise<void> {
     let archive: string | undefined;
     for (const entry of await readdir(directory, { withFileTypes: true })) {
         const name = entry.name;
@@ -81,7 +81,6 @@ async function archivePreviousInstalls(project: ModProject, directory: string, c
         const header = content.toString("utf8", 0, Math.min(content.length, 1024)).split(/\r?\n/);
         if (!header[0]?.endsWith(` | ${project.metadata.id} | shapez 1`) || header[1] !== `// Generated from TypeScript. Source: ${project.name}/src/main.ts`) continue;
         if (!archive) {
-            const trash = path.resolve(project.directory, "..", ".codex", "trash");
             await mkdir(trash, { recursive: true });
             archive = await mkdtemp(path.join(trash, `${project.name}-install-${Date.now()}-`));
         }
