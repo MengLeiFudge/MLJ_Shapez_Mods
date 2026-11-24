@@ -18,6 +18,10 @@ internal enum Stage
     ProcessIslandBlueprint, ReadBlueprintCache, StagePreview, RebuildPreviewDrawData,
     DrawPreview, QueuePlacement, ExecuteActions, ModifyPlatforms, PlacePlatforms,
     DeletePlatforms, ModifyBuildings,
+    SetupPredictions, StartPredictionUpdate, ApplyPredictionChanges,
+    PrepareNeighborClusters, ReindexCluster, RecomputeClusterChunks,
+    FindConnectableNodes, RecomputeClusterOrder,
+    ImportLibraryBlueprint, ParseBlueprintContent, ResolveBlueprintDefinitions,
 }
 
 internal static class TimingProbe
@@ -61,6 +65,12 @@ internal static class TimingProbe
         }
     }
 
+    internal static void ReportTick(string label)
+    {
+        if (_active != null)
+            _active.Label = label;
+    }
+
     internal static void Finish(Sample __state, Exception? __exception)
     {
         Report? report = _active;
@@ -79,18 +89,20 @@ internal static class TimingProbe
 
         _active = null;
         _directChildTicks = 0;
-        if (__state.Stage == Stage.Tick && measurement.Count < TicksPerReport && __exception == null)
+        if (__state.Stage == Stage.Tick && measurement.Count < TicksPerReport && report.Label == null && __exception == null)
             return;
 
         WriteReport(report, __state.Stage, __exception);
         Array.Clear(report.Measurements, 0, report.Measurements.Length);
+        report.Label = null;
     }
 
     private static void WriteReport(Report report, Stage stage, Exception? exception)
     {
         int sequence = System.Threading.Interlocked.Increment(ref _sequence);
         string result = exception == null ? "ok" : exception.GetType().Name;
-        var text = new StringBuilder($"[perf {sequence}] {stage} ({result}) 毫秒\n阶段 | 次数 | 总计 | 自身 | 单次最大");
+        string label = report.Label == null ? "" : $" {report.Label}";
+        var text = new StringBuilder($"[perf {sequence}] {stage} ({result}){label} 毫秒\n阶段 | 次数 | 总计 | 自身 | 单次最大");
         double msPerTick = 1000d / Stopwatch.Frequency;
         foreach (Stage item in AllStages)
         {
@@ -126,6 +138,7 @@ internal static class TimingProbe
     private sealed class Report
     {
         internal readonly Measurement[] Measurements = new Measurement[AllStages.Length];
+        internal string? Label;
     }
 
     private struct Measurement

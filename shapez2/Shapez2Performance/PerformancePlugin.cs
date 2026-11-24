@@ -8,12 +8,14 @@ using UnityEngine;
 
 namespace Shapez2Performance;
 
-[BepInPlugin(PluginId, "Shapez 2 Performance", "0.1.0")]
+[BepInPlugin(PluginId, "Shapez 2 Performance", "0.2.0")]
 public sealed class PerformancePlugin : BaseUnityPlugin
 {
     private const string PluginId = "mlj.shapez2.performance";
     private const string Session = "GameSessionOrchestrator, Game.Orchestration";
     private const string Placement = "EntityPlacementRunner, Game.Interaction";
+    private const string Graph = "Game.Core.Map.Simulation.Clustering.SimulationGraph, Game.Core.Map.Simulation";
+    private const string Cluster = "Game.Core.Map.Simulation.Clustering.SimulationCluster, Game.Core.Map.Simulation";
     private const string BlueprintNamespace = "Game.Interaction.EntitiesPlacement.BlueprintPlacement.";
     private const BindingFlags DeclaredMethods = BindingFlags.Public | BindingFlags.NonPublic |
         BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
@@ -31,11 +33,22 @@ public sealed class PerformancePlugin : BaseUnityPlugin
         (Stage.RestorePlatformBuildings, "IslandLayoutSerializer, SPZGameAssembly", "DeserializeBuildings", 3),
         (Stage.RestoreTrainsAndCargo, "MapSimulationSerializer, SPZGameAssembly", "Deserialize", 1),
         (Stage.FinishSimulatorBatch, "Simulator, Game.Core.Map.Simulation", "FinalizeBunchEditMode", 0),
-        (Stage.FinishGraphBatch, "Game.Core.Map.Simulation.Clustering.SimulationGraph, Game.Core.Map.Simulation", "FinalizeBunchEditMode", 0),
+        (Stage.FinishGraphBatch, Graph, "FinalizeBunchEditMode", 0),
+        (Stage.PrepareNeighborClusters, Graph, "PrepareClustersConnectableToNewNodeForModification", 1),
+        (Stage.ReindexCluster, Cluster, "IndexUpdateOrderAndSetCluster", 1),
+        (Stage.FindConnectableNodes, Graph, "FindConnectableNodes", 2),
+        (Stage.RecomputeClusterOrder, Cluster, "RecomputeUpdateOrder", 1),
+        (Stage.RecomputeClusterChunks, Cluster, "RecomputeChunks", 0),
         (Stage.InitHud, Session, "Init_8_HUD", 0),
         (Stage.RefreshBlueprintLibrary, "BlueprintLibrary, SPZGameAssembly", "Refresh", 0),
+        (Stage.ImportLibraryBlueprint, "Game.Core.Blueprint.Importer.BlueprintImporter, Game.Core.Blueprint.Importer", "TryImport", 4),
+        (Stage.ParseBlueprintContent, "Game.Core.Blueprint.Importer.Deserialization.BlueprintDeserializer, Game.Core.Blueprint.Importer", "TryDeserialize", 3),
+        (Stage.ResolveBlueprintDefinitions, "Game.Core.Blueprint.Importer.Writing.BlueprintWriter, Game.Core.Blueprint.Importer", "Write", 2),
         (Stage.Tick, Session, "Tick", 1),
         (Stage.FinishLogic, Session, "FinalizeLogicUpdate", 0),
+        (Stage.SetupPredictions, Session, "SetupPredictions", 3),
+        (Stage.StartPredictionUpdate, Session, "StartPredictionUpdate", 2),
+        (Stage.ApplyPredictionChanges, "Game.Interaction.EntitiesPlacement.LazyEventMapLayout, Game.Interaction", "ExecuteLazily", 1),
         (Stage.TickHud, "HUD, SPZGameAssembly", "OnGameUpdate", 2),
         (Stage.DrawMap, "DrawManager, SPZGameAssembly", "DrawMap", 0),
         (Stage.UpdatePlacement, Placement, "Update", 2),
@@ -54,6 +67,7 @@ public sealed class PerformancePlugin : BaseUnityPlugin
     };
 
     private Harmony? _harmony;
+    private LoadBenchmark? _benchmark;
 
     private void Awake()
     {
@@ -92,11 +106,56 @@ public sealed class PerformancePlugin : BaseUnityPlugin
 
         foreach (Assembly assembly in assemblies)
             Logger.LogInfo($"{assembly.GetName()} MVID={assembly.ManifestModule.ModuleVersionId}");
+
+        string[] args = Environment.GetCommandLineArgs();
+        if (args.Contains(LargeBlueprintPreview.Argument, StringComparer.Ordinal))
+        {
+            try
+            {
+                LargeBlueprintPreview.Install(_harmony, Logger);
+            }
+            catch (Exception exception)
+            {
+                Logger.LogError($"大蓝图轻量预览未能启用。{exception.GetBaseException().Message}");
+            }
+        }
+
+        if (Application.version == "1.2.0-rc3" && !args.Contains(ClearTraversalSet.DisableArgument, StringComparer.Ordinal))
+        {
+            try
+            {
+                ClearTraversalSet.Install(_harmony, Logger);
+            }
+            catch (Exception exception)
+            {
+                Logger.LogError($"模拟图遍历优化未能启用。{exception.GetBaseException().Message}");
+            }
+        }
+
+        if (args.Contains(ParallelBlueprintParsing.Argument, StringComparer.Ordinal))
+        {
+            try
+            {
+                ParallelBlueprintParsing.Install(_harmony, Logger);
+            }
+            catch (Exception exception)
+            {
+                Logger.LogError($"蓝图库并行解析未能启用。{exception.GetBaseException().Message}");
+            }
+        }
+
+        _benchmark = LoadBenchmark.TryStart(_harmony, Logger);
+    }
+
+    private void Update()
+    {
+        _benchmark?.CheckDeadline();
     }
 
     private void OnDestroy()
     {
         _harmony?.UnpatchSelf();
+        _benchmark?.Dispose();
         TimingProbe.Log = null;
         TimingProbe.Stages.Clear();
     }
