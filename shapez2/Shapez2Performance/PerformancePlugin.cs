@@ -1,0 +1,103 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using BepInEx;
+using HarmonyLib;
+using UnityEngine;
+
+namespace Shapez2Performance;
+
+[BepInPlugin(PluginId, "Shapez 2 Performance", "0.1.0")]
+public sealed class PerformancePlugin : BaseUnityPlugin
+{
+    private const string PluginId = "mlj.shapez2.performance";
+    private const string Session = "GameSessionOrchestrator, Game.Orchestration";
+    private const string Placement = "EntityPlacementRunner, Game.Interaction";
+    private const string BlueprintNamespace = "Game.Interaction.EntitiesPlacement.BlueprintPlacement.";
+    private const BindingFlags DeclaredMethods = BindingFlags.Public | BindingFlags.NonPublic |
+        BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+
+    private static readonly (Stage Stage, string Type, string Method, int Parameters)[] Targets =
+    {
+        (Stage.ReadFile, "SaveFileAccessor, SPZGameAssembly", "Read", 2),
+        (Stage.InflateZip, "SaveFileAccessor, SPZGameAssembly", "ReadBlobsFromZipStream", 2),
+        (Stage.InitWorld, Session, "Init_3_SavegameAndMode", 3),
+        (Stage.RestoreSave, Session, "Init_3_1_ExistingSavegame", 3),
+        (Stage.LoadGameMode, "SavegameSerializationUtils, SPZGameAssembly", "Load", 14),
+        (Stage.RestoreResources, "GameResourcesMap, SPZGameAssembly", "Deserialize", 1),
+        (Stage.RestoreMap, "MapSerializer, SPZGameAssembly", "Deserialize", 1),
+        (Stage.RestorePlatform, "IslandLayoutSerializer, SPZGameAssembly", "Deserialize", 2),
+        (Stage.RestorePlatformBuildings, "IslandLayoutSerializer, SPZGameAssembly", "DeserializeBuildings", 3),
+        (Stage.RestoreTrainsAndCargo, "MapSimulationSerializer, SPZGameAssembly", "Deserialize", 1),
+        (Stage.FinishSimulatorBatch, "Simulator, Game.Core.Map.Simulation", "FinalizeBunchEditMode", 0),
+        (Stage.FinishGraphBatch, "Game.Core.Map.Simulation.Clustering.SimulationGraph, Game.Core.Map.Simulation", "FinalizeBunchEditMode", 0),
+        (Stage.InitHud, Session, "Init_8_HUD", 0),
+        (Stage.RefreshBlueprintLibrary, "BlueprintLibrary, SPZGameAssembly", "Refresh", 0),
+        (Stage.Tick, Session, "Tick", 1),
+        (Stage.FinishLogic, Session, "FinalizeLogicUpdate", 0),
+        (Stage.TickHud, "HUD, SPZGameAssembly", "OnGameUpdate", 2),
+        (Stage.DrawMap, "DrawManager, SPZGameAssembly", "DrawMap", 0),
+        (Stage.UpdatePlacement, Placement, "Update", 2),
+        (Stage.ProcessBuildingBlueprint, "BuildingBlueprintProcessor, Game.Interaction", "Process", 5),
+        (Stage.ProcessIslandBlueprint, BlueprintNamespace + "IslandBlueprintProcessor, Game.Interaction", "Process", 5),
+        (Stage.ReadBlueprintCache, BlueprintNamespace + "BlueprintCachedDataProcessor, Game.Interaction", "Process", 5),
+        (Stage.StagePreview, Placement, "ModifyLayoutWithPlacementData", 1),
+        (Stage.RebuildPreviewDrawData, "EntityPlacementDrawer, Game.Interaction", "UpdatePlacementDataForAllDrawers", 2),
+        (Stage.DrawPreview, "EntityPlacementDrawer, Game.Interaction", "Draw", 2),
+        (Stage.QueuePlacement, Placement, "ExecutePlacementAction", 0),
+        (Stage.ExecuteActions, "PlayerActionManager, SPZGameAssembly", "ExecuteScheduledActions", 0),
+        (Stage.ModifyPlatforms, "ActionModifyIsland, SPZGameAssembly", "ExecuteInternal", 2),
+        (Stage.PlacePlatforms, "ActionModifyIsland, SPZGameAssembly", "ExecutePlace", 2),
+        (Stage.DeletePlatforms, "ActionModifyIsland, SPZGameAssembly", "ExecuteDelete", 2),
+        (Stage.ModifyBuildings, "ActionModifyBuildings, SPZGameAssembly", "ExecuteInternal", 2),
+    };
+
+    private Harmony? _harmony;
+
+    private void Awake()
+    {
+        _harmony = new Harmony(PluginId);
+        TimingProbe.Log = Logger;
+        Logger.LogInfo($"Shapez 2 {Application.version}. 开始接入性能测点。");
+        var assemblies = new HashSet<Assembly>();
+        foreach (var target in Targets)
+        {
+            string label = $"{target.Type}.{target.Method}/{target.Parameters}";
+            try
+            {
+                MethodInfo[]? matches = Type.GetType(target.Type, throwOnError: false)?.GetMethods(DeclaredMethods)
+                    .Where(method => method.Name == target.Method && !method.IsGenericMethod &&
+                        method.GetParameters().Length == target.Parameters)
+                    .ToArray();
+                if (matches is not { Length: 1 })
+                {
+                    Logger.LogWarning($"跳过 {target.Stage}。未找到唯一方法 {label}。");
+                    continue;
+                }
+
+                MethodInfo original = matches[0];
+                string prefix = target.Stage == Stage.Tick ? nameof(TimingProbe.StartTick) : nameof(TimingProbe.Start);
+                _harmony.Patch(original, prefix: new HarmonyMethod(typeof(TimingProbe), prefix),
+                    finalizer: new HarmonyMethod(typeof(TimingProbe), nameof(TimingProbe.Finish)));
+                TimingProbe.Stages.Add(original, target.Stage);
+                assemblies.Add(original.Module.Assembly);
+                Logger.LogInfo($"{target.Stage} 已接入 {original.DeclaringType?.FullName}.{original}");
+            }
+            catch (Exception exception)
+            {
+                Logger.LogWarning($"接入 {target.Stage} 失败。{label}。{exception.Message}");
+            }
+        }
+
+        foreach (Assembly assembly in assemblies)
+            Logger.LogInfo($"{assembly.GetName()} MVID={assembly.ManifestModule.ModuleVersionId}");
+    }
+
+    private void OnDestroy()
+    {
+        _harmony?.UnpatchSelf();
+        TimingProbe.Log = null;
+        TimingProbe.Stages.Clear();
+    }
+}

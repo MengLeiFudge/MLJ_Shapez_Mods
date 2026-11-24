@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>10.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <Version>0.1.0</Version>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" PrivateAssets="all" />
+    <Reference Include="UnityEngine" HintPath="$(Shapez2ManagedDir)/UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(Shapez2ManagedDir)/UnityEngine.CoreModule.dll" Private="false" />
+  </ItemGroup>
+  <Target Name="CheckGamePath" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(Shapez2ManagedDir)/UnityEngine.dll') Or !Exists('$(Shapez2ManagedDir)/UnityEngine.CoreModule.dll')">
+    <Error Text="请用 Shapez2ManagedDir 指定本机 Shapez 2 的 Managed 目录，其中应包含 UnityEngine.dll 和 UnityEngine.CoreModule.dll。" />
+  </Target>
+</Project>
