@@ -68,6 +68,7 @@ internal static class PlatformFootprintPreview
             prefix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(ColorPlatformWarnings)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(IslandsPreviewDrawer), nameof(IslandsPreviewDrawer.Draw)),
             prefix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(SkipPreviewDecorations)));
+        PlatformDetailPreview.Install(harmony);
         Enabled = true;
     }
 
@@ -94,10 +95,16 @@ internal static class PlatformFootprintPreview
     private static bool IsLargePreview(IPlacementData data, PlacementInputHolder input) =>
         data is IFlatPlacementData { Islands.Count: >= SimplifyAtPlatformCount, Buildings.Count: 0 } && IsPreview(input);
 
-    private static bool UpdatePlatformDrawer(IPlacementData __0, PlacementInputHolder __1,
+    private static bool UpdatePlatformDrawer(EntityPlacementDrawer __instance, IPlacementData __0, PlacementInputHolder __1,
         IPlacementDrawer[] ___PlacementDrawers, Core.Logging.ILogger ___Logger)
     {
-        bool placed = _confirmedRunner != null && __1.TryAs<BlueprintPlacementInput<GlobalChunkCoordinate>>(out var input) && input.Confirmed;
+        bool hasPlatformInput = __1.TryAs<BlueprintPlacementInput<GlobalChunkCoordinate>>(out var input);
+        if (hasPlatformInput && !input.Confirmed && __0 is IFlatPlacementData { Islands.Count: > 0, Buildings.Count: 0 } data &&
+            GetCachedBlueprint(__0) is { } blueprint)
+            PlatformDetailPreview.SetPlacement(__instance, data, input, blueprint, CountCopies(input, blueprint.Dimensions));
+        else
+            PlatformDetailPreview.ClearPlacement(__instance);
+        bool placed = _confirmedRunner != null && hasPlatformInput && input.Confirmed;
         if (!placed && !IsLargePreview(__0, __1))
             return true;
         using var empty = new FlatPlacementData(___Logger);
@@ -215,11 +222,13 @@ internal static class PlatformFootprintPreview
         var byDefinitionAndHeight = blueprint.BuildingCount >= MinimumBuildings
             ? new Dictionary<(IBuildingDefinition, int), PlacementAllowability>() : null;
         var values = new PlacementAllowability[blueprint.BuildingCount];
+        var buildingOffsets = new int[blueprint.Entries.Length];
         bool[]? blocked = null;
         int buildingIndex = 0;
         int allowedBuildings = 0;
         for (int islandIndex = 0; islandIndex < blueprint.Entries.Length; islandIndex++)
         {
+            buildingOffsets[islandIndex] = buildingIndex;
             if (blueprint.Entries[islandIndex].BuildingBlueprint is not { } buildings)
                 continue;
             foreach (BuildingBlueprint.Entry building in buildings.Entries)
@@ -237,7 +246,7 @@ internal static class PlatformFootprintPreview
                     (blocked ??= new bool[blueprint.Entries.Length])[islandIndex] = true;
             }
         }
-        CachedBlueprints.Add(values, new PlatformBlueprintData(blueprint.Dimensions, allowedBuildings, blocked));
+        CachedBlueprints.Add(values, new PlatformBlueprintData(blueprint, allowedBuildings, blocked, values, buildingOffsets));
         __result = new CachedBuildingBlueprintData<PlacementAllowability>(values);
         return false;
     }
@@ -297,17 +306,23 @@ internal static class PlatformFootprintPreview
         }
     }
 
-    private sealed class PlatformBlueprintData
+    internal sealed class PlatformBlueprintData
     {
-        internal readonly ChunkDimensions Dimensions;
+        internal readonly IslandBlueprint Blueprint;
+        internal ChunkDimensions Dimensions => Blueprint.Dimensions;
         internal readonly int BuildingCount;
         internal readonly bool[]? PlatformsWithBlockedBuildings;
+        internal readonly PlacementAllowability[] BuildingAllowability;
+        internal readonly int[] BuildingOffsets;
 
-        internal PlatformBlueprintData(ChunkDimensions dimensions, int buildingCount, bool[]? platformsWithBlockedBuildings)
+        internal PlatformBlueprintData(IslandBlueprint blueprint, int buildingCount, bool[]? platformsWithBlockedBuildings,
+            PlacementAllowability[] buildingAllowability, int[] buildingOffsets)
         {
-            Dimensions = dimensions;
+            Blueprint = blueprint;
             BuildingCount = buildingCount;
             PlatformsWithBlockedBuildings = platformsWithBlockedBuildings;
+            BuildingAllowability = buildingAllowability;
+            BuildingOffsets = buildingOffsets;
         }
     }
 

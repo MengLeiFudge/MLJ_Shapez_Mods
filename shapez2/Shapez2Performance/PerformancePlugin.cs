@@ -68,6 +68,8 @@ public sealed class PerformancePlugin : BaseUnityPlugin
         (Stage.RemoveMapBuilding, "Map, Game.Core.Map", "DeleteBuilding", 1),
         (Stage.RemoveLayoutBuilding, "MapLayout, Game.Core.Map", "RemoveBuilding", 1),
         (Stage.NotifyRemovedBuilding, "MapModel, Game.Core.Map.Model", "OnBeforeBuildingInstanceRemoved", 2),
+        (Stage.UnregisterBuildingSimulation, "Simulator, Game.Core.Map.Simulation", "UnregisterBuilding", 2),
+        (Stage.RemoveSimulationNode, Graph, "ExecuteRemove", 1),
         (Stage.SyncEntityState, "SimulationStateContainer, Game.Core.Map.Simulation", "Sync", 1),
         (Stage.AddMapBuilding, "Map, Game.Core.Map", "CreateBuilding", 4),
         (Stage.ValidateBuildingAction, "ActionModifyBuildings, SPZGameAssembly", "IsPossible", 1),

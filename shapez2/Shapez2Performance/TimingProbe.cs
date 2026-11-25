@@ -22,7 +22,8 @@ internal enum Stage
     PrepareNeighborClusters, ReindexCluster, RecomputeClusterChunks,
     FindConnectableNodes, RecomputeClusterOrder,
     ImportLibraryBlueprint, ParseBlueprintContent, ResolveBlueprintDefinitions,
-    RemoveMapIsland, RemoveMapBuilding, RemoveLayoutBuilding, NotifyRemovedBuilding, SyncEntityState,
+    RemoveMapIsland, RemoveMapBuilding, RemoveLayoutBuilding, NotifyRemovedBuilding,
+    UnregisterBuildingSimulation, RemoveSimulationNode, SyncEntityState,
     AddMapBuilding, ValidateBuildingAction, RestoreBuildingActionState,
 }
 
