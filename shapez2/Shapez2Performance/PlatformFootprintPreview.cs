@@ -11,6 +11,7 @@ using Game.Core.Coordinates;
 using Game.Core.Mode;
 using Game.Interaction.EntitiesPlacement;
 using Game.Interaction.EntitiesPlacement.BlueprintPlacement;
+using Game.Interaction.EntitiesPlacement.PlacerBuilders.Processors;
 using Game.Placement.Data;
 using Game.Placement.Processing;
 using HarmonyLib;
@@ -27,6 +28,8 @@ internal static class PlatformFootprintPreview
     [ThreadStatic] private static EntityPlacementRunner? _confirmedRunner;
     private static readonly ConditionalWeakTable<PlacementAllowability[], PlatformBlueprintData> CachedBlueprints = new();
     private static readonly ConditionalWeakTable<BlueprintPlacementInput<GlobalChunkCoordinate>, PreviewClick> PreviewClicks = new();
+    private static readonly AccessTools.FieldRef<ModularEntityPlacer<FlatPlacementData>, List<IPlacementProcessor>> Processors =
+        AccessTools.FieldRefAccess<ModularEntityPlacer<FlatPlacementData>, List<IPlacementProcessor>>("_PlacementProcessors");
     private static Func<BlueprintBuildingStaticAllowabilityCacheComputer, BuildingBlueprint.Entry, PlacementAllowability> _checkBuilding = null!;
 
     internal static void Install(Harmony harmony)
@@ -94,7 +97,8 @@ internal static class PlatformFootprintPreview
     private static bool UpdatePlatformDrawer(IPlacementData __0, PlacementInputHolder __1,
         IPlacementDrawer[] ___PlacementDrawers, Core.Logging.ILogger ___Logger)
     {
-        if (!IsLargePreview(__0, __1))
+        bool placed = _confirmedRunner != null && __1.TryAs<BlueprintPlacementInput<GlobalChunkCoordinate>>(out var input) && input.Confirmed;
+        if (!placed && !IsLargePreview(__0, __1))
             return true;
         using var empty = new FlatPlacementData(___Logger);
         foreach (IPlacementDrawer drawer in ___PlacementDrawers)
@@ -246,6 +250,15 @@ internal static class PlatformFootprintPreview
         placer.InsertTracker(new ObservePreviewClick(research), 0);
         if (placer.PlacementProcessors.FirstOrDefault(processor => processor is IReplacementRulesProcessor) is { } replacement)
             placer.ReplaceProcessor<IReplacementRulesProcessor>(new ReplacementOnConfirm(replacement));
+
+        var processors = Processors(placer);
+        for (int i = 0; i < processors.Count; i++)
+        {
+            IPlacementProcessor processor = processors[i];
+            Type type = processor.GetType();
+            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(NeighborPathUpgradeProcessor<,,,,,,,,,,,,>))
+                processors[i] = new NeighborConnectionsOnConfirm(processor, (IPlacementProcessorWorkerGenerator)processor);
+        }
     }
 
     private static bool RequirePreviewClick(InputDownstreamContext __0, PlacementInputHolder __2, ref bool __6)
@@ -296,6 +309,41 @@ internal static class PlatformFootprintPreview
             BuildingCount = buildingCount;
             PlatformsWithBlockedBuildings = platformsWithBlockedBuildings;
         }
+    }
+
+    private sealed class NeighborConnectionsOnConfirm : IPlacementProcessor, IPlacementProcessorWorkerGenerator
+    {
+        private readonly IPlacementProcessor _processor;
+        private readonly IPlacementProcessorWorkerGenerator _workers;
+
+        internal NeighborConnectionsOnConfirm(IPlacementProcessor processor, IPlacementProcessorWorkerGenerator workers)
+        {
+            _processor = processor;
+            _workers = workers;
+        }
+
+        private static bool Delay(IPlacementData data, PlacementInputHolder input) =>
+            IsLargePreview(data, input) && !input.As<BlueprintPlacementInput<GlobalChunkCoordinate>>().UseForce;
+
+        public void Process(IPlacementData data, PlacementInputHolder input, IMapModel realMap,
+            IReadOnlyMapLayoutModel virtualMap, IPlacementErrors errors)
+        {
+            if (!Delay(data, input))
+                _processor.Process(data, input, realMap, virtualMap, errors);
+        }
+
+        public int JobCount(in PlacementContext context, out int expectedJobTimeInMicroseconds)
+        {
+            if (!Delay(context.PlacementData, context.PlacementInput))
+                return _workers.JobCount(in context, out expectedJobTimeInMicroseconds);
+            expectedJobTimeInMicroseconds = 0;
+            return 0;
+        }
+
+        public void CreateWorkers<TWorkerList>(in PlacementContext context, int workers, TWorkerList outWorkers)
+            where TWorkerList : IList<IPlacementProcessingWorker> => _workers.CreateWorkers(in context, workers, outWorkers);
+
+        public void Cleanup() => _workers.Cleanup();
     }
 
     private sealed class ReplacementOnConfirm : IPlacementProcessor, IReplacementRulesProcessor

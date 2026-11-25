@@ -203,7 +203,8 @@ public sealed class PerformancePlugin : BaseUnityPlugin
             {
                 Logger.LogError($"蓝图自动复制优化未能启用。{e.GetBaseException().Message}");
             }
-            InstallOptionalPatch(args, PlatformBuildingBatches.Argument, PlatformBuildingBatches.Install, "平台建筑合批");
+            if (!args.Contains(PlatformBuildingBatches.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(PlatformBuildingBatches.Install, "平台建筑合批");
         }
         _benchmark = LoadBenchmark.TryStart(_harmony, Logger);
     }

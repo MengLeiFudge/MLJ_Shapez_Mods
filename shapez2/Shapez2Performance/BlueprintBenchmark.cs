@@ -22,6 +22,8 @@ internal sealed class BlueprintBenchmark
     private readonly bool _verifyEdits = Environment.GetCommandLineArgs().Contains("--mlj-perf-verify-blueprint-edits", StringComparer.Ordinal);
     private readonly bool _asyncPreview = Environment.GetCommandLineArgs().Contains("--mlj-perf-async-blueprint-preview", StringComparer.Ordinal);
     private readonly bool _checkPlatformWarning = Environment.GetCommandLineArgs().Contains("--mlj-perf-check-platform-warning", StringComparer.Ordinal);
+    internal const string PreviewOnlyArgument = "--mlj-perf-preview-only";
+    private readonly bool _previewOnly = Environment.GetCommandLineArgs().Contains(PreviewOnlyArgument, StringComparer.Ordinal);
     private readonly ManualLogSource _log;
     private readonly string _blueprintPath;
     private readonly ScriptedCursor _cursor = new();
@@ -38,6 +40,7 @@ internal sealed class BlueprintBenchmark
     private PlayerActionManager _actions = null!;
     private EntityPlacementRunner _runner = null!;
     private bool _checkedConflict;
+    private bool _reportedFirstPreview;
 
     private enum Phase { Start, WaitingForPreview, Preview, Place, Placed, Remove, Redo, Redone, Delete, Removed }
 
@@ -48,6 +51,7 @@ internal sealed class BlueprintBenchmark
     }
 
     internal bool IsOverdue => _timer.Elapsed.TotalSeconds >= 300;
+    internal bool PreviewOnlyCompleted { get; private set; }
 
     internal string? Advance(GameSessionOrchestrator session, string uid)
     {
@@ -62,13 +66,14 @@ internal sealed class BlueprintBenchmark
                 if (_verifyEdits)
                     _originalIslands = _map.Islands.Select(island => island.Id).ToHashSet();
                 TimingProbe.ReportTick("放置前");
+                _log.LogInfo($"[blueprint benchmark] 开始采样 {Path.GetFileName(_blueprintPath)}。");
                 StartPreview(session);
                 Enter(_asyncPreview ? Phase.WaitingForPreview : Phase.Preview);
                 break;
             case Phase.WaitingForPreview when _runner.TryGetCurrentPlacer(out IEntityPlacer pendingPlacer):
                 if (_frames < 2)
                     throw new InvalidOperationException("大型蓝图没有在后台等待解析。");
-                SetUpCursor(pendingPlacer);
+                SetUpCursor(session.Viewport, pendingPlacer);
                 _log.LogInfo($"[blueprint benchmark] 点选后经过 {_frames} 次游戏更新启用预览，耗时 {ElapsedMilliseconds()} 毫秒。");
                 Enter(Phase.Preview);
                 break;
@@ -81,12 +86,22 @@ internal sealed class BlueprintBenchmark
                 TimingProbe.ReportTick("平台冲突预览");
                 _log.LogInfo("[blueprint benchmark] 已核对平台冲突标记。");
                 break;
+            case Phase.Preview when _previewOnly && !_reportedFirstPreview && _cursor.PreviewMoves == 1:
+                TimingProbe.ReportTick("首帧预览");
+                _reportedFirstPreview = true;
+                break;
             case Phase.Preview when _cursor.PreviewMoves == ScriptedCursor.PreviewPositions:
                 TimingProbe.ReportTick("移动预览");
                 if (PlatformFootprintPreview.Enabled && _runner.TryGetCurrentPlacer(out IEntityPlacer active, out IPlacementData visible))
                     CheckConfirmation(active.PlacementInput, visible, hasPreview: true);
                 if (_runner.TryGetCurrentPlacer(out _, out IPlacementData data) && data is IFlatPlacementData preview)
                     _log.LogInfo($"[blueprint benchmark] 预览展开了 {preview.Islands.Count} 个平台和 {preview.Buildings.Count} 座建筑。");
+                if (_previewOnly)
+                {
+                    Stop();
+                    PreviewOnlyCompleted = true;
+                    break;
+                }
                 _cursor.ConfirmRequested = true;
                 _log.LogInfo($"[blueprint benchmark] 已移动预览 {_cursor.PreviewMoves} 次，开始确认放置。");
                 Enter(Phase.Place);
@@ -188,17 +203,28 @@ internal sealed class BlueprintBenchmark
         _starter.StartBlueprintPlacement(blueprint);
         if (!_runner.TryGetCurrentPlacer(out IEntityPlacer placer))
             throw new InvalidOperationException("游戏未启动平台蓝图放置。");
-        SetUpCursor(placer);
+        SetUpCursor(session.Viewport, placer);
     }
 
-    private void SetUpCursor(IEntityPlacer placer)
+    private void SetUpCursor(Viewport viewport, IEntityPlacer placer)
     {
         if (placer is not ModularEntityPlacer<FlatPlacementData> modular ||
             _runner.CurrentBlueprintOrDefault() is not AnnotatedIslandBlueprint islands)
             throw new InvalidOperationException("本次采样需要平台蓝图。");
         if (_checkPlatformWarning)
             CheckPlatformWarning(islands.IslandBlueprint);
-        if (PlatformFootprintPreview.Enabled && _map.TryGetIsland(GlobalChunkCoordinate.Origin, out _))
+        if (_previewOnly)
+        {
+            IslandBlueprint.Entry populated = islands.IslandBlueprint.Entries.First(entry => entry.BuildingBlueprint != null);
+            var position = (ScriptedCursor.Anchor + populated.Chunk_L).ToCenter_W();
+            var view = viewport.Serialize();
+            view.PositionX = position.x;
+            view.PositionY = position.z;
+            view.Zoom = 24f;
+            viewport.Deserialize(view);
+            TimingProbe.ReportTick("点选蓝图");
+        }
+        else if (PlatformFootprintPreview.Enabled && _map.TryGetIsland(GlobalChunkCoordinate.Origin, out _))
         {
             IslandBlueprint.Entry first = islands.IslandBlueprint.Entries[0];
             var transform = new GlobalChunkTransform(GlobalChunkCoordinate.Origin + first.Chunk_L, first.Rotation);
@@ -291,6 +317,7 @@ internal sealed class BlueprintBenchmark
     private sealed class ScriptedCursor : IPlacementTracker
     {
         internal const int PreviewPositions = 3;
+        internal static readonly GlobalChunkCoordinate Anchor = new(80, 80, 0);
         private const int FramesPerPosition = 4;
         private int _frames;
         internal int PreviewMoves { get; private set; }
@@ -306,7 +333,7 @@ internal sealed class BlueprintBenchmark
             int frame = _frames++ - (ConflictAnchor.HasValue ? 1 : 0);
             int position = Math.Min(Math.Max(frame, 0) / FramesPerPosition, PreviewPositions - 1);
             AtConflictAnchor = frame < 0;
-            var anchor = AtConflictAnchor ? ConflictAnchor!.Value : new GlobalChunkCoordinate(80 + position, 80, 0);
+            var anchor = AtConflictAnchor ? ConflictAnchor!.Value : Anchor + new ChunkVector(position, 0, 0);
             bool confirm = ConfirmRequested && !_confirmed;
             inputUpdated = !input.StartedPlacement || !input.StartPosition.Equals(anchor) || !input.EndPosition.Equals(anchor) || confirm;
             if (!AtConflictAnchor)

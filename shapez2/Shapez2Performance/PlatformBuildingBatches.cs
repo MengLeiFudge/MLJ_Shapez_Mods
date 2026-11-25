@@ -4,15 +4,19 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using Game.Core.BunchEditing;
+using Game.Core.Map.Simulation.Clustering;
 using HarmonyLib;
 
 namespace Shapez2Performance;
 
 internal static class PlatformBuildingBatches
 {
-    internal const string Argument = "--mlj-perf-platform-batches";
+    internal const string DisableArgument = "--mlj-perf-original-platform-batches";
     private const int PlatformsPerBatch = 16;
     [ThreadStatic] private static BuildingBatch? _active;
+    [ThreadStatic] private static HashSet<SimulationNode>? _openNeighbors;
+    private static Action<SimulationGraph, SimulationNode, HashSet<SimulationNode>> _findNeighbors = null!;
+    private static Action<SimulationGraph, SimulationNode> _prepareNeighbors = null!;
 
     internal static void Install(Harmony harmony)
     {
@@ -30,6 +34,17 @@ internal static class PlatformBuildingBatches
         MethodInfo state = AccessTools.DeclaredMethod(action, "PreparePlacePayloadWithIslandId")
             ?? throw new MissingMethodException(action.FullName, "PreparePlacePayloadWithIslandId");
         harmony.Patch(state, prefix: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(CollectStates)));
+
+        Type graph = typeof(SimulationGraph);
+        MethodInfo find = AccessTools.DeclaredMethod(graph, "FindConnectableNodes")
+            ?? throw new MissingMethodException(graph.FullName, "FindConnectableNodes");
+        MethodInfo prepare = AccessTools.DeclaredMethod(graph, "PrepareClustersConnectableToNewNodeForModification")
+            ?? throw new MissingMethodException(graph.FullName, "PrepareClustersConnectableToNewNodeForModification");
+        MethodInfo settle = AccessTools.DeclaredMethod(graph, "FinalizeBunchEditMode")
+            ?? throw new MissingMethodException(graph.FullName, "FinalizeBunchEditMode");
+        _findNeighbors = AccessTools.MethodDelegate<Action<SimulationGraph, SimulationNode, HashSet<SimulationNode>>>(find);
+        _prepareNeighbors = AccessTools.MethodDelegate<Action<SimulationGraph, SimulationNode>>(prepare);
+        harmony.Patch(settle, transpiler: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(SkipEmptyNeighborPreparation)));
     }
 
     private static void Begin(ActionModifyIsland __instance, ActionModifyIsland.Payload ___Data, out BuildingBatch? __state)
@@ -63,6 +78,30 @@ internal static class PlatformBuildingBatches
         return body;
     }
 
+    private static IEnumerable<CodeInstruction> SkipEmptyNeighborPreparation(IEnumerable<CodeInstruction> instructions)
+    {
+        var body = instructions.ToList();
+        MethodInfo prepare = AccessTools.DeclaredMethod(typeof(SimulationGraph), "PrepareClustersConnectableToNewNodeForModification");
+        int index = body.FindIndex(op => op.Calls(prepare));
+        if (index < 0 || body.Count(op => op.Calls(prepare)) != 1)
+            throw new InvalidOperationException("找不到模拟图批处理中的相邻簇准备步骤。");
+        body[index].opcode = OpCodes.Call;
+        body[index].operand = AccessTools.DeclaredMethod(typeof(PlatformBuildingBatches), nameof(PrepareExistingNeighbors));
+        return body;
+    }
+
+    private static void PrepareExistingNeighbors(SimulationGraph graph, SimulationNode node)
+    {
+        if (_openNeighbors is { } neighbors)
+        {
+            _findNeighbors(graph, node, neighbors);
+            if (neighbors.Count == 0)
+                return;
+            neighbors.Clear();
+        }
+        _prepareNeighbors(graph, node);
+    }
+
     private static void RestoreState(IMapModel map, IReadOnlyCollection<PlaceBuildingPayload> payload)
     {
         _active?.Flush();
@@ -91,6 +130,7 @@ internal static class PlatformBuildingBatches
         internal readonly ActionModifyIsland Action;
         private BunchEditScope _scope;
         private int _platforms;
+        private readonly HashSet<SimulationNode> _neighbors = new();
 
         internal BuildingBatch(ActionModifyIsland action) => Action = action;
 
@@ -108,7 +148,17 @@ internal static class PlatformBuildingBatches
             if (_platforms == 0)
                 return;
             _platforms = 0;
-            _scope.Dispose();
+            HashSet<SimulationNode>? previous = _openNeighbors;
+            _openNeighbors = _neighbors;
+            try
+            {
+                _scope.Dispose();
+            }
+            finally
+            {
+                _neighbors.Clear();
+                _openNeighbors = previous;
+            }
         }
     }
 }

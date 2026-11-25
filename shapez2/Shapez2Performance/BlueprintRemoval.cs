@@ -3,6 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
+using Core.Events;
+using Core.Events.Logging;
+using Core.Logging;
+using Game.Core.Coordinates;
 using Game.Core.Map.Simulation.Clustering;
 using HarmonyLib;
 
@@ -17,6 +21,7 @@ internal static class BlueprintRemoval
         AccessTools.FieldRefAccess<SimulationCluster, List<SimulationNode>>("UpdateOrder");
     private static Func<SimulationCluster, bool> _hasValidOrder = null!;
     [ThreadStatic] private static Dictionary<SimulationCluster, int>? _firstLiveNodes;
+    [ThreadStatic] private static MapLayout? _deletingLayout;
 
     internal static void Install(Harmony harmony)
     {
@@ -26,15 +31,27 @@ internal static class BlueprintRemoval
         var remove = Method(graph, "ExecuteRemove");
         var remember = Method(patch, nameof(UseRemovalCursor));
         var delete = Method(typeof(ActionModifyIsland), "ExecuteDelete");
+        var deleteIsland = Method(typeof(Map), nameof(Map.DeleteIsland));
+        var removeBuilding = Method(typeof(MapLayout), nameof(MapLayout.RemoveBuilding));
         harmony.Patch(remove, transpiler: new HarmonyMethod(remember));
         try
         {
             harmony.Patch(delete, prefix: new HarmonyMethod(patch, nameof(Begin)),
                 finalizer: new HarmonyMethod(patch, nameof(End)));
+            if (Environment.GetCommandLineArgs().Contains("--mlj-perf-original-platform-layout-delete", StringComparer.Ordinal))
+                return;
+            harmony.Patch(deleteIsland, prefix: new HarmonyMethod(patch, nameof(BeginIsland)),
+                finalizer: new HarmonyMethod(patch, nameof(EndIsland)));
+            harmony.Patch(removeBuilding, prefix: new HarmonyMethod(patch, nameof(RemoveFromIsland)));
         }
         catch
         {
             harmony.Unpatch(remove, remember);
+            harmony.Unpatch(delete, Method(patch, nameof(Begin)));
+            harmony.Unpatch(delete, Method(patch, nameof(End)));
+            harmony.Unpatch(deleteIsland, Method(patch, nameof(BeginIsland)));
+            harmony.Unpatch(deleteIsland, Method(patch, nameof(EndIsland)));
+            harmony.Unpatch(removeBuilding, Method(patch, nameof(RemoveFromIsland)));
             throw;
         }
     }
@@ -49,6 +66,38 @@ internal static class BlueprintRemoval
     }
 
     private static void End(Dictionary<SimulationCluster, int>? __state) => _firstLiveNodes = __state;
+
+    private static void BeginIsland(Map __instance, out MapLayout? __state)
+    {
+        __state = _deletingLayout;
+        _deletingLayout = _firstLiveNodes == null ? null : __instance.Layout as MapLayout;
+    }
+
+    private static void EndIsland(MapLayout? __state) => _deletingLayout = __state;
+
+    private static bool RemoveFromIsland(MapLayout __instance, BuildingInstance __0,
+        Dictionary<GlobalTileCoordinate, BuildingInstance> ___BuildingsByPosition,
+        MultiRegisterEvent<BuildingInstance> ____OnBuildingRemoved, ILogger ___Logger)
+    {
+        if (!ReferenceEquals(_deletingLayout, __instance))
+            return true;
+
+        TileVector[] tiles = __0.Definition.CustomData.Get<IBuildingConnectorData>().Tiles;
+        ____OnBuildingRemoved.InvokeSafe(__0, ___Logger);
+        GlobalTileTransform transform = __0.Transform;
+        foreach (TileVector tile in tiles)
+        {
+            GlobalTileCoordinate key = tile.ToGlobal(in transform);
+            if (!___BuildingsByPosition.Remove(key, out var occupant))
+                throw new InvalidOperationException($"找不到要拆除的建筑占用格 {key}。");
+            if (__0 != occupant)
+            {
+                ___BuildingsByPosition.Add(key, occupant);
+                throw new InvalidOperationException($"要拆除的建筑与占用格 {key} 的记录不一致。");
+            }
+        }
+        return false;
+    }
 
     private static IEnumerable<CodeInstruction> UseRemovalCursor(IEnumerable<CodeInstruction> instructions)
     {

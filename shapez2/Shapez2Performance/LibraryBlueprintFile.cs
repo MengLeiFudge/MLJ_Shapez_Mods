@@ -135,11 +135,12 @@ internal sealed class LibraryBlueprintFile : IAnnotatedBlueprint, IBlueprint
         var timer = Stopwatch.StartNew();
         if (!_importer.Migrator.TryMigrate(candidate, out var error) || !_importer.Sanitizer.TrySanitize(candidate, out error))
             throw error;
+        double validationMilliseconds = timer.Elapsed.TotalMilliseconds;
         if (!_importer.Deserializer.TryDeserializeMetadata(metadata, out var annotation, out _))
             annotation = EmptyBlueprintMetadata.Instance;
-        IAnnotatedBlueprint blueprint = _importer.Writer.Write(candidate, annotation);
+        IAnnotatedBlueprint blueprint = PlatformBlueprintWriter.Write(_importer.Writer, candidate, annotation);
         Publish(blueprint, version);
-        _log.LogInfo($"[blueprint library] 后台解析完成，主线程生成蓝图用时 {timer.Elapsed.TotalMilliseconds:F2} 毫秒。{Entry.Title}");
+        _log.LogInfo($"[blueprint library] 主线程生成蓝图用时 {timer.Elapsed.TotalMilliseconds:F2} 毫秒，其中迁移与校验 {validationMilliseconds:F2} 毫秒。{Entry.Title}");
         return blueprint;
     }
 

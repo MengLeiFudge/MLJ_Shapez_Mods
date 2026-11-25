@@ -25,7 +25,8 @@ internal sealed class LoadBenchmark : IDisposable
 
     private readonly ManualLogSource _log;
     private readonly List<string> _savePaths;
-    private readonly BlueprintBenchmark? _blueprint;
+    private readonly Queue<string> _blueprintPaths;
+    private BlueprintBenchmark? _blueprint;
     private readonly bool _stayInLastSession;
     private string? _removedSave;
     private readonly Stopwatch _timer = Stopwatch.StartNew();
@@ -35,12 +36,13 @@ internal sealed class LoadBenchmark : IDisposable
     private int _index;
     private string? _sessionUid;
 
-    private LoadBenchmark(ManualLogSource log, string[] savePaths, string? blueprintPath, bool stayInLastSession)
+    private LoadBenchmark(ManualLogSource log, string[] savePaths, string[] blueprintPaths, bool stayInLastSession)
     {
         _stayInLastSession = stayInLastSession;
         _log = log;
         _savePaths = new(savePaths);
-        if (blueprintPath != null)
+        _blueprintPaths = new(blueprintPaths);
+        if (_blueprintPaths.TryDequeue(out string? blueprintPath))
             _blueprint = new BlueprintBenchmark(log, blueprintPath);
     }
 
@@ -61,12 +63,14 @@ internal sealed class LoadBenchmark : IDisposable
                     throw new ArgumentException($"存档副本不存在或扩展名不是 .spz2。{path}");
             }
 
-            string? blueprintPath = Environment.GetCommandLineArgs()
+            string[] blueprintPaths = Environment.GetCommandLineArgs()
                 .Where(arg => arg.StartsWith(BlueprintArgument, StringComparison.Ordinal))
-                .Select(arg => Path.GetFullPath(arg.Substring(BlueprintArgument.Length))).SingleOrDefault();
-            if (blueprintPath != null && (paths.Length != 1 || !File.Exists(blueprintPath) ||
-                !string.Equals(Path.GetExtension(blueprintPath), ".spz2bp", StringComparison.OrdinalIgnoreCase)))
-                throw new ArgumentException("蓝图采样需要一个 .spz2 存档副本和一个 .spz2bp 蓝图文件。");
+                .Select(arg => Path.GetFullPath(arg.Substring(BlueprintArgument.Length))).ToArray();
+            if (blueprintPaths.Length > 0 && (paths.Length != 1 || blueprintPaths.Any(path => !File.Exists(path) ||
+                !string.Equals(Path.GetExtension(path), ".spz2bp", StringComparison.OrdinalIgnoreCase))))
+                throw new ArgumentException("蓝图采样需要一个 .spz2 存档副本和有效的 .spz2bp 蓝图文件。");
+            if (blueprintPaths.Length > 1 && !Environment.GetCommandLineArgs().Contains(BlueprintBenchmark.PreviewOnlyArgument, StringComparer.Ordinal))
+                throw new ArgumentException("测多个蓝图时需启用近景预览采样。");
 
             Type menu = typeof(MainMenuOrchestrator);
             Type session = typeof(GameSessionOrchestrator);
@@ -78,8 +82,8 @@ internal sealed class LoadBenchmark : IDisposable
             harmony.Patch(menuTick, postfix: new HarmonyMethod(typeof(LoadBenchmark), nameof(ObserveMenu)));
             harmony.Patch(sessionTick, postfix: new HarmonyMethod(typeof(LoadBenchmark), nameof(ObserveSession)));
             bool stay = Environment.GetCommandLineArgs().Contains(StayArgument, StringComparer.Ordinal);
-            _active = new LoadBenchmark(log, paths, blueprintPath, stay);
-            log.LogInfo($"[load benchmark] 已安排 {paths.Length} 次读档。{(blueprintPath == null ? "" : "将放置并撤销大型蓝图，再重读该存档。")}");
+            _active = new LoadBenchmark(log, paths, blueprintPaths, stay);
+            log.LogInfo($"[load benchmark] 已安排 {paths.Length} 次读档。");
             return _active;
         }
         catch (Exception e)
@@ -158,6 +162,21 @@ internal sealed class LoadBenchmark : IDisposable
                 {
                     _savePaths.Add(_removedSave);
                     ReturnToMenu(navigator);
+                }
+                else if (_blueprint.PreviewOnlyCompleted)
+                {
+                    if (_blueprintPaths.TryDequeue(out string? next))
+                    {
+                        _blueprint = new BlueprintBenchmark(_log, next);
+                        _sessionFrames = 0;
+                        _phase = Phase.Sampling;
+                        _timer.Restart();
+                    }
+                    else
+                    {
+                        _phase = Phase.Complete;
+                        _log.LogInfo("[load benchmark] 近景预览采样完成。");
+                    }
                 }
             }
             catch (Exception e)
