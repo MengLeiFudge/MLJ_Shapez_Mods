@@ -1,0 +1,93 @@
+using System;
+using System.Diagnostics;
+using System.Threading.Tasks;
+using BepInEx.Logging;
+using Game.Core.Blueprint;
+using Game.Core.Blueprint.Importer;
+using Game.Core.Coordinates;
+
+namespace Shapez2Performance;
+
+internal static class BlueprintSelectionLoad
+{
+    private static Request? _current;
+    private static Request? _queued;
+    private static Task<BlueprintCandidate>? _working;
+    private static string _metadata = "";
+    private static int _version;
+
+    internal static bool IsPending => _current != null || _queued != null;
+
+    internal static void RequestPreview(LibraryBlueprintFile file, IBlueprintStarter starter, GridRotation? rotation, ManualLogSource log)
+    {
+        Cancel();
+        _queued = new Request(file, starter, rotation, log);
+        StartQueued();
+    }
+
+    internal static void Cancel()
+    {
+        _current = null;
+        _queued = null;
+    }
+
+    private static void StartQueued()
+    {
+        if (_working != null || _queued is not { } request)
+            return;
+        _queued = null;
+        try
+        {
+            _working = request.File.Prepare(out _metadata, out _version);
+            _current = request;
+        }
+        catch (Exception e)
+        {
+            request.Log.LogWarning($"[blueprint library] 无法加载蓝图。{request.File.Entry.Title}。{e.GetBaseException().Message}");
+        }
+    }
+
+    internal static void Update()
+    {
+        if (_working is not { IsCompleted: true } completed)
+            return;
+        Request? request = _current;
+        _working = null;
+        _current = null;
+        try
+        {
+            BlueprintCandidate candidate = completed.GetAwaiter().GetResult();
+            if (request != null)
+            {
+                IAnnotatedBlueprint blueprint = request.File.AcceptPrepared(candidate, _metadata, _version);
+                request.Starter.StartBlueprintPlacement(blueprint, request.Rotation);
+                request.Log.LogInfo($"[blueprint library] 点选到启动预览 {request.Timer.Elapsed.TotalMilliseconds:F2} 毫秒。{request.File.Entry.Title}");
+            }
+        }
+        catch (Exception e)
+        {
+            request?.Log.LogWarning($"[blueprint library] 无法加载蓝图。{request.File.Entry.Title}。{e.GetBaseException().Message}");
+        }
+        finally
+        {
+            StartQueued();
+        }
+    }
+
+    private sealed class Request
+    {
+        internal readonly LibraryBlueprintFile File;
+        internal readonly IBlueprintStarter Starter;
+        internal readonly GridRotation? Rotation;
+        internal readonly ManualLogSource Log;
+        internal readonly Stopwatch Timer = Stopwatch.StartNew();
+
+        internal Request(LibraryBlueprintFile file, IBlueprintStarter starter, GridRotation? rotation, ManualLogSource log)
+        {
+            File = file;
+            Starter = starter;
+            Rotation = rotation;
+            Log = log;
+        }
+    }
+}

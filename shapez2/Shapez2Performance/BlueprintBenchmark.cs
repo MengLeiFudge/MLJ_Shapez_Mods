@@ -19,6 +19,7 @@ internal sealed class BlueprintBenchmark
 {
     private const int SettleFrames = 60;
     private readonly bool _verifyEdits = Environment.GetCommandLineArgs().Contains("--mlj-perf-verify-blueprint-edits", StringComparer.Ordinal);
+    private readonly bool _asyncPreview = Environment.GetCommandLineArgs().Contains("--mlj-perf-async-blueprint-preview", StringComparer.Ordinal);
     private readonly ManualLogSource _log;
     private readonly string _blueprintPath;
     private readonly ScriptedCursor _cursor = new();
@@ -36,7 +37,7 @@ internal sealed class BlueprintBenchmark
     private EntityPlacementRunner _runner = null!;
     private bool _checkedConflict;
 
-    private enum Phase { Start, Preview, Place, Placed, Remove, Redo, Redone, Delete, Removed }
+    private enum Phase { Start, WaitingForPreview, Preview, Place, Placed, Remove, Redo, Redone, Delete, Removed }
 
     internal BlueprintBenchmark(ManualLogSource log, string blueprintPath)
     {
@@ -60,6 +61,13 @@ internal sealed class BlueprintBenchmark
                     _originalIslands = _map.Islands.Select(island => island.Id).ToHashSet();
                 TimingProbe.ReportTick("放置前");
                 StartPreview(session);
+                Enter(_asyncPreview ? Phase.WaitingForPreview : Phase.Preview);
+                break;
+            case Phase.WaitingForPreview when _runner.TryGetCurrentPlacer(out IEntityPlacer pendingPlacer):
+                if (_frames < 2)
+                    throw new InvalidOperationException("大型蓝图没有在后台等待解析。");
+                SetUpCursor(pendingPlacer);
+                _log.LogInfo($"[blueprint benchmark] 点选后经过 {_frames} 次游戏更新启用预览，耗时 {ElapsedMilliseconds()} 毫秒。");
                 Enter(Phase.Preview);
                 break;
             case Phase.Preview when _cursor.AtConflictAnchor && !_checkedConflict:
@@ -73,6 +81,8 @@ internal sealed class BlueprintBenchmark
                 break;
             case Phase.Preview when _cursor.PreviewMoves == ScriptedCursor.PreviewPositions:
                 TimingProbe.ReportTick("移动预览");
+                if (PlatformFootprintPreview.Enabled && _runner.TryGetCurrentPlacer(out IEntityPlacer active, out IPlacementData visible))
+                    CheckConfirmation(active.PlacementInput, visible, hasPreview: true);
                 if (_runner.TryGetCurrentPlacer(out _, out IPlacementData data) && data is IFlatPlacementData preview)
                     _log.LogInfo($"[blueprint benchmark] 预览展开了 {preview.Islands.Count} 个平台和 {preview.Buildings.Count} 座建筑。");
                 _cursor.ConfirmRequested = true;
@@ -160,29 +170,66 @@ internal sealed class BlueprintBenchmark
     {
         var library = ReadField<BlueprintLibrary>(session, "BlueprintLibrary");
         var importer = ReadField<IBlueprintImporter>(library, "BlueprintImporter");
-        _timer.Restart();
-        if (!importer.TryImport(File.ReadAllText(_blueprintPath), out IAnnotatedBlueprint blueprint, out _, out var error))
-            throw new InvalidOperationException($"蓝图导入失败。{error.Message}");
-        if (blueprint is not AnnotatedIslandBlueprint islands)
-            throw new InvalidOperationException("本次采样需要平台蓝图。");
-        _log.LogInfo($"[blueprint benchmark] 导入 {Path.GetFileName(_blueprintPath)} 耗时 {ElapsedMilliseconds()} 毫秒。蓝图平台 {islands.IslandBlueprint.Entries.Length}，建筑 {islands.IslandBlueprint.BuildingCount}。初始平台 {_initialIslands}，建筑 {_initialBuildings}。");
-
         object interaction = ReadField<object>(session, "PlayerInteractionOrchestrator");
         _starter = ReadField<IBlueprintStarter>(interaction, "_BlueprintStarter");
         _runner = ReadField<EntityPlacementRunner>(interaction, "EntityPlacementRunner");
+        _timer.Restart();
+        if (_asyncPreview)
+        {
+            var file = new LibraryBlueprintFile(_blueprintPath, importer, _log);
+            _starter.StartBlueprintPlacement(file.Entry.Blueprint);
+            return;
+        }
+        if (!importer.TryImport(File.ReadAllText(_blueprintPath), out IAnnotatedBlueprint blueprint, out _, out var error))
+            throw new InvalidOperationException($"蓝图导入失败。{error.Message}");
+        _log.LogInfo($"[blueprint benchmark] 导入 {Path.GetFileName(_blueprintPath)} 耗时 {ElapsedMilliseconds()} 毫秒。");
+        _starter.StartBlueprintPlacement(blueprint);
+        if (!_runner.TryGetCurrentPlacer(out IEntityPlacer placer))
+            throw new InvalidOperationException("游戏未启动平台蓝图放置。");
+        SetUpCursor(placer);
+    }
+
+    private void SetUpCursor(IEntityPlacer placer)
+    {
+        if (placer is not ModularEntityPlacer<FlatPlacementData> modular ||
+            _runner.CurrentBlueprintOrDefault() is not AnnotatedIslandBlueprint islands)
+            throw new InvalidOperationException("本次采样需要平台蓝图。");
         if (PlatformFootprintPreview.Enabled && _map.TryGetIsland(GlobalChunkCoordinate.Origin, out _))
         {
             IslandBlueprint.Entry first = islands.IslandBlueprint.Entries[0];
             var transform = new GlobalChunkTransform(GlobalChunkCoordinate.Origin + first.Chunk_L, first.Rotation);
             GlobalChunkCoordinate chunk = first.Definition.Layout.GetChunkPositions()[0].ToGlobal(in transform);
             _cursor.ConflictAnchor = GlobalChunkCoordinate.Origin - (chunk - GlobalChunkCoordinate.Origin);
+            using var empty = new FlatPlacementData(ReadField<Core.Logging.ILogger>(_map, "Logger"));
+            CheckConfirmation(placer.PlacementInput, empty, hasPreview: false);
         }
-        _starter.StartBlueprintPlacement(blueprint);
-        if (!_runner.TryGetCurrentPlacer(out IEntityPlacer placer) || placer is not ModularEntityPlacer<FlatPlacementData> modular)
-            throw new InvalidOperationException("游戏未启动平台蓝图放置。");
         modular.RemoveTracker<MousePlacementTracker<GlobalChunkCoordinate>>();
         modular.RemoveTracker<CompletePlacementTracker>();
         modular.AddTrackerAtEnd(_cursor);
+    }
+
+    private void CheckConfirmation(PlacementInputHolder input, IPlacementData data, bool hasPreview)
+    {
+        if (!_runner.TryGetCurrentPlacer(out IEntityPlacer placer) || placer is not ModularEntityPlacer<FlatPlacementData> modular)
+            throw new InvalidOperationException("找不到蓝图预览输入处理器。");
+        var observe = modular.PlacementTrackers[0];
+        var complete = new CompletePlacementTracker();
+        const string id = "building-placement.confirm-placement";
+        var key = new KeySet(UnityEngine.KeyCode.Mouse0);
+        var binding = new Keybinding(id, key);
+        var context = new InputDownstreamContext(new Dictionary<string, Keybinding> { [id] = binding });
+        var active = new[] { (binding, key) };
+        var empty = Array.Empty<(Keybinding, KeySet)>();
+        context.Update(empty, active, default, default, 0, null);
+        observe.Track(context, null!, input, null!, data, null!, out _);
+        context.Update(active, empty, default, default, 0, null);
+        observe.Track(context, null!, input, null!, data, null!, out _);
+        complete.Track(context, null!, input, null!, data, null!, out _);
+        var blueprintInput = input.As<BlueprintPlacementInput<GlobalChunkCoordinate>>();
+        if (blueprintInput.Confirmed != hasPreview)
+            throw new InvalidOperationException("蓝图确认输入没有按预览就绪状态处理。");
+        blueprintInput.Confirmed = false;
+        _log.LogInfo(hasPreview ? "[blueprint benchmark] 预览就绪后的点击已确认。" : "[blueprint benchmark] 预览出现前的点击已拦截。");
     }
 
     private void Enter(Phase phase)

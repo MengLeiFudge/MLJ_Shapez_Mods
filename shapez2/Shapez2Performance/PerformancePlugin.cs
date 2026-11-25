@@ -193,7 +193,16 @@ public sealed class PerformancePlugin : BaseUnityPlugin
                 }
             }
             InstallOptionalPatch(args, WorldLoadBatches.Argument, WorldLoadBatches.Install, "读档和预测模拟合批");
-            InstallOptionalPatch(args, PlatformFootprintPreview.Argument, PlatformFootprintPreview.Install, "平台占地预览");
+            if (!args.Contains(PlatformFootprintPreview.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(PlatformFootprintPreview.Install, "平台占地预览");
+            try
+            {
+                BlueprintAutoCopy.Install(_harmony, Logger);
+            }
+            catch (Exception e)
+            {
+                Logger.LogError($"蓝图自动复制优化未能启用。{e.GetBaseException().Message}");
+            }
             InstallOptionalPatch(args, PlatformBuildingBatches.Argument, PlatformBuildingBatches.Install, "平台建筑合批");
         }
         _benchmark = LoadBenchmark.TryStart(_harmony, Logger);
@@ -201,7 +210,13 @@ public sealed class PerformancePlugin : BaseUnityPlugin
 
     private void InstallOptionalPatch(string[] args, string argument, Action<Harmony> install, string name)
     {
-        if (_harmony == null || !args.Contains(argument, StringComparer.Ordinal))
+        if (args.Contains(argument, StringComparer.Ordinal))
+            InstallPatch(install, name);
+    }
+
+    private void InstallPatch(Action<Harmony> install, string name)
+    {
+        if (_harmony == null)
             return;
         try
         {
@@ -217,6 +232,8 @@ public sealed class PerformancePlugin : BaseUnityPlugin
     private void Update()
     {
         _benchmark?.CheckDeadline();
+        BlueprintAutoCopy.Update();
+        BlueprintSelectionLoad.Update();
     }
 
     private void OnDestroy()

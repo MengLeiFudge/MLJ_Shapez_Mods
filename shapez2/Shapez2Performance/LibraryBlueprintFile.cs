@@ -1,11 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading.Tasks;
 using System.Globalization;
 using System.IO;
 using System.Text;
 using BepInEx.Logging;
 using Game.Core.Blueprint;
 using Game.Core.Blueprint.Importer;
+using Game.Core.Blueprint.Importer.Deserialization;
 using Game.Core.Blueprints;
 
 namespace Shapez2Performance;
@@ -91,6 +94,55 @@ internal sealed class LibraryBlueprintFile : IAnnotatedBlueprint, IBlueprint
         }
     }
 
+    internal const long BackgroundLoadBytes = 256 * 1024;
+
+    internal bool ShouldPrepareInBackground()
+    {
+        try
+        {
+            return Entry.Blueprint is LibraryBlueprintFile && _importer.GetType() == typeof(BlueprintImporter) &&
+                _importer.Deserializer.GetType() == typeof(BlueprintDeserializer) && new FileInfo(Entry.SourcePath).Length >= BackgroundLoadBytes;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    internal Task<BlueprintCandidate> Prepare(out string metadata, out int version)
+    {
+        string text = File.ReadAllText(Entry.SourcePath);
+        if (!_importer.Disassembler.TryDisassembleBlueprint(text, out string content, out metadata, out version, out var error))
+            throw error;
+        IBlueprintDeserializer deserializer = _importer.Deserializer;
+        return Task.Run(() =>
+        {
+            var candidate = new BlueprintCandidate(new List<IslandCandidateData>(), new List<BuildingCandidateData>(), 0);
+            if (!deserializer.TryDeserialize(content, candidate, out var parseError))
+                throw parseError;
+            return candidate;
+        });
+    }
+
+    internal IAnnotatedBlueprint AcceptPrepared(BlueprintCandidate candidate, string metadata, int version)
+    {
+        if (Entry.Blueprint is not LibraryBlueprintFile)
+            return Entry.Blueprint;
+        var timer = Stopwatch.StartNew();
+        if (!_importer.Migrator.TryMigrate(candidate, out var error) || !_importer.Sanitizer.TrySanitize(candidate, out error))
+            throw error;
+        if (!_importer.Deserializer.TryDeserializeMetadata(metadata, out var annotation, out _))
+            annotation = EmptyBlueprintMetadata.Instance;
+        IAnnotatedBlueprint blueprint = _importer.Writer.Write(candidate, annotation);
+        Publish(blueprint, version);
+        _log.LogInfo($"[blueprint library] 后台解析完成，主线程生成蓝图用时 {timer.Elapsed.TotalMilliseconds:F2} 毫秒。{Entry.Title}");
+        return blueprint;
+    }
+
     internal IAnnotatedBlueprint? Load()
     {
         if (Entry.Blueprint is not LibraryBlueprintFile)
@@ -101,9 +153,7 @@ internal sealed class LibraryBlueprintFile : IAnnotatedBlueprint, IBlueprint
         {
             if (!_importer.TryImport(File.ReadAllText(Entry.SourcePath), out var blueprint, out int version, out var error))
                 throw error;
-            Entry.BlueprintIcon = blueprint.GetBlueprintIcon();
-            Entry.AnnotatedVersionedBlueprint = new AnnotatedVersionedBlueprint(blueprint, version);
-            _loaded = blueprint;
+            Publish(blueprint, version);
             _log.LogInfo($"[blueprint library] 导入 1 项，用时 {timer.Elapsed.TotalMilliseconds:F2} 毫秒。{Entry.Title}");
             return blueprint;
         }
@@ -112,5 +162,12 @@ internal sealed class LibraryBlueprintFile : IAnnotatedBlueprint, IBlueprint
             _log.LogWarning($"[blueprint library] 无法打开蓝图。{Entry.Title}。{e.GetBaseException().Message}");
             return null;
         }
+    }
+
+    private void Publish(IAnnotatedBlueprint blueprint, int version)
+    {
+        Entry.BlueprintIcon = blueprint.GetBlueprintIcon();
+        Entry.AnnotatedVersionedBlueprint = new AnnotatedVersionedBlueprint(blueprint, version);
+        _loaded = blueprint;
     }
 }

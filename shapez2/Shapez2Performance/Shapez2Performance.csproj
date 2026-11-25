@@ -8,8 +8,10 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="BepInEx.Core" Version="5.4.21" PrivateAssets="all" />
+    <Reference Include="Unity.Mathematics" HintPath="$(Shapez2ManagedDir)/Unity.Mathematics.dll" Private="false" />
     <Reference Include="UnityEngine" HintPath="$(Shapez2ManagedDir)/UnityEngine.dll" Private="false" />
     <Reference Include="UnityEngine.UI" HintPath="$(Shapez2ManagedDir)/UnityEngine.UI.dll" Private="false" />
+    <Reference Include="UnityEngine.IMGUIModule" HintPath="$(Shapez2ManagedDir)/UnityEngine.IMGUIModule.dll" Private="false" />
     <Reference Include="UnityEngine.CoreModule" HintPath="$(Shapez2ManagedDir)/UnityEngine.CoreModule.dll" Private="false" />
     <Reference Include="SPZGameAssembly" HintPath="$(Shapez2ManagedDir)/SPZGameAssembly.dll" Private="false" />
     <Reference Include="Core" HintPath="$(Shapez2ManagedDir)/Core.dll" Private="false" />
@@ -19,6 +21,7 @@
     <Reference Include="Game.Hud.View.Model" HintPath="$(Shapez2ManagedDir)/Game.Hud.View.Model.dll" Private="false" />
     <Reference Include="Game.Orchestration" HintPath="$(Shapez2ManagedDir)/Game.Orchestration.dll" Private="false" />
     <Reference Include="Game.Core.Blueprint" HintPath="$(Shapez2ManagedDir)/Game.Core.Blueprint.dll" Private="false" />
+    <Reference Include="Game.Core.Blueprint.Exporter" HintPath="$(Shapez2ManagedDir)/Game.Core.Blueprint.Exporter.dll" Private="false" />
     <Reference Include="Game.Core.Blueprint.Importer" HintPath="$(Shapez2ManagedDir)/Game.Core.Blueprint.Importer.dll" Private="false" />
     <Reference Include="Game.Core.Coordinates" HintPath="$(Shapez2ManagedDir)/Game.Core.Coordinates.dll" Private="false" />
     <Reference Include="Game.Core.Map" HintPath="$(Shapez2ManagedDir)/Game.Core.Map.dll" Private="false" />

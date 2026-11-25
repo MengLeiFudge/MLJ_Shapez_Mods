@@ -18,12 +18,16 @@ namespace Shapez2Performance;
 
 internal static class PlatformFootprintPreview
 {
-    internal const string Argument = "--mlj-perf-platform-preview";
+    internal const string DisableArgument = "--mlj-perf-original-platform-preview";
+    internal const int SimplifyAtPlatformCount = 128;
     private const int MinimumBuildings = 10000;
     internal static bool Enabled { get; private set; }
     [ThreadStatic] private static bool _footprintsOnly;
     [ThreadStatic] private static EntityPlacementRunner? _confirmedRunner;
     private static readonly ConditionalWeakTable<PlacementAllowability[], BuildingCount> CachedCounts = new();
+    private static readonly ConditionalWeakTable<BlueprintPlacementInput<GlobalChunkCoordinate>, PreviewClick> PreviewClicks = new();
+    private static readonly ConditionalWeakTable<PlacementAllowability[], CopyDimensions> CachedDimensions = new();
+    private static Func<BlueprintBuildingStaticAllowabilityCacheComputer, BuildingBlueprint.Entry, PlacementAllowability> _checkBuilding = null!;
 
     internal static void Install(Harmony harmony)
     {
@@ -34,13 +38,22 @@ internal static class PlatformFootprintPreview
         Type processor = typeof(IslandBlueprintProcessor);
         MethodInfo build = processor.GetMethods(BindingFlags.NonPublic | BindingFlags.Instance)
             .Single(method => method.Name == "AddIslandBlueprintToPlacementData" && method.GetParameters().Length == 10);
+        Type cache = typeof(BlueprintBuildingStaticAllowabilityCacheComputer);
+        _checkBuilding = AccessTools.MethodDelegate<Func<BlueprintBuildingStaticAllowabilityCacheComputer, BuildingBlueprint.Entry, PlacementAllowability>>(
+            AccessTools.DeclaredMethod(cache, "CheckBuildingAllowability") ?? throw new MissingMethodException(cache.FullName, "CheckBuildingAllowability"));
         harmony.Patch(build, transpiler: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(DelayBuildings)));
         harmony.Patch(AccessTools.DeclaredMethod(processor, nameof(IslandBlueprintProcessor.Process)),
             prefix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(Begin)),
             finalizer: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(End)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(BlueprintCostPlacementProcessor), nameof(BlueprintCostPlacementProcessor.Process)),
             prefix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(UseCachedCost)));
-        harmony.Patch(create, postfix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(DelayReplacementRules)));
+        harmony.Patch(create, postfix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(ConfigurePlatformPlacer)));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(CompletePlacementTracker), nameof(CompletePlacementTracker.Track)),
+            prefix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(RequirePreviewClick)));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(BlueprintCachedDataProcessor), nameof(BlueprintCachedDataProcessor.Process)),
+            postfix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(RecordDimensions)));
+        harmony.Patch(AccessTools.DeclaredMethod(cache, nameof(BlueprintBuildingStaticAllowabilityCacheComputer.ComputeData)),
+            prefix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(CacheBuildingAllowability)));
         Type runner = typeof(EntityPlacementRunner);
         harmony.Patch(AccessTools.DeclaredMethod(runner, "ExecutePlacementAction"),
             postfix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(MarkScheduledPlacement)));
@@ -48,6 +61,10 @@ internal static class PlatformFootprintPreview
             prefix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(SkipCommittedPreview)));
         harmony.Patch(AccessTools.DeclaredMethod(runner, nameof(EntityPlacementRunner.Update)),
             finalizer: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(ClearScheduledPlacement)));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(EntityPlacementDrawer), "UpdatePlacementDataForAllDrawers"),
+            prefix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(UpdatePlatformDrawer)));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(IslandsPreviewDrawer), nameof(IslandsPreviewDrawer.Draw)),
+            prefix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(SkipPreviewDecorations)));
         Enabled = true;
     }
 
@@ -60,7 +77,48 @@ internal static class PlatformFootprintPreview
             _confirmedRunner = __instance;
     }
 
-    private static bool SkipCommittedPreview(EntityPlacementRunner __instance) => !ReferenceEquals(_confirmedRunner, __instance);
+    private static bool SkipCommittedPreview(EntityPlacementRunner __instance, IPlacementData __0,
+        IEntityPlacer? ___CurrentPlacer, StagingPlacementMapExtender ___LazyStagingPlacementMap)
+    {
+        if (ReferenceEquals(_confirmedRunner, __instance))
+            return false;
+        if (___CurrentPlacer == null || !IsLargePreview(__0, ___CurrentPlacer.PlacementInput))
+            return true;
+        ___LazyStagingPlacementMap.Clear();
+        return false;
+    }
+
+    private static bool IsLargePreview(IPlacementData data, PlacementInputHolder input) =>
+        data is IFlatPlacementData { Islands.Count: >= SimplifyAtPlatformCount, Buildings.Count: 0 } && IsPreview(input);
+
+    private static bool UpdatePlatformDrawer(IPlacementData __0, PlacementInputHolder __1,
+        IPlacementDrawer[] ___PlacementDrawers, Core.Logging.ILogger ___Logger)
+    {
+        if (!IsLargePreview(__0, __1))
+            return true;
+        using var empty = new FlatPlacementData(___Logger);
+        foreach (IPlacementDrawer drawer in ___PlacementDrawers)
+        {
+            try
+            {
+                if (drawer is PlacementIslandsDrawer)
+                    drawer.SetNewPlacementData(__0, __1);
+                else
+                    drawer.SetNewPlacementData(empty, default);
+            }
+            catch (Exception e)
+            {
+                ___Logger.Exception?.LogException(e);
+            }
+        }
+        return false;
+    }
+
+    private static void SkipPreviewDecorations(IReadOnlyList<IslandPreviewRenderData> __2, ref bool __3, ref bool __4, ref bool __5)
+    {
+        if (__2.Count >= SimplifyAtPlatformCount && __3 && __4 && __5)
+            __3 = __4 = __5 = false;
+    }
 
     private static void ClearScheduledPlacement(EntityPlacementRunner __instance)
     {
@@ -70,12 +128,12 @@ internal static class PlatformFootprintPreview
 
     private static bool IsPreview(PlacementInputHolder input) =>
         input.TryAs<BlueprintPlacementInput<GlobalChunkCoordinate>>(out var blueprintInput) &&
-        !blueprintInput.Confirmed && !blueprintInput.UseForce && blueprintInput.StartPosition.Equals(blueprintInput.EndPosition);
+        !blueprintInput.Confirmed;
 
-    private static void Begin(PlacementInputHolder __1, AnnotatedIslandBlueprint ___Blueprint, out bool __state)
+    private static void Begin(PlacementInputHolder __1, out bool __state)
     {
         __state = _footprintsOnly;
-        _footprintsOnly = ___Blueprint.IslandBlueprint.BuildingCount >= MinimumBuildings && IsPreview(__1);
+        _footprintsOnly = IsPreview(__1);
     }
 
     private static void End(bool __state) => _footprintsOnly = __state;
@@ -99,22 +157,109 @@ internal static class PlatformFootprintPreview
         BlueprintCurrencyManager ___BlueprintCurrencyManager)
     {
         if (!IsPreview(__1) || !__0.AdditionalData.TryGetUniqueDataAttached<ICachedBuildingBlueprintData<PlacementAllowability>>(
-            MultipleAdditionalDataOutcome.ReturnFirst, out var cached) || cached.Data.Length < MinimumBuildings)
+            MultipleAdditionalDataOutcome.ReturnFirst, out var cached))
             return true;
 
         int count = CachedCounts.GetValue(cached.Data, static values => new BuildingCount(values)).Value;
+        int copies = 1;
+        if (CachedDimensions.TryGetValue(cached.Data, out var dimensions))
+        {
+            var input = __1.As<BlueprintPlacementInput<GlobalChunkCoordinate>>();
+            ChunkVector span = input.EndPosition - input.StartPosition;
+            bool turn = input.Rotation == GridRotation.RotateCW || input.Rotation == GridRotation.RotateCCW;
+            copies = (Math.Abs(span.x) / (turn ? dimensions.Value.y : dimensions.Value.x) + 1) *
+                (Math.Abs(span.y) / (turn ? dimensions.Value.x : dimensions.Value.y) + 1) *
+                (Math.Abs(span.z) / dimensions.Value.z + 1);
+        }
         __0.CostBlueprintPoints = true;
-        __0.BlueprintCost = BuildingBlueprintCostExtensions.ComputeCost(count, ___GameDifficulty);
+        __0.BlueprintCost = BuildingBlueprintCostExtensions.ComputeCost(count * copies, ___GameDifficulty);
         __0.CanAffordBlueprintCost = ___BlueprintCurrencyManager.BlueprintCurrency >= __0.BlueprintCost;
         return false;
     }
 
-    private static void DelayReplacementRules(IAnnotatedBlueprint __0, IEntityPlacer __result)
+    private static void RecordDimensions(IPlacementData __0, IBlueprint ___Blueprint)
     {
-        if (__0 is AnnotatedIslandBlueprint blueprint && blueprint.IslandBlueprint.BuildingCount >= MinimumBuildings &&
-            __result is ModularEntityPlacer<FlatPlacementData> placer &&
-            placer.PlacementProcessors.FirstOrDefault(processor => processor is IReplacementRulesProcessor) is { } replacement)
+        if (___Blueprint is IslandBlueprint blueprint &&
+            __0.AdditionalData.TryGetUniqueDataAttached<ICachedBuildingBlueprintData<PlacementAllowability>>(
+                MultipleAdditionalDataOutcome.ReturnFirst, out var cached))
+            CachedDimensions.GetValue(cached.Data, _ => new CopyDimensions(blueprint.Dimensions));
+    }
+
+    private static bool CacheBuildingAllowability(BlueprintBuildingStaticAllowabilityCacheComputer __instance, IBlueprint __0,
+        ref ICachedBlueprintData __result)
+    {
+        if (__0 is not IslandBlueprint { BuildingCount: >= MinimumBuildings } blueprint)
+            return true;
+
+        // The native check only uses the definition and the local height of the building.
+        var byDefinitionAndHeight = new Dictionary<(IBuildingDefinition, int), PlacementAllowability>();
+        var values = new PlacementAllowability[blueprint.BuildingCount];
+        int index = 0;
+        foreach (IslandBlueprint.Entry island in blueprint.Entries)
+        {
+            if (island.BuildingBlueprint == null)
+                continue;
+            foreach (BuildingBlueprint.Entry building in island.BuildingBlueprint.Entries)
+            {
+                var key = (building.Definition, building.Tile_L.z);
+                if (!byDefinitionAndHeight.TryGetValue(key, out var value))
+                {
+                    value = _checkBuilding(__instance, building);
+                    byDefinitionAndHeight.Add(key, value);
+                }
+                values[index++] = value;
+            }
+        }
+        __result = new CachedBuildingBlueprintData<PlacementAllowability>(values);
+        return false;
+    }
+
+    private static void ConfigurePlatformPlacer(IAnnotatedBlueprint __0, IEntityPlacer __result)
+    {
+        if (__0 is not AnnotatedIslandBlueprint || __result is not ModularEntityPlacer<FlatPlacementData> placer)
+            return;
+        placer.InsertTracker(new ObservePreviewClick(), 0);
+        if (placer.PlacementProcessors.FirstOrDefault(processor => processor is IReplacementRulesProcessor) is { } replacement)
             placer.ReplaceProcessor<IReplacementRulesProcessor>(new ReplacementOnConfirm(replacement));
+    }
+
+    private static bool RequirePreviewClick(InputDownstreamContext __0, PlacementInputHolder __2, ref bool __6)
+    {
+        if (!__2.TryAs<BlueprintPlacementInput<GlobalChunkCoordinate>>(out var input) ||
+            !PreviewClicks.TryGetValue(input, out var click) || click.Armed)
+            return true;
+        __0.ConsumeWasDeactivated(ObservePreviewClick.Binding);
+        __6 = input.Confirmed;
+        input.Confirmed = false;
+        return false;
+    }
+
+    private sealed class PreviewClick
+    {
+        internal bool Armed;
+    }
+
+    private sealed class ObservePreviewClick : IPlacementTracker
+    {
+        internal const string Binding = "building-placement.confirm-placement";
+
+        public void Track(InputDownstreamContext inputContext, Viewport viewport, PlacementInputHolder placementInput,
+            IReadOnlyMapLayoutModel map, IPlacementData placementData, IPlacementErrors placementErrors, out bool inputUpdated)
+        {
+            var input = placementInput.As<BlueprintPlacementInput<GlobalChunkCoordinate>>();
+            var click = PreviewClicks.GetValue(input, static _ => new PreviewClick());
+            if (inputContext.IsActivated(Binding))
+                click.Armed = placementData is IFlatPlacementData { Islands.Count: > 0 };
+            else if (!inputContext.IsActive(Binding) && !inputContext.IsDeactivated(Binding))
+                click.Armed = false;
+            inputUpdated = false;
+        }
+    }
+
+    private sealed class CopyDimensions
+    {
+        internal readonly ChunkDimensions Value;
+        internal CopyDimensions(ChunkDimensions value) => Value = value;
     }
 
     private sealed class ReplacementOnConfirm : IPlacementProcessor, IReplacementRulesProcessor
@@ -126,7 +271,7 @@ internal static class PlatformFootprintPreview
         public void Process(IPlacementData placementData, PlacementInputHolder placementInput, IMapModel realMap,
             IReadOnlyMapLayoutModel virtualMap, IPlacementErrors placementErrors)
         {
-            if (!IsPreview(placementInput))
+            if (!IsPreview(placementInput) || placementInput.As<BlueprintPlacementInput<GlobalChunkCoordinate>>().UseForce)
                 _replacement.Process(placementData, placementInput, realMap, virtualMap, placementErrors);
         }
     }

@@ -49,6 +49,13 @@ internal static class OnDemandBlueprintLibrary
         {
             (Method(hud, "Run"), nameof(Initialize)),
             (Method(hud, "Show"), nameof(Open)),
+            (Method(hud, "Hide"), nameof(CancelPendingPlacement)),
+            (Method(library, "Dispose"), nameof(CancelPendingPlacement)),
+            (Method(typeof(EntityPlacementRunner), "StopCurrentPlacement"), nameof(CancelPendingPlacement)),
+            (AccessTools.DeclaredMethod(typeof(EntityPlacementRunner), nameof(EntityPlacementRunner.StartPlacement),
+                new[] { typeof(IEntityPlacer), typeof(bool), typeof(GridRotation) })
+                ?? throw new MissingMethodException(nameof(EntityPlacementRunner.StartPlacement)), nameof(CancelPendingPlacement)),
+            (Method(typeof(EntityPlacementRunner), "Update"), nameof(CancelOnEscape)),
             (Method(hud, "Rerender"), nameof(MarkRendered)),
             (Method(hud, "OnBlueprintAddToLibraryRequest"), nameof(Open)),
             (Method(hud, "RequestDelete"), nameof(PrepareDelete)),
@@ -241,10 +248,25 @@ internal static class OnDemandBlueprintLibrary
             file.ReadHeader(ref ____BlueprintIcon, ref EntryVersion(__instance));
     }
 
-    private static bool SelectBlueprint(ref IAnnotatedBlueprint __0)
+    private static void CancelPendingPlacement() => BlueprintSelectionLoad.Cancel();
+
+    private static void CancelOnEscape(InputDownstreamContext __0)
     {
+        if (BlueprintSelectionLoad.IsPending && (__0.IsActivated("global.cancel") || __0.IsActivated("building-placement.cancel-placement")))
+            BlueprintSelectionLoad.Cancel();
+    }
+
+    private static bool SelectBlueprint(IBlueprintStarter __instance, ref IAnnotatedBlueprint __0, GridRotation? __1)
+    {
+        BlueprintSelectionLoad.Cancel();
         if (__0 is not LibraryBlueprintFile file)
             return true;
+        if (file.ShouldPrepareInBackground())
+        {
+            __instance.StopBlueprintPlacement();
+            BlueprintSelectionLoad.RequestPreview(file, __instance, __1, _log);
+            return false;
+        }
         if (file.Load() is not { } blueprint)
             return false;
         __0 = blueprint;
