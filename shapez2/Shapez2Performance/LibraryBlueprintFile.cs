@@ -1,0 +1,116 @@
+using System;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using BepInEx.Logging;
+using Game.Core.Blueprint;
+using Game.Core.Blueprint.Importer;
+using Game.Core.Blueprints;
+
+namespace Shapez2Performance;
+
+internal sealed class LibraryBlueprintFile : IAnnotatedBlueprint, IBlueprint
+{
+    private const string Prefix = "SHAPEZ2-";
+    private const int MaxMetadataBytes = 64 * 1024;
+    private static readonly BlueprintIcon GenericIcon = BlueprintIcon.DefaultBuildingBlueprintIcon;
+
+    private readonly IBlueprintImporter _importer;
+    private readonly ManualLogSource _log;
+    private readonly IBlueprintMetadata _metadata;
+    private IAnnotatedBlueprint? _loaded;
+    private bool _readHeader;
+
+    internal BlueprintLibraryEntry Entry { get; }
+    IBlueprint IAnnotatedBlueprint.Blueprint => this;
+    IBlueprintMetadata IAnnotatedBlueprint.BlueprintMetadata => _metadata;
+
+    internal LibraryBlueprintFile(string path, IBlueprintImporter importer, ManualLogSource log)
+    {
+        _importer = importer;
+        _log = log;
+        var metadata = new BlueprintMetadata();
+        metadata.CustomData.Attach(GenericIcon);
+        _metadata = metadata;
+        Entry = new BlueprintLibraryEntry(Path.GetFileNameWithoutExtension(path), path, this, 5);
+    }
+
+    bool IEquatable<IBlueprint>.Equals(IBlueprint? other) =>
+        ReferenceEquals(this, other) || (_loaded != null && _loaded.Blueprint.Equals(other));
+
+    internal void ReadHeader(ref BlueprintIcon icon, ref int version)
+    {
+        if (_readHeader)
+            return;
+        _readHeader = true;
+        try
+        {
+            using FileStream stream = File.OpenRead(Entry.SourcePath);
+            Span<byte> head = stackalloc byte[32];
+            string start = Encoding.UTF8.GetString(head.Slice(0, stream.Read(head))).TrimStart('\uFEFF', '\r', '\n', ' ', '\t');
+            if (!start.StartsWith(Prefix, StringComparison.Ordinal))
+                return;
+            int separator = start.IndexOf('-', Prefix.Length);
+            if (separator < 0 || !int.TryParse(start.AsSpan(Prefix.Length, separator - Prefix.Length),
+                NumberStyles.None, CultureInfo.InvariantCulture, out int fileVersion))
+                return;
+            version = fileVersion;
+            if (version != 5)
+                return;
+
+            // The metadata length in the format counts UTF-16 characters, not bytes.
+            int bytes = (int)Math.Min(512, stream.Length);
+            while (bytes > 0)
+            {
+                stream.Seek(-bytes, SeekOrigin.End);
+                using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 512, leaveOpen: true);
+                string tail = reader.ReadToEnd().TrimEnd();
+                if (!tail.EndsWith("$", StringComparison.Ordinal))
+                    return;
+                int lengthStart = tail.LastIndexOf('_');
+                if (lengthStart < 0 || !int.TryParse(tail.AsSpan(lengthStart + 1, tail.Length - lengthStart - 2),
+                    NumberStyles.None, CultureInfo.InvariantCulture, out int length) || length == 0)
+                    return;
+                int metadataStart = lengthStart - length;
+                if (metadataStart >= 0)
+                {
+                    if (_importer.Deserializer.TryDeserializeMetadata(tail.Substring(metadataStart, length), out var metadata, out _) &&
+                        metadata.CustomData.TryGet<BlueprintIcon>(out var fileIcon))
+                        icon = fileIcon;
+                    return;
+                }
+                if (bytes == MaxMetadataBytes || bytes == stream.Length)
+                    return;
+                bytes = (int)Math.Min(Math.Min(bytes * 2, MaxMetadataBytes), stream.Length);
+            }
+        }
+        catch (Exception e)
+        {
+            _log.LogDebug($"[blueprint library] 无法读取图标。{Entry.Title}。{e.Message}");
+        }
+    }
+
+    internal IAnnotatedBlueprint? Load()
+    {
+        if (Entry.Blueprint is not LibraryBlueprintFile)
+            return Entry.Blueprint;
+
+        var timer = Stopwatch.StartNew();
+        try
+        {
+            if (!_importer.TryImport(File.ReadAllText(Entry.SourcePath), out var blueprint, out int version, out var error))
+                throw error;
+            Entry.BlueprintIcon = blueprint.GetBlueprintIcon();
+            Entry.AnnotatedVersionedBlueprint = new AnnotatedVersionedBlueprint(blueprint, version);
+            _loaded = blueprint;
+            _log.LogInfo($"[blueprint library] 导入 1 项，用时 {timer.Elapsed.TotalMilliseconds:F2} 毫秒。{Entry.Title}");
+            return blueprint;
+        }
+        catch (Exception e)
+        {
+            _log.LogWarning($"[blueprint library] 无法打开蓝图。{Entry.Title}。{e.GetBaseException().Message}");
+            return null;
+        }
+    }
+}

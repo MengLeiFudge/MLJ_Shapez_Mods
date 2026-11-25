@@ -14,6 +14,7 @@ internal sealed class LoadBenchmark : IDisposable
 {
     private const string SaveArgument = "--mlj-perf-save=";
     private const string BlueprintArgument = "--mlj-perf-blueprint=";
+    private const string LibraryArgument = "--mlj-perf-blueprint-library=";
     private const string StayArgument = "--mlj-perf-stay";
     private const int MenuSettleFrames = 30;
     private const int SessionFrames = 300;
@@ -142,7 +143,8 @@ internal sealed class LoadBenchmark : IDisposable
         if (_phase == Phase.Loading)
         {
             string seconds = _timer.Elapsed.TotalSeconds.ToString("F3", CultureInfo.InvariantCulture);
-            _log.LogInfo($"[load benchmark {_index + 1}] 首次游戏更新 {seconds} 秒。");
+            var map = Traverse.Create(session).Field("MapModel").GetValue<MapModel>();
+            _log.LogInfo($"[load benchmark {_index + 1}] 首次游戏更新 {seconds} 秒。平台 {map.IslandCount}，建筑 {map.BuildingCount}。");
             _sessionFrames = 0;
             _phase = Phase.Sampling;
             _timer.Restart();
@@ -167,6 +169,21 @@ internal sealed class LoadBenchmark : IDisposable
 
         if (_phase != Phase.Sampling || ++_sessionFrames < SessionFrames)
             return;
+
+        string? libraryEntry = _index == 0 ? Environment.GetCommandLineArgs()
+            .FirstOrDefault(arg => arg.StartsWith(LibraryArgument, StringComparison.Ordinal)) : null;
+        if (libraryEntry != null)
+        {
+            try
+            {
+                OnDemandBlueprintLibrary.CheckInGame(libraryEntry.Substring(LibraryArgument.Length));
+            }
+            catch (Exception e)
+            {
+                Stop(e.GetBaseException().Message);
+                return;
+            }
+        }
 
         if (_blueprint != null && _index == 0)
         {

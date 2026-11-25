@@ -132,7 +132,18 @@ public sealed class PerformancePlugin : BaseUnityPlugin
             }
         }
 
-        if (args.Contains(ParallelBlueprintParsing.Argument, StringComparer.Ordinal))
+        if (Application.version == "1.2.0-rc3" && !args.Contains(OnDemandBlueprintLibrary.DisableArgument, StringComparer.Ordinal))
+        {
+            try
+            {
+                OnDemandBlueprintLibrary.Install(_harmony, Logger);
+            }
+            catch (Exception exception)
+            {
+                Logger.LogError($"蓝图库按需读取未能启用。{exception.GetBaseException().Message}");
+            }
+        }
+        else if (args.Contains(ParallelBlueprintParsing.Argument, StringComparer.Ordinal))
         {
             try
             {
@@ -146,24 +157,25 @@ public sealed class PerformancePlugin : BaseUnityPlugin
 
         if (Application.version == "1.2.0-rc3")
         {
-            InstallPlacementPatch(args, PlatformFootprintPreview.Argument, PlatformFootprintPreview.Install, "平台占地预览");
-            InstallPlacementPatch(args, PlatformBuildingBatches.Argument, PlatformBuildingBatches.Install, "平台建筑合批");
+            InstallOptionalPatch(args, WorldLoadBatches.Argument, WorldLoadBatches.Install, "读档和预测模拟合批");
+            InstallOptionalPatch(args, PlatformFootprintPreview.Argument, PlatformFootprintPreview.Install, "平台占地预览");
+            InstallOptionalPatch(args, PlatformBuildingBatches.Argument, PlatformBuildingBatches.Install, "平台建筑合批");
         }
         _benchmark = LoadBenchmark.TryStart(_harmony, Logger);
     }
 
-    private void InstallPlacementPatch(string[] args, string argument, Action<Harmony> install, string name)
+    private void InstallOptionalPatch(string[] args, string argument, Action<Harmony> install, string name)
     {
         if (_harmony == null || !args.Contains(argument, StringComparer.Ordinal))
             return;
         try
         {
             install(_harmony);
-            Logger.LogInfo($"[platform placement] 已启用{name}。");
+            Logger.LogInfo($"[performance] 已启用{name}。");
         }
         catch (Exception e)
         {
-            Logger.LogError($"[platform placement] {name}未能启用。{e.GetBaseException().Message}");
+            Logger.LogError($"[performance] {name}未能启用。{e.GetBaseException().Message}");
         }
     }
 
