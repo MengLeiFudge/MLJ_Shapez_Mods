@@ -182,6 +182,8 @@ public sealed class PerformancePlugin : BaseUnityPlugin
                     Logger.LogError($"蓝图拆除优化未能启用。{e.GetBaseException().Message}");
                 }
             }
+            if (!args.Contains(ConveyorPathRemoval.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(ConveyorPathRemoval.Install, "整条传送带批量拆除");
             if (!args.Contains(PlatformRenderInvalidation.DisableArgument, StringComparer.Ordinal))
             {
                 try
@@ -197,6 +199,8 @@ public sealed class PerformancePlugin : BaseUnityPlugin
             InstallOptionalPatch(args, WorldLoadBatches.Argument, WorldLoadBatches.Install, "读档和预测模拟合批");
             if (!args.Contains(PlatformFootprintPreview.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(PlatformFootprintPreview.Install, "平台占地预览");
+            if (!args.Contains(ClipboardBlueprintLoad.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(ClipboardBlueprintLoad.Install, "剪贴板蓝图后台解析");
             try
             {
                 BlueprintAutoCopy.Install(_harmony, Logger);
@@ -237,10 +241,12 @@ public sealed class PerformancePlugin : BaseUnityPlugin
         _benchmark?.CheckDeadline();
         BlueprintAutoCopy.Update();
         BlueprintSelectionLoad.Update();
+        ClipboardBlueprintLoad.Update();
     }
 
     private void OnDestroy()
     {
+        ClipboardBlueprintLoad.Cancel();
         _harmony?.UnpatchSelf();
         _benchmark?.Dispose();
         TimingProbe.Log = null;

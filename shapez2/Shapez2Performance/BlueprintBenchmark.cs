@@ -8,6 +8,7 @@ using BepInEx.Logging;
 using Game.Core.Blueprint;
 using Game.Core.Blueprint.Importer;
 using Game.Core.Coordinates;
+using Game.HUD.BlueprintPlacement;
 using Game.Interaction.EntitiesPlacement;
 using Game.Interaction.EntitiesPlacement.BlueprintPlacement;
 using Game.Placement.Data;
@@ -21,14 +22,17 @@ internal sealed class BlueprintBenchmark
     private const int SettleFrames = 60;
     private readonly bool _verifyEdits = Environment.GetCommandLineArgs().Contains("--mlj-perf-verify-blueprint-edits", StringComparer.Ordinal);
     private readonly bool _asyncPreview = Environment.GetCommandLineArgs().Contains("--mlj-perf-async-blueprint-preview", StringComparer.Ordinal);
+    private readonly bool _clipboardPreview = Environment.GetCommandLineArgs().Contains("--mlj-perf-clipboard-preview", StringComparer.Ordinal);
     private readonly bool _checkPlatformWarning = Environment.GetCommandLineArgs().Contains("--mlj-perf-check-platform-warning", StringComparer.Ordinal);
     internal const string PreviewOnlyArgument = "--mlj-perf-preview-only";
     private readonly bool _previewOnly = Environment.GetCommandLineArgs().Contains(PreviewOnlyArgument, StringComparer.Ordinal);
     private readonly bool _checkDetails = Environment.GetCommandLineArgs().Contains("--mlj-perf-preview-details", StringComparer.Ordinal);
+    private readonly bool _checkConveyorRemoval = Environment.GetCommandLineArgs().Contains("--mlj-perf-check-conveyor-delete", StringComparer.Ordinal);
     private readonly ManualLogSource _log;
     private readonly string _blueprintPath;
     private readonly ScriptedCursor _cursor = new();
     private readonly Stopwatch _timer = new();
+    private readonly Stopwatch _pasteTimer = new();
     private Phase _phase;
     private int _frames;
     private int _initialIslands;
@@ -36,6 +40,8 @@ internal sealed class BlueprintBenchmark
     private HashSet<IslandId>? _originalIslands;
     private int _placedIslands;
     private int _placedBuildings;
+    private int _previousBatchedPaths;
+    private int _previousBatchedBelts;
     private IBlueprintStarter? _starter;
     private MapModel _map = null!;
     private PlayerActionManager _actions = null!;
@@ -44,7 +50,7 @@ internal sealed class BlueprintBenchmark
     private bool _reportedFirstPreview;
 
     private int _expectedDetails;
-    private enum Phase { Start, WaitingForPreview, Preview, PreviewDetails, PreviewResumed, PreviewDone, Place, Placed, Remove, Redo, Redone, Delete, Removed }
+    private enum Phase { Start, ConveyorChecked, WaitingForPreview, Preview, PreviewDetails, PreviewResumed, PreviewDone, Place, Placed, Remove, Redo, Redone, Delete, Removed }
 
     internal BlueprintBenchmark(ManualLogSource log, string blueprintPath)
     {
@@ -63,6 +69,19 @@ internal sealed class BlueprintBenchmark
             case Phase.Start:
                 _map = ReadField<MapModel>(session, "MapModel");
                 _actions = ReadField<PlayerActionManager>(session, "PlayerActions");
+                if (_checkConveyorRemoval)
+                {
+                    AccessTools.MethodDelegate<Action<GameSessionOrchestrator>>(AccessTools.DeclaredMethod(
+                        typeof(GameSessionOrchestrator), "FinalizeLogicUpdate"))(session);
+                    ConveyorRemovalBenchmark.Check(_map, _actions, ReadField<Player>(_actions, "Player"),
+                        ReadField<Simulator>(session, "Simulator"), ReadField<GameMode>(session, "Mode"),
+                        ReadField<ShapeRegistry>(session, "ShapeRegistry").GetItem(ReadField<ShapeIdManager>(session, "ShapeIdManager").Resolve("CuCuCuCu")), _log);
+                    TimingProbe.ReportTick("传送带拆除校验");
+                    Enter(Phase.ConveyorChecked);
+                    break;
+                }
+                goto case Phase.ConveyorChecked;
+            case Phase.ConveyorChecked:
                 _initialIslands = _map.IslandCount;
                 _initialBuildings = _map.BuildingCount;
                 if (_verifyEdits)
@@ -70,13 +89,14 @@ internal sealed class BlueprintBenchmark
                 TimingProbe.ReportTick("放置前");
                 _log.LogInfo($"[blueprint benchmark] 开始采样 {Path.GetFileName(_blueprintPath)}。");
                 StartPreview(session);
-                Enter(_asyncPreview ? Phase.WaitingForPreview : Phase.Preview);
+                Enter(StartPreviewPhase());
                 break;
             case Phase.WaitingForPreview when _runner.TryGetCurrentPlacer(out IEntityPlacer pendingPlacer):
                 if (_frames < 2)
                     throw new InvalidOperationException("大型蓝图没有在后台等待解析。");
+                string source = _clipboardPreview ? "粘贴" : "点选";
+                _log.LogInfo($"[blueprint benchmark] {source}后经过 {_frames} 次游戏更新启用预览，耗时 {ElapsedMilliseconds()} 毫秒。");
                 SetUpCursor(session.Viewport, pendingPlacer);
-                _log.LogInfo($"[blueprint benchmark] 点选后经过 {_frames} 次游戏更新启用预览，耗时 {ElapsedMilliseconds()} 毫秒。");
                 Enter(Phase.Preview);
                 break;
             case Phase.Preview when _cursor.AtConflictAnchor && !_checkedConflict:
@@ -88,7 +108,9 @@ internal sealed class BlueprintBenchmark
                 TimingProbe.ReportTick("平台冲突预览");
                 _log.LogInfo("[blueprint benchmark] 已核对平台冲突标记。");
                 break;
-            case Phase.Preview when _previewOnly && !_reportedFirstPreview && _cursor.PreviewMoves == 1:
+            case Phase.Preview when ((_clipboardPreview || _previewOnly) && !_reportedFirstPreview && _cursor.PreviewMoves == 1):
+                if (_clipboardPreview)
+                    _log.LogInfo($"[blueprint benchmark] 粘贴到首个可用预览耗时 {_pasteTimer.Elapsed.TotalMilliseconds:F2} 毫秒。");
                 TimingProbe.ReportTick("首帧预览");
                 _reportedFirstPreview = true;
                 break;
@@ -183,11 +205,14 @@ internal sealed class BlueprintBenchmark
                 if (targets.Length != _placedIslands - _initialIslands ||
                     !_actions.TryScheduleAction(new ActionModifyIsland(_map, player, new ActionModifyIsland.Payload(targets))))
                     throw new InvalidOperationException("无法提交平台拆除动作。");
+                _previousBatchedPaths = ConveyorPathRemoval.BatchedPaths;
+                _previousBatchedBelts = ConveyorPathRemoval.BatchedBuildings;
                 Enter(Phase.Delete);
                 break;
             case Phase.Delete when _map.IslandCount == _initialIslands && _map.BuildingCount == _initialBuildings:
                 TimingProbe.ReportTick("主动拆除");
                 _log.LogInfo($"[blueprint benchmark] 主动拆除后平台和建筑数量已恢复，用时 {ElapsedMilliseconds()} 毫秒。");
+                _log.LogInfo($"[blueprint benchmark] 批量注销了 {ConveyorPathRemoval.BatchedPaths - _previousBatchedPaths} 条传送带路径，共 {ConveyorPathRemoval.BatchedBuildings - _previousBatchedBelts} 格。");
                 Enter(Phase.Removed);
                 break;
             case Phase.Redo or Phase.Delete when _frames >= SettleFrames:
@@ -214,6 +239,9 @@ internal sealed class BlueprintBenchmark
         _starter = null;
     }
 
+    private Phase StartPreviewPhase() => (_clipboardPreview || _asyncPreview) && !_runner.TryGetCurrentPlacer(out _)
+        ? Phase.WaitingForPreview : Phase.Preview;
+
     private void StartPreview(GameSessionOrchestrator session)
     {
         var library = ReadField<BlueprintLibrary>(session, "BlueprintLibrary");
@@ -221,6 +249,22 @@ internal sealed class BlueprintBenchmark
         object interaction = ReadField<object>(session, "PlayerInteractionOrchestrator");
         _starter = ReadField<IBlueprintStarter>(interaction, "_BlueprintStarter");
         _runner = ReadField<EntityPlacementRunner>(interaction, "EntityPlacementRunner");
+        if (_clipboardPreview)
+        {
+            string text = File.ReadAllText(_blueprintPath).Trim();
+            var history = UnityEngine.Object.FindFirstObjectByType<HUDBlueprintHistory>()
+                ?? throw new InvalidOperationException("游戏未启动蓝图历史 HUD。");
+            var paste = AccessTools.MethodDelegate<Action<HUDBlueprintHistory, string>>(AccessTools.DeclaredMethod(
+                typeof(HUDBlueprintHistory), "HandleBlueprintPaste", new[] { typeof(string) }));
+            _timer.Restart();
+            _pasteTimer.Restart();
+            paste(history, text);
+            _log.LogInfo($"[blueprint benchmark] 粘贴调用返回耗时 {ElapsedMilliseconds()} 毫秒。");
+            TimingProbe.ReportTick("粘贴调用");
+            if (_runner.TryGetCurrentPlacer(out IEntityPlacer pasted))
+                SetUpCursor(session.Viewport, pasted);
+            return;
+        }
         _timer.Restart();
         if (_asyncPreview)
         {

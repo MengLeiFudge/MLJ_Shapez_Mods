@@ -23,6 +23,8 @@ internal static class BlueprintRemoval
     [ThreadStatic] private static Dictionary<SimulationCluster, int>? _firstLiveNodes;
     [ThreadStatic] private static MapLayout? _deletingLayout;
 
+    internal static bool IsBulkRemoval => _firstLiveNodes != null;
+
     internal static void Install(Harmony harmony)
     {
         Type graph = typeof(SimulationGraph);

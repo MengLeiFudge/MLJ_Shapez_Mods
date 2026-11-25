@@ -1,0 +1,181 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
+using System.Threading.Tasks;
+using Game.Core.Blueprint;
+using Game.Core.Blueprint.Importer;
+using Game.Core.Blueprint.Importer.Deserialization;
+using Game.Core.Coordinates;
+using Game.HUD.BlueprintPlacement;
+using HarmonyLib;
+
+namespace Shapez2Performance;
+
+internal static class ClipboardBlueprintLoad
+{
+    internal const string DisableArgument = "--mlj-perf-original-clipboard-paste";
+    private static Request? _pending;
+    private static Request? _working;
+    private static Request? _replay;
+    private static Action<HUDBlueprintHistory, string> _paste = null!;
+    private static Func<HUDPart, Player> _player = null!;
+
+    internal static void Install(Harmony harmony)
+    {
+        var paste = AccessTools.DeclaredMethod(typeof(HUDBlueprintHistory), "HandleBlueprintPaste", new[] { typeof(string) })
+            ?? throw new MissingMethodException(nameof(HUDBlueprintHistory), "HandleBlueprintPaste(string)");
+        _player = AccessTools.MethodDelegate<Func<HUDPart, Player>>(AccessTools.PropertyGetter(typeof(HUDPart), "Player"));
+        Type patch = typeof(ClipboardBlueprintLoad);
+        Type runner = typeof(EntityPlacementRunner);
+        harmony.Patch(paste, prefix: new HarmonyMethod(patch, nameof(QueuePaste)),
+            transpiler: new HarmonyMethod(patch, nameof(UsePreparedImport)));
+        _paste = AccessTools.MethodDelegate<Action<HUDBlueprintHistory, string>>(paste);
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(HUDBlueprintHistory), "OnDispose"), prefix: new HarmonyMethod(patch, nameof(Cancel)));
+        harmony.Patch(AccessTools.DeclaredMethod(runner, nameof(EntityPlacementRunner.StartPlacement),
+            new[] { typeof(IEntityPlacer), typeof(bool), typeof(GridRotation) }), prefix: new HarmonyMethod(patch, nameof(Cancel)));
+        harmony.Patch(AccessTools.DeclaredMethod(runner, nameof(EntityPlacementRunner.StopCurrentPlacement)),
+            prefix: new HarmonyMethod(patch, nameof(Cancel)));
+        harmony.Patch(AccessTools.DeclaredMethod(runner, nameof(EntityPlacementRunner.Update)),
+            prefix: new HarmonyMethod(patch, nameof(CancelOnEscape)));
+    }
+
+    private static bool QueuePaste(HUDBlueprintHistory __instance, string __0, IBlueprintImporter ___BlueprintImporter,
+        IInteractionMode ___InteractionMode, IBlueprintStarter ___BlueprintStarter)
+    {
+        if (_replay != null)
+            return true;
+        Cancel();
+        if (__0.Length < LibraryBlueprintFile.BackgroundLoadBytes || !__0.StartsWith("SHAPEZ2-", StringComparison.Ordinal) ||
+            ___BlueprintImporter.GetType() != typeof(BlueprintImporter) || ___BlueprintImporter.Deserializer.GetType() != typeof(BlueprintDeserializer) ||
+            !___InteractionMode.AllowBlueprints(_player(__instance)))
+            return true;
+
+        BlueprintSelectionLoad.Cancel();
+        ___BlueprintStarter.StopBlueprintPlacement();
+        _pending = new Request(__instance, ___BlueprintImporter, __0);
+        StartPending();
+        return false;
+    }
+
+    internal static void Cancel()
+    {
+        _pending = null;
+        if (_working is { } working)
+            working.Cancelled = true;
+    }
+
+    private static void CancelOnEscape(InputDownstreamContext __0)
+    {
+        if ((_pending != null || _working is { Cancelled: false }) &&
+            (__0.IsActivated("global.cancel") || __0.IsActivated("building-placement.cancel-placement")))
+            Cancel();
+    }
+
+    private static void StartPending()
+    {
+        if (_working != null || _pending is not { } request)
+            return;
+        _pending = null;
+        _working = request;
+        request.Parse = Task.Run(request.Read);
+    }
+
+    internal static void Update()
+    {
+        if (_working is not { Parse.IsCompleted: true } request)
+            return;
+        _working = null;
+        try
+        {
+            request.Parse!.GetAwaiter().GetResult();
+            if (request.Cancelled || request.Owner == null)
+                return;
+            _replay = request;
+            _paste(request.Owner, request.Text);
+        }
+        catch (Exception error)
+        {
+            TimingProbe.Log?.LogWarning($"[blueprint clipboard] 粘贴蓝图失败。{error.GetBaseException().Message}");
+        }
+        finally
+        {
+            _replay = null;
+            StartPending();
+        }
+    }
+
+    private static IEnumerable<CodeInstruction> UsePreparedImport(IEnumerable<CodeInstruction> instructions)
+    {
+        var body = instructions.ToList();
+        MethodInfo import = AccessTools.DeclaredMethod(typeof(IBlueprintImporter), nameof(IBlueprintImporter.TryImport));
+        int index = body.FindIndex(op => op.Calls(import));
+        if (index < 0 || body.Count(op => op.Calls(import)) != 1)
+            throw new InvalidOperationException("找不到游戏内粘贴蓝图的导入调用。");
+        body[index].opcode = OpCodes.Call;
+        body[index].operand = AccessTools.DeclaredMethod(typeof(ClipboardBlueprintLoad), nameof(Import));
+        return body;
+    }
+
+    private static bool Import(IBlueprintImporter importer, string text, out IAnnotatedBlueprint? blueprint, out int version,
+        out BlueprintException? exception)
+    {
+        if (_replay is not { } request || !ReferenceEquals(importer, request.Importer) || !ReferenceEquals(text, request.Text))
+            return importer.TryImport(text, out blueprint, out version, out exception);
+
+        var timer = Stopwatch.StartNew();
+        blueprint = null;
+        version = request.Version;
+        exception = request.Error;
+        if (request.Candidate is not { } candidate || !importer.Migrator.TryMigrate(candidate, out exception) ||
+            !importer.Sanitizer.TrySanitize(candidate, out exception))
+            return false;
+        if (!importer.Deserializer.TryDeserializeMetadata(request.Metadata, out var metadata, out exception))
+            metadata = EmptyBlueprintMetadata.Instance;
+        blueprint = PlatformBlueprintWriter.Write(importer.Writer, candidate, metadata);
+        TimingProbe.Log?.LogInfo($"[blueprint clipboard] 粘贴到生成蓝图 {request.Timer.Elapsed.TotalMilliseconds:F2} 毫秒，后台解析 {request.ReadMilliseconds:F2} 毫秒，主线程生成 {timer.Elapsed.TotalMilliseconds:F2} 毫秒。");
+        return true;
+    }
+
+    private sealed class Request
+    {
+        internal readonly HUDBlueprintHistory Owner;
+        internal readonly IBlueprintImporter Importer;
+        internal readonly string Text;
+        internal readonly Stopwatch Timer = Stopwatch.StartNew();
+        internal Task? Parse;
+        internal bool Cancelled;
+        internal string Metadata = "";
+        internal int Version;
+        internal BlueprintCandidate? Candidate;
+        internal BlueprintException? Error;
+        internal double ReadMilliseconds;
+
+        internal Request(HUDBlueprintHistory owner, IBlueprintImporter importer, string text)
+        {
+            Owner = owner;
+            Importer = importer;
+            Text = text;
+        }
+
+        internal void Read()
+        {
+            var timer = Stopwatch.StartNew();
+            try
+            {
+                if (Importer.Disassembler.TryDisassembleBlueprint(Text, out string content, out Metadata, out Version, out Error))
+                    Candidate = LibraryBlueprintFile.ReadCandidate(Importer.Deserializer, content);
+            }
+            catch (Exception error)
+            {
+                Error = error as BlueprintException ?? new UnexpectedBlueprintException(error);
+            }
+            finally
+            {
+                ReadMilliseconds = timer.Elapsed.TotalMilliseconds;
+            }
+        }
+    }
+}

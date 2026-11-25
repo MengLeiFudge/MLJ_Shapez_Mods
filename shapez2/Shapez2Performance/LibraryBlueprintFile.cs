@@ -119,13 +119,15 @@ internal sealed class LibraryBlueprintFile : IAnnotatedBlueprint, IBlueprint
         if (!_importer.Disassembler.TryDisassembleBlueprint(text, out string content, out metadata, out version, out var error))
             throw error;
         IBlueprintDeserializer deserializer = _importer.Deserializer;
-        return Task.Run(() =>
-        {
-            var candidate = new BlueprintCandidate(new List<IslandCandidateData>(), new List<BuildingCandidateData>(), 0);
-            if (!deserializer.TryDeserialize(content, candidate, out var parseError))
-                throw parseError;
-            return candidate;
-        });
+        return Task.Run(() => ReadCandidate(deserializer, content));
+    }
+
+    internal static BlueprintCandidate ReadCandidate(IBlueprintDeserializer deserializer, string content)
+    {
+        var candidate = new BlueprintCandidate(new List<IslandCandidateData>(), new List<BuildingCandidateData>(), 0);
+        if (!deserializer.TryDeserialize(content, candidate, out var error))
+            throw error;
+        return candidate;
     }
 
     internal IAnnotatedBlueprint AcceptPrepared(BlueprintCandidate candidate, string metadata, int version)

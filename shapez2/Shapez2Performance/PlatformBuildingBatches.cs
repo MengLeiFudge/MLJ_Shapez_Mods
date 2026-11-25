@@ -12,14 +12,22 @@ namespace Shapez2Performance;
 internal static class PlatformBuildingBatches
 {
     internal const string DisableArgument = "--mlj-perf-original-platform-batches";
+    private const string OriginalClusterSplitArgument = "--mlj-perf-original-platform-cluster-split";
     private const int PlatformsPerBatch = 16;
     [ThreadStatic] private static BuildingBatch? _active;
     [ThreadStatic] private static HashSet<SimulationNode>? _openNeighbors;
     private static Action<SimulationGraph, SimulationNode, HashSet<SimulationNode>> _findNeighbors = null!;
     private static Action<SimulationGraph, SimulationNode> _prepareNeighbors = null!;
+    private static Func<SimulationCluster, bool> _hasValidOrder = null!;
+    private static Func<SimulationCluster, bool> _hasValidChunks = null!;
+    private static AccessTools.FieldRef<SimulationGraph, bool> _updateBeforeModification = null!;
+    private static bool _splitClusters;
 
     internal static void Install(Harmony harmony)
     {
+        _splitClusters = !Environment.GetCommandLineArgs().Contains(OriginalClusterSplitArgument, StringComparer.Ordinal);
+        if (_splitClusters)
+            PlatformClusterSplit.Bind();
         Type action = typeof(ActionModifyIsland);
         MethodInfo place = AccessTools.DeclaredMethod(action, "ExecutePlace",
             new[] { typeof(IInteractionMode), typeof(List<ActionModifyIsland.DeletePayload>) })
@@ -44,6 +52,9 @@ internal static class PlatformBuildingBatches
             ?? throw new MissingMethodException(graph.FullName, "FinalizeBunchEditMode");
         _findNeighbors = AccessTools.MethodDelegate<Action<SimulationGraph, SimulationNode, HashSet<SimulationNode>>>(find);
         _prepareNeighbors = AccessTools.MethodDelegate<Action<SimulationGraph, SimulationNode>>(prepare);
+        _hasValidOrder = AccessTools.MethodDelegate<Func<SimulationCluster, bool>>(AccessTools.PropertyGetter(typeof(SimulationCluster), "HasValidUpdateOrder"));
+        _hasValidChunks = AccessTools.MethodDelegate<Func<SimulationCluster, bool>>(AccessTools.PropertyGetter(typeof(SimulationCluster), "HasValidChunks"));
+        _updateBeforeModification = AccessTools.FieldRefAccess<SimulationGraph, bool>("UpdateClustersBeforeModification");
         harmony.Patch(settle, transpiler: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(SkipEmptyNeighborPreparation)));
     }
 
@@ -92,14 +103,31 @@ internal static class PlatformBuildingBatches
 
     private static void PrepareExistingNeighbors(SimulationGraph graph, SimulationNode node)
     {
-        if (_openNeighbors is { } neighbors)
+        if (_openNeighbors is not { } neighbors)
         {
-            _findNeighbors(graph, node, neighbors);
-            if (neighbors.Count == 0)
-                return;
-            neighbors.Clear();
+            _prepareNeighbors(graph, node);
+            return;
         }
-        _prepareNeighbors(graph, node);
+
+        _findNeighbors(graph, node, neighbors);
+        bool needsPreparation = _splitClusters ? PrepareClusters(graph, neighbors) : neighbors.Count != 0;
+        neighbors.Clear();
+        if (needsPreparation)
+            _prepareNeighbors(graph, node);
+    }
+
+    private static bool PrepareClusters(SimulationGraph graph, HashSet<SimulationNode> neighbors)
+    {
+        bool update = _updateBeforeModification(graph);
+        bool needsPreparation = false;
+        foreach (SimulationNode neighbor in neighbors)
+        {
+            PlatformClusterSplit.Prepare(graph, neighbor.Cluster);
+            SimulationCluster cluster = neighbor.Cluster;
+            if (!_hasValidOrder(cluster) || !_hasValidChunks(cluster) || (update && graph.SimulationTime > cluster.ClusterTime))
+                needsPreparation = true;
+        }
+        return needsPreparation;
     }
 
     private static void RestoreState(IMapModel map, IReadOnlyCollection<PlaceBuildingPayload> payload)

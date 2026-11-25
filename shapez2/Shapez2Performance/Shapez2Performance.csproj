@@ -24,6 +24,8 @@
     <Reference Include="Game.Core.Blueprint" HintPath="$(Shapez2ManagedDir)/Game.Core.Blueprint.dll" Private="false" />
     <Reference Include="Game.Core.Blueprint.Exporter" HintPath="$(Shapez2ManagedDir)/Game.Core.Blueprint.Exporter.dll" Private="false" />
     <Reference Include="Game.Core.Blueprint.Importer" HintPath="$(Shapez2ManagedDir)/Game.Core.Blueprint.Importer.dll" Private="false" />
+    <Reference Include="Game.Content" HintPath="$(Shapez2ManagedDir)/Game.Content.dll" Private="false" />
+    <Reference Include="Game.Content.Features" HintPath="$(Shapez2ManagedDir)/Game.Content.Features.dll" Private="false" />
     <Reference Include="Game.Logic" HintPath="$(Shapez2ManagedDir)/Game.Logic.dll" Private="false" />
     <Reference Include="Game.Core.Coordinates" HintPath="$(Shapez2ManagedDir)/Game.Core.Coordinates.dll" Private="false" />
     <Reference Include="Game.Core.Map" HintPath="$(Shapez2ManagedDir)/Game.Core.Map.dll" Private="false" />
