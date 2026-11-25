@@ -22,9 +22,11 @@ internal enum Stage
     PrepareNeighborClusters, ReindexCluster, RecomputeClusterChunks,
     FindConnectableNodes, RecomputeClusterOrder,
     ImportLibraryBlueprint, ParseBlueprintContent, ResolveBlueprintDefinitions,
+    SaveCurrent, SerializeSave, SerializeMap, SaveSimulationUpdate, WriteSaveArchive,
     RemoveMapIsland, RemoveMapBuilding, RemoveLayoutBuilding, NotifyRemovedBuilding,
     UnregisterBuildingSimulation, RemoveSimulationNode, SyncEntityState,
     AddMapBuilding, ValidateBuildingAction, RestoreBuildingActionState,
+    RegisterSignalBuilding, UnregisterSignalBuilding,
 }
 
 internal static class TimingProbe
@@ -51,7 +53,7 @@ internal static class TimingProbe
         {
             __state = new Sample(stage, isRoot: false);
         }
-        else if (stage is Stage.ReadFile or Stage.InitWorld or Stage.InitHud)
+        else if (stage is Stage.ReadFile or Stage.InitWorld or Stage.InitHud or Stage.SaveCurrent or Stage.WriteSaveArchive)
         {
             _active = new Report();
             __state = new Sample(stage, isRoot: true);

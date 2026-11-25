@@ -28,6 +28,7 @@ internal sealed class BlueprintBenchmark
     private readonly bool _previewOnly = Environment.GetCommandLineArgs().Contains(PreviewOnlyArgument, StringComparer.Ordinal);
     private readonly bool _checkDetails = Environment.GetCommandLineArgs().Contains("--mlj-perf-preview-details", StringComparer.Ordinal);
     private readonly bool _checkConveyorRemoval = Environment.GetCommandLineArgs().Contains("--mlj-perf-check-conveyor-delete", StringComparer.Ordinal);
+    private readonly bool _checkSignalRemoval = Environment.GetCommandLineArgs().Contains("--mlj-perf-check-signal-delete", StringComparer.Ordinal);
     private readonly ManualLogSource _log;
     private readonly string _blueprintPath;
     private readonly ScriptedCursor _cursor = new();
@@ -50,7 +51,7 @@ internal sealed class BlueprintBenchmark
     private bool _reportedFirstPreview;
 
     private int _expectedDetails;
-    private enum Phase { Start, ConveyorChecked, WaitingForPreview, Preview, PreviewDetails, PreviewResumed, PreviewDone, Place, Placed, Remove, Redo, Redone, Delete, Removed }
+    private enum Phase { Start, RemovalChecked, WaitingForPreview, Preview, PreviewDetails, PreviewResumed, PreviewDone, Place, Placed, Remove, Redo, Redone, Delete, Removed }
 
     internal BlueprintBenchmark(ManualLogSource log, string blueprintPath)
     {
@@ -69,19 +70,28 @@ internal sealed class BlueprintBenchmark
             case Phase.Start:
                 _map = ReadField<MapModel>(session, "MapModel");
                 _actions = ReadField<PlayerActionManager>(session, "PlayerActions");
-                if (_checkConveyorRemoval)
+                if (_checkConveyorRemoval || _checkSignalRemoval)
                 {
                     AccessTools.MethodDelegate<Action<GameSessionOrchestrator>>(AccessTools.DeclaredMethod(
                         typeof(GameSessionOrchestrator), "FinalizeLogicUpdate"))(session);
-                    ConveyorRemovalBenchmark.Check(_map, _actions, ReadField<Player>(_actions, "Player"),
-                        ReadField<Simulator>(session, "Simulator"), ReadField<GameMode>(session, "Mode"),
-                        ReadField<ShapeRegistry>(session, "ShapeRegistry").GetItem(ReadField<ShapeIdManager>(session, "ShapeIdManager").Resolve("CuCuCuCu")), _log);
-                    TimingProbe.ReportTick("传送带拆除校验");
-                    Enter(Phase.ConveyorChecked);
+                    var simulator = ReadField<Simulator>(session, "Simulator");
+                    var mode = ReadField<GameMode>(session, "Mode");
+                    if (_checkConveyorRemoval)
+                    {
+                        ConveyorRemovalBenchmark.Check(_map, _actions, ReadField<Player>(_actions, "Player"), simulator, mode,
+                            ReadField<ShapeRegistry>(session, "ShapeRegistry").GetItem(ReadField<ShapeIdManager>(session, "ShapeIdManager").Resolve("CuCuCuCu")), _log);
+                        TimingProbe.ReportTick("传送带拆除校验");
+                    }
+                    if (_checkSignalRemoval)
+                    {
+                        SignalRemovalBenchmark.Check(_map, simulator, mode, _log);
+                        TimingProbe.ReportTick("信号线路拆除校验");
+                    }
+                    Enter(Phase.RemovalChecked);
                     break;
                 }
-                goto case Phase.ConveyorChecked;
-            case Phase.ConveyorChecked:
+                goto case Phase.RemovalChecked;
+            case Phase.RemovalChecked:
                 _initialIslands = _map.IslandCount;
                 _initialBuildings = _map.BuildingCount;
                 if (_verifyEdits)

@@ -16,18 +16,22 @@ internal sealed class LoadBenchmark : IDisposable
     private const string BlueprintArgument = "--mlj-perf-blueprint=";
     private const string LibraryArgument = "--mlj-perf-blueprint-library=";
     private const string StayArgument = "--mlj-perf-stay";
+    private const string SaveCheckArgument = "--mlj-perf-save-check";
     private const int MenuSettleFrames = 30;
     private const int SessionFrames = 300;
     private const int TransitionTimeoutSeconds = 300;
     private static LoadBenchmark? _active;
 
-    private enum Phase { Menu, Loading, Sampling, Blueprint, Returning, Complete }
+    private enum Phase { Menu, Loading, Sampling, Blueprint, Saving, Returning, Complete }
 
     private readonly ManualLogSource _log;
     private readonly List<string> _savePaths;
     private readonly Queue<string> _blueprintPaths;
     private BlueprintBenchmark? _blueprint;
     private readonly bool _stayInLastSession;
+    private readonly bool _saveCheck = Environment.GetCommandLineArgs().Contains(SaveCheckArgument, StringComparer.Ordinal);
+    private int _savedIslands;
+    private int _savedBuildings;
     private string? _removedSave;
     private readonly Stopwatch _timer = Stopwatch.StartNew();
     private Phase _phase;
@@ -71,6 +75,9 @@ internal sealed class LoadBenchmark : IDisposable
                 throw new ArgumentException("蓝图采样需要一个 .spz2 存档副本和有效的 .spz2bp 蓝图文件。");
             if (blueprintPaths.Length > 1 && !Environment.GetCommandLineArgs().Contains(BlueprintBenchmark.PreviewOnlyArgument, StringComparer.Ordinal))
                 throw new ArgumentException("测多个蓝图时需启用近景预览采样。");
+            if (Environment.GetCommandLineArgs().Contains(SaveCheckArgument, StringComparer.Ordinal) &&
+                (paths.Length != 1 || blueprintPaths.Length != 0))
+                throw new ArgumentException("保存采样只接受一个 .spz2 存档副本。");
 
             Type menu = typeof(MainMenuOrchestrator);
             Type session = typeof(GameSessionOrchestrator);
@@ -148,6 +155,11 @@ internal sealed class LoadBenchmark : IDisposable
         {
             string seconds = _timer.Elapsed.TotalSeconds.ToString("F3", CultureInfo.InvariantCulture);
             var map = Traverse.Create(session).Field("MapModel").GetValue<MapModel>();
+            if (_saveCheck && _index > 0 && (map.IslandCount != _savedIslands || map.BuildingCount != _savedBuildings))
+            {
+                Stop("重读后的平台或建筑数量与保存前不符。");
+                return;
+            }
             _log.LogInfo($"[load benchmark {_index + 1}] 首次游戏更新 {seconds} 秒。平台 {map.IslandCount}，建筑 {map.BuildingCount}。");
             _sessionFrames = 0;
             _phase = Phase.Sampling;
@@ -186,6 +198,12 @@ internal sealed class LoadBenchmark : IDisposable
             return;
         }
 
+        if (_phase == Phase.Saving)
+        {
+            CheckSavedFiles(session, navigator, uid);
+            return;
+        }
+
         if (_phase != Phase.Sampling || ++_sessionFrames < SessionFrames)
             return;
 
@@ -204,7 +222,39 @@ internal sealed class LoadBenchmark : IDisposable
             }
         }
 
-        if (_blueprint != null && _index == 0)
+        if (_saveCheck && _index == 0)
+        {
+            var map = Traverse.Create(session).Field("MapModel").GetValue<MapModel>();
+            _savedIslands = map.IslandCount;
+            _savedBuildings = map.BuildingCount;
+            _timer.Restart();
+            if (!session.TrySaveCurrentAsync())
+            {
+                Stop("手动保存失败。");
+                return;
+            }
+            _log.LogInfo($"[save benchmark] 手动保存提交 {_timer.Elapsed.TotalMilliseconds:F2} 毫秒。");
+            TimingProbe.ReportTick("手动保存");
+            _phase = Phase.Saving;
+        }
+        else if (_saveCheck && _index == _savePaths.Count - 1)
+        {
+            _phase = Phase.Complete;
+            _timer.Restart();
+            if (!session.TrySaveCurrentAsync())
+            {
+                Stop("退出前保存提交失败。");
+                return;
+            }
+            TimingProbe.ReportTick("退出前保存");
+            _log.LogInfo($"[save benchmark] 两个存档均已重读，退出前保存提交 {_timer.Elapsed.TotalMilliseconds:F2} 毫秒，会话 {uid}。");
+            var menu = UnityEngine.Object.FindFirstObjectByType<HUDPauseMenu>(UnityEngine.FindObjectsInactive.Include);
+            if (menu != null)
+                AccessTools.MethodDelegate<Action<HUDPauseMenu>>(AccessTools.DeclaredMethod(typeof(HUDPauseMenu), "StartReturnToDesktop"))(menu);
+            else
+                Stop("找不到退出游戏的暂停菜单。");
+        }
+        else if (_blueprint != null && _index == 0)
         {
             _phase = Phase.Blueprint;
             _timer.Restart();
@@ -219,6 +269,34 @@ internal sealed class LoadBenchmark : IDisposable
         else
         {
             ReturnToMenu(navigator);
+        }
+    }
+
+    private void CheckSavedFiles(GameSessionOrchestrator session, IGameFlowNavigator navigator, string uid)
+    {
+        try
+        {
+            var savegames = Traverse.Create(session).Field("SavegamesManager").GetValue<SavegameManager>();
+            string? manualSave = savegames.FindMostRecentSavegameEntryByUid(uid)?.FullPath;
+            if (manualSave == null)
+                return;
+
+            _log.LogInfo($"[save benchmark] 手动保存落盘 {_timer.Elapsed.TotalMilliseconds:F2} 毫秒，{new FileInfo(manualSave).Length} 字节。{manualSave}");
+            _timer.Restart();
+            if (!session.TrySaveCurrentSync())
+                throw new IOException("同步保存失败。");
+            string? syncSave = savegames.FindMostRecentSavegameEntryByUid(uid)?.FullPath;
+            if (syncSave == null || syncSave == manualSave)
+                throw new IOException("未找到同步保存所写的快照。");
+            _log.LogInfo($"[save benchmark] 同步保存完成 {_timer.Elapsed.TotalMilliseconds:F2} 毫秒，{new FileInfo(syncSave).Length} 字节。{syncSave}");
+            TimingProbe.ReportTick("同步保存");
+            _savePaths.Add(manualSave);
+            _savePaths.Add(syncSave);
+            ReturnToMenu(navigator);
+        }
+        catch (Exception error)
+        {
+            Stop(error.GetBaseException().Message);
         }
     }
 

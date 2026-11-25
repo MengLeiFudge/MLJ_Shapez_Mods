@@ -13,6 +13,7 @@ internal static class PlatformBuildingBatches
 {
     internal const string DisableArgument = "--mlj-perf-original-platform-batches";
     private const string OriginalClusterSplitArgument = "--mlj-perf-original-platform-cluster-split";
+    internal const string OriginalBuildingRestoreArgument = "--mlj-perf-original-building-restore";
     private const int PlatformsPerBatch = 16;
     [ThreadStatic] private static BuildingBatch? _active;
     [ThreadStatic] private static HashSet<SimulationNode>? _openNeighbors;
@@ -42,6 +43,9 @@ internal static class PlatformBuildingBatches
         MethodInfo state = AccessTools.DeclaredMethod(action, "PreparePlacePayloadWithIslandId")
             ?? throw new MissingMethodException(action.FullName, "PreparePlacePayloadWithIslandId");
         harmony.Patch(state, prefix: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(CollectStates)));
+        if (!Environment.GetCommandLineArgs().Contains(OriginalBuildingRestoreArgument, StringComparer.Ordinal))
+            harmony.Patch(AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), nameof(ActionModifyBuildings.ApplySerializedState)),
+                prefix: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(HasStateToRestore)));
 
         Type graph = typeof(SimulationGraph);
         MethodInfo find = AccessTools.DeclaredMethod(graph, "FindConnectableNodes")
@@ -134,6 +138,16 @@ internal static class PlatformBuildingBatches
     {
         _active?.Flush();
         ActionModifyBuildings.ApplySerializedState(map, payload);
+    }
+
+    private static bool HasStateToRestore(IReadOnlyCollection<PlaceBuildingPayload> __1)
+    {
+        if (_active == null)
+            return true;
+        foreach (PlaceBuildingPayload building in __1)
+            if (building.SerializedState != null)
+                return true;
+        return false;
     }
 
     private static bool CollectStates(ActionModifyIsland __instance, IEnumerable<PlaceBuildingPayload> __0, IslandId __1,

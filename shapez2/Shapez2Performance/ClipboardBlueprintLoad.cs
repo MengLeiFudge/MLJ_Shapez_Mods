@@ -17,6 +17,9 @@ namespace Shapez2Performance;
 internal static class ClipboardBlueprintLoad
 {
     internal const string DisableArgument = "--mlj-perf-original-clipboard-paste";
+    private const string DisableCacheArgument = "--mlj-perf-no-clipboard-cache";
+    private static (HUDBlueprintHistory Owner, IBlueprintImporter Importer, string Text, AnnotatedIslandBlueprint Blueprint, int Version)? _lastPaste;
+    private static bool _cacheEnabled;
     private static Request? _pending;
     private static Request? _working;
     private static Request? _replay;
@@ -25,6 +28,7 @@ internal static class ClipboardBlueprintLoad
 
     internal static void Install(Harmony harmony)
     {
+        _cacheEnabled = !Environment.GetCommandLineArgs().Contains(DisableCacheArgument, StringComparer.Ordinal);
         var paste = AccessTools.DeclaredMethod(typeof(HUDBlueprintHistory), "HandleBlueprintPaste", new[] { typeof(string) })
             ?? throw new MissingMethodException(nameof(HUDBlueprintHistory), "HandleBlueprintPaste(string)");
         _player = AccessTools.MethodDelegate<Func<HUDPart, Player>>(AccessTools.PropertyGetter(typeof(HUDPart), "Player"));
@@ -33,7 +37,7 @@ internal static class ClipboardBlueprintLoad
         harmony.Patch(paste, prefix: new HarmonyMethod(patch, nameof(QueuePaste)),
             transpiler: new HarmonyMethod(patch, nameof(UsePreparedImport)));
         _paste = AccessTools.MethodDelegate<Action<HUDBlueprintHistory, string>>(paste);
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(HUDBlueprintHistory), "OnDispose"), prefix: new HarmonyMethod(patch, nameof(Cancel)));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(HUDBlueprintHistory), "OnDispose"), prefix: new HarmonyMethod(patch, nameof(Release)));
         harmony.Patch(AccessTools.DeclaredMethod(runner, nameof(EntityPlacementRunner.StartPlacement),
             new[] { typeof(IEntityPlacer), typeof(bool), typeof(GridRotation) }), prefix: new HarmonyMethod(patch, nameof(Cancel)));
         harmony.Patch(AccessTools.DeclaredMethod(runner, nameof(EntityPlacementRunner.StopCurrentPlacement)),
@@ -53,6 +57,13 @@ internal static class ClipboardBlueprintLoad
             !___InteractionMode.AllowBlueprints(_player(__instance)))
             return true;
 
+        if (_lastPaste is { } cached && ReferenceEquals(cached.Owner, __instance) &&
+            ReferenceEquals(cached.Importer, ___BlueprintImporter) && string.Equals(cached.Text, __0, StringComparison.Ordinal))
+        {
+            BlueprintSelectionLoad.Cancel();
+            return true;
+        }
+
         BlueprintSelectionLoad.Cancel();
         ___BlueprintStarter.StopBlueprintPlacement();
         _pending = new Request(__instance, ___BlueprintImporter, __0);
@@ -65,6 +76,12 @@ internal static class ClipboardBlueprintLoad
         _pending = null;
         if (_working is { } working)
             working.Cancelled = true;
+    }
+
+    internal static void Release()
+    {
+        Cancel();
+        _lastPaste = null;
     }
 
     private static void CancelOnEscape(InputDownstreamContext __0)
@@ -122,6 +139,14 @@ internal static class ClipboardBlueprintLoad
     private static bool Import(IBlueprintImporter importer, string text, out IAnnotatedBlueprint? blueprint, out int version,
         out BlueprintException? exception)
     {
+        if (_lastPaste is { } cached && ReferenceEquals(cached.Importer, importer) && string.Equals(cached.Text, text, StringComparison.Ordinal))
+        {
+            blueprint = cached.Blueprint;
+            version = cached.Version;
+            exception = null;
+            return true;
+        }
+
         if (_replay is not { } request || !ReferenceEquals(importer, request.Importer) || !ReferenceEquals(text, request.Text))
             return importer.TryImport(text, out blueprint, out version, out exception);
 
@@ -135,6 +160,8 @@ internal static class ClipboardBlueprintLoad
         if (!importer.Deserializer.TryDeserializeMetadata(request.Metadata, out var metadata, out exception))
             metadata = EmptyBlueprintMetadata.Instance;
         blueprint = PlatformBlueprintWriter.Write(importer.Writer, candidate, metadata);
+        if (_cacheEnabled && exception == null && blueprint is AnnotatedIslandBlueprint platformBlueprint)
+            _lastPaste = (request.Owner, importer, text, platformBlueprint, version);
         TimingProbe.Log?.LogInfo($"[blueprint clipboard] 粘贴到生成蓝图 {request.Timer.Elapsed.TotalMilliseconds:F2} 毫秒，后台解析 {request.ReadMilliseconds:F2} 毫秒，主线程生成 {timer.Elapsed.TotalMilliseconds:F2} 毫秒。");
         return true;
     }

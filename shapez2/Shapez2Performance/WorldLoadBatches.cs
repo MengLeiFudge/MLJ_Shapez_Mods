@@ -11,7 +11,7 @@ namespace Shapez2Performance;
 
 internal static class WorldLoadBatches
 {
-    internal const string Argument = "--mlj-perf-load-batches";
+    internal const string DisableArgument = "--mlj-perf-original-load-batches";
     private const int GroupSize = 16;
     [ThreadStatic] private static RestoreBatch? _restore;
     [ThreadStatic] private static PredictionBatch? _prediction;

@@ -24,6 +24,11 @@ public sealed class PerformancePlugin : BaseUnityPlugin
     {
         (Stage.ReadFile, "SaveFileAccessor, SPZGameAssembly", "Read", 2),
         (Stage.InflateZip, "SaveFileAccessor, SPZGameAssembly", "ReadBlobsFromZipStream", 2),
+        (Stage.SaveCurrent, Session, "TrySaveCurrent", 1),
+        (Stage.SerializeSave, "SavegameSerializer, SPZGameAssembly", "SerializeSavegame", 5),
+        (Stage.SerializeMap, "MapSerializer, SPZGameAssembly", "Serialize", 2),
+        (Stage.SaveSimulationUpdate, "Simulator, Game.Core.Map.Simulation", "SynchronousUpdate", 3),
+        (Stage.WriteSaveArchive, "SaveFileAccessor, SPZGameAssembly", "WriteToStream", 2),
         (Stage.InitWorld, Session, "Init_3_SavegameAndMode", 3),
         (Stage.RestoreSave, Session, "Init_3_1_ExistingSavegame", 3),
         (Stage.LoadGameMode, "SavegameSerializationUtils, SPZGameAssembly", "Load", 14),
@@ -74,6 +79,8 @@ public sealed class PerformancePlugin : BaseUnityPlugin
         (Stage.AddMapBuilding, "Map, Game.Core.Map", "CreateBuilding", 4),
         (Stage.ValidateBuildingAction, "ActionModifyBuildings, SPZGameAssembly", "IsPossible", 1),
         (Stage.RestoreBuildingActionState, "ActionModifyBuildings, SPZGameAssembly", "ApplySerializedState", 2),
+        (Stage.RegisterSignalBuilding, "SignalNetworkSystem, Game.Content", "BuildingWasAdded", 2),
+        (Stage.UnregisterSignalBuilding, "SignalNetworkSystem, Game.Content", "BuildingWillBeRemoved", 2),
     };
 
     private Harmony? _harmony;
@@ -196,7 +203,11 @@ public sealed class PerformancePlugin : BaseUnityPlugin
                     Logger.LogError($"批量编辑渲染缓存优化未能启用。{e.GetBaseException().Message}");
                 }
             }
-            InstallOptionalPatch(args, WorldLoadBatches.Argument, WorldLoadBatches.Install, "读档和预测模拟合批");
+            if (!args.Contains(SaveCompression.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(SaveCompression.Install, "存档快速压缩");
+            InstallPatch(PendingSaveOnExit.Install, "退出时等待已提交的保存");
+            if (!args.Contains(WorldLoadBatches.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(WorldLoadBatches.Install, "读档和预测模拟合批");
             if (!args.Contains(PlatformFootprintPreview.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(PlatformFootprintPreview.Install, "平台占地预览");
             if (!args.Contains(ClipboardBlueprintLoad.DisableArgument, StringComparer.Ordinal))
@@ -209,16 +220,12 @@ public sealed class PerformancePlugin : BaseUnityPlugin
             {
                 Logger.LogError($"蓝图自动复制优化未能启用。{e.GetBaseException().Message}");
             }
+            if (!args.Contains(SignalBuildingChanges.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(SignalBuildingChanges.Install, "信号网络建筑过滤");
             if (!args.Contains(PlatformBuildingBatches.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(PlatformBuildingBatches.Install, "平台建筑合批");
         }
         _benchmark = LoadBenchmark.TryStart(_harmony, Logger);
-    }
-
-    private void InstallOptionalPatch(string[] args, string argument, Action<Harmony> install, string name)
-    {
-        if (args.Contains(argument, StringComparer.Ordinal))
-            InstallPatch(install, name);
     }
 
     private void InstallPatch(Action<Harmony> install, string name)
@@ -246,7 +253,8 @@ public sealed class PerformancePlugin : BaseUnityPlugin
 
     private void OnDestroy()
     {
-        ClipboardBlueprintLoad.Cancel();
+        ClipboardBlueprintLoad.Release();
+        PendingSaveOnExit.Uninstall();
         _harmony?.UnpatchSelf();
         _benchmark?.Dispose();
         TimingProbe.Log = null;
