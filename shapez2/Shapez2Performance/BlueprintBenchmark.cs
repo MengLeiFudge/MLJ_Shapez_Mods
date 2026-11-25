@@ -9,6 +9,7 @@ using Game.Core.Blueprint;
 using Game.Core.Blueprint.Importer;
 using Game.Core.Coordinates;
 using Game.Interaction.EntitiesPlacement;
+using Game.Interaction.EntitiesPlacement.BlueprintPlacement;
 using Game.Placement.Data;
 using Game.Placement.Processing;
 using HarmonyLib;
@@ -20,6 +21,7 @@ internal sealed class BlueprintBenchmark
     private const int SettleFrames = 60;
     private readonly bool _verifyEdits = Environment.GetCommandLineArgs().Contains("--mlj-perf-verify-blueprint-edits", StringComparer.Ordinal);
     private readonly bool _asyncPreview = Environment.GetCommandLineArgs().Contains("--mlj-perf-async-blueprint-preview", StringComparer.Ordinal);
+    private readonly bool _checkPlatformWarning = Environment.GetCommandLineArgs().Contains("--mlj-perf-check-platform-warning", StringComparer.Ordinal);
     private readonly ManualLogSource _log;
     private readonly string _blueprintPath;
     private readonly ScriptedCursor _cursor = new();
@@ -194,6 +196,8 @@ internal sealed class BlueprintBenchmark
         if (placer is not ModularEntityPlacer<FlatPlacementData> modular ||
             _runner.CurrentBlueprintOrDefault() is not AnnotatedIslandBlueprint islands)
             throw new InvalidOperationException("本次采样需要平台蓝图。");
+        if (_checkPlatformWarning)
+            CheckPlatformWarning(islands.IslandBlueprint);
         if (PlatformFootprintPreview.Enabled && _map.TryGetIsland(GlobalChunkCoordinate.Origin, out _))
         {
             IslandBlueprint.Entry first = islands.IslandBlueprint.Entries[0];
@@ -206,6 +210,45 @@ internal sealed class BlueprintBenchmark
         modular.RemoveTracker<MousePlacementTracker<GlobalChunkCoordinate>>();
         modular.RemoveTracker<CompletePlacementTracker>();
         modular.AddTrackerAtEnd(_cursor);
+    }
+
+    private void CheckPlatformWarning(IslandBlueprint sample)
+    {
+        var layers = ReadField<IViewportLayersController>(_starter!, "ViewportLayersController");
+        var mode = ReadField<IInteractionMode>(_starter!, "InteractionMode");
+        var player = ReadField<Player>(_starter!, "Player");
+        var island = sample.Entries.First(entry => entry.BuildingBlueprint is { BuildingCount: > 0 });
+        var building = island.BuildingBlueprint.Entries[0];
+        var aboveLimit = new TileVector(0, 0, (short)(layers.MaxBuildingLayer + 1));
+        var blocked = new BuildingBlueprint(new[] { new BuildingBlueprint.Entry(building.Definition, aboveLimit, building.Rotation, building.AdditionalConfigData) });
+        var origin = GlobalChunkCoordinate.Origin;
+        var tiles = island.Definition.Layout.GetChunkPositions();
+        var offset = new ChunkVector(tiles.Max(tile => tile.x) - tiles.Min(tile => tile.x) + 1, 0, 0);
+        var blueprint = new IslandBlueprint(new[]
+        {
+            new IslandBlueprint.Entry(island.Definition, default, GridRotation.NoRotate, island.Configuration, blocked),
+            new IslandBlueprint.Entry(island.Definition, offset, GridRotation.NoRotate, island.Configuration, null),
+        });
+        var copy = new ChunkVector(blueprint.Dimensions.x, 0, 0);
+        var input = new BlueprintPlacementInput<GlobalChunkCoordinate>(GridRotation.NoRotate, false) { StartPosition = origin, EndPosition = origin + copy };
+        var holder = new PlacementInputHolder(input);
+        var computer = new BlueprintBuildingStaticAllowabilityCacheComputer(layers, mode, player);
+        using var data = new FlatPlacementData(ReadField<Core.Logging.ILogger>(_map, "Logger"));
+        data.AdditionalData.AttachData(computer.ComputeData(blueprint));
+        var positions = new[] { origin, origin + offset, origin + copy, origin + copy + offset, origin + copy + copy };
+        for (int i = 0; i < positions.Length; i++)
+        {
+            var transform = new GlobalChunkTransform(positions[i], GridRotation.NoRotate);
+            var descriptor = new IslandDescriptor(island.Definition, in transform, null!, null!);
+            data.AddIslandPlacement(new IslandPlacement(descriptor, PlacementAllowability.ValidPlacement, i));
+        }
+        var drawer = new PlacementIslandsDrawer(_map.Layout, null!);
+        drawer.SetNewPlacementData(data, holder);
+        var colors = ReadField<List<IslandPreviewRenderData>>(drawer, "DrawData").ToDictionary(entry => entry.Transform.Position, entry => entry.PlacementAllowability);
+        if (positions.Where((_, i) => (colors[positions[i]] == PlacementAllowability.InvalidPlacement) != (i is 0 or 2)).Any() ||
+            data.Islands.Any(entry => !entry.PlacementAllowability.WillBePlaced()))
+            throw new InvalidOperationException("超层建筑的提示没有只标红蓝图副本中受影响的平台。");
+        _log.LogInfo("[blueprint benchmark] 已核对超层建筑会标红两个副本中的对应平台，不改变平台的实际放置判定。");
     }
 
     private void CheckConfirmation(PlacementInputHolder input, IPlacementData data, bool hasPreview)
