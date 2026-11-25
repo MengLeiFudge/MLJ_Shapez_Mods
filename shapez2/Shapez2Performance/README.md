@@ -46,7 +46,7 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release '-p
 
 加 `--mlj-perf-check-platform-warning` 可核对预览颜色。采样器从样本取平台和建筑，在内存中构造两个副本，只有含超层建筑的平台会标红，实际放置判定保持有效。
 
-加 `--mlj-perf-preview-only` 可让相机对准第一个有建筑的平台，分别记录首帧和三个落点的近景预览。可重复传入 `--mlj-perf-blueprint` 比较多个蓝图或重复采样。追加 `--mlj-perf-preview-details` 可采样停稳后出现建筑细节、再次移动时收起细节。用 `--mlj-perf-original-platform-preview` 可在同一相机条件下测原版建筑细节。
+加 `--mlj-perf-preview-only` 可让相机对准第一个有建筑的平台，分别记录首帧和三个落点的近景预览。可重复传入 `--mlj-perf-blueprint` 比较多个蓝图或重复采样。追加 `--mlj-perf-preview-details` 可核对停稳后显示细节、原地刷新时持续显示、再次移动时收起细节。用 `--mlj-perf-original-platform-preview` 可在同一相机条件下测原版建筑细节。
 
 加 `--mlj-perf-verify-blueprint-edits` 会在撤销后重做放置，再调用游戏的拆除动作。加 `--mlj-perf-edit-details` 可记录建筑建造、占用格清理、模拟对象注销、信号网络、模型事件和状态读写的耗时。
 
@@ -80,6 +80,8 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release '-p
 | 信号线路更新 | 1.2.0-rc3 默认启用。无信号端口的建筑跳过线路更新。拆线时只从确有邻接的端口开始搜索。线路占用区块在改变时刷新。加 `--mlj-perf-original-signal-building-changes` 可单独对照 |
 
 平台预览标红可能表示平台本身放不了，也可能表示平台能放但会缺建筑。未解锁的平台类型、放在未解锁世界层数的平台及占地冲突沿用原版判定。平台内有建筑超层或未解锁时，轻量预览将对应平台标红，确认时放下合规的平台和建筑。科技检查结果复用，研究进度变化时刷新。占地冲突随落点或地图布局变化重新判断。
+
+近景细节在落点、旋转或镜像变化时重新等待停稳。原地刷新放置判定时继续显示细节。旧平台蓝图缺少火车卸货站或转运站的筛选配置时，预览与落地使用该站的游戏默认配置，已有的筛选设置照常读取。
 
 戴森球首次打开蓝图库时枚举当前目录，显示条目时读取文件头，查看或粘贴才读取全文。Shapez 2 的 `.spz2bp` v5 把图标放在文件末尾的独立元数据段。目录列表从文件名取标题，从文件头取版本，并跳到末尾读图标。v4 及更早格式在正文中保存图标，列表先显示通用图标，导入后更新。保存和移动对话框需要完整目录树时只枚举路径。刷新按钮重新枚举根目录和绑定路径。
 

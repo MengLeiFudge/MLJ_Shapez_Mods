@@ -51,7 +51,7 @@ internal sealed class BlueprintBenchmark
     private bool _reportedFirstPreview;
 
     private int _expectedDetails;
-    private enum Phase { Start, RemovalChecked, WaitingForPreview, Preview, PreviewDetails, PreviewResumed, PreviewDone, Place, Placed, Remove, Redo, Redone, Delete, Removed }
+    private enum Phase { Start, RemovalChecked, WaitingForPreview, Preview, PreviewDetails, PreviewRefreshed, PreviewResumed, PreviewDone, Place, Placed, Remove, Redo, Redone, Delete, Removed }
 
     internal BlueprintBenchmark(ManualLogSource log, string blueprintPath)
     {
@@ -155,6 +155,16 @@ internal sealed class BlueprintBenchmark
                     throw new InvalidOperationException($"停稳后绘制了 {drawn} 座建筑，预期 {_expectedDetails} 座。");
                 _log.LogInfo($"[blueprint benchmark] 停稳后绘制了 {drawn} 座建筑。");
                 TimingProbe.ReportTick("停稳细节预览");
+                _cursor.RefreshPreview = true;
+                Enter(Phase.PreviewRefreshed);
+                break;
+            case Phase.PreviewRefreshed:
+                if (_cursor.DetailSample!.DrawnBuildings != _expectedDetails)
+                    throw new InvalidOperationException("落点未变时，预览刷新导致建筑细节消失。");
+                if (_frames < 4)
+                    break;
+                _cursor.RefreshPreview = false;
+                _log.LogInfo("[blueprint benchmark] 原地刷新四次，建筑细节持续显示。");
                 _cursor.ResumeMoving = true;
                 Enter(Phase.PreviewResumed);
                 break;
@@ -435,6 +445,7 @@ internal sealed class BlueprintBenchmark
         internal bool ConfirmRequested { get; set; }
         internal ChunkVector DetailOffset { get; set; }
         internal PlatformDetailPreview.PreviewSample? DetailSample { get; set; }
+        internal bool RefreshPreview { get; set; }
         internal bool ResumeMoving { get; set; }
         private bool _confirmed;
 
@@ -449,7 +460,7 @@ internal sealed class BlueprintBenchmark
             if (DetailSample != null)
                 DetailSample.Cursor = anchor + DetailOffset;
             bool confirm = ConfirmRequested && !_confirmed;
-            inputUpdated = !input.StartedPlacement || !input.StartPosition.Equals(anchor) || !input.EndPosition.Equals(anchor) || confirm;
+            inputUpdated = RefreshPreview || !input.StartedPlacement || !input.StartPosition.Equals(anchor) || !input.EndPosition.Equals(anchor) || confirm;
             if (!AtConflictAnchor)
                 PreviewMoves = Math.Max(PreviewMoves, position + 1);
             input.StartPosition = anchor;

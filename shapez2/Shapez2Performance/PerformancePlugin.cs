@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace Shapez2Performance;
 
-[BepInPlugin(PluginId, "Shapez 2 Performance", "0.2.0")]
+[BepInPlugin(PluginId, "Shapez 2 Performance", "0.2.1")]
 public sealed class PerformancePlugin : BaseUnityPlugin
 {
     private const string PluginId = "mlj.shapez2.performance";
@@ -208,6 +208,7 @@ public sealed class PerformancePlugin : BaseUnityPlugin
             InstallPatch(PendingSaveOnExit.Install, "退出时等待已提交的保存");
             if (!args.Contains(WorldLoadBatches.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(WorldLoadBatches.Install, "读档和预测模拟合批");
+            InstallPatch(TrainBlueprintConfiguration.Install, "蓝图车站默认配置修复");
             if (!args.Contains(PlatformFootprintPreview.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(PlatformFootprintPreview.Install, "平台占地预览");
             if (!args.Contains(ClipboardBlueprintLoad.DisableArgument, StringComparer.Ordinal))

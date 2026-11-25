@@ -63,6 +63,7 @@ internal static class PlatformDetailPreview
         private IFlatPlacementData _layout = null!;
         private BlueprintPlacementInput<GlobalChunkCoordinate> _input = null!;
         private PlatformFootprintPreview.PlatformBlueprintData _blueprint = null!;
+        private (GlobalChunkCoordinate Start, GlobalChunkCoordinate End, GridRotation Rotation, bool MirrorPrimary, bool MirrorSecondary) _pose;
         private long _placementCount;
         private bool _compact;
         private bool _ready;
@@ -73,13 +74,18 @@ internal static class PlatformDetailPreview
         internal void SetPlacement(IFlatPlacementData layout, BlueprintPlacementInput<GlobalChunkCoordinate> input,
             PlatformFootprintPreview.PlatformBlueprintData blueprint, int copies)
         {
+            var pose = (input.StartPosition, input.EndPosition, input.Rotation, input.MirroredAcrossPrimaryAxis, input.MirroredAcrossSecondaryAxis);
+            if (!ReferenceEquals(_blueprint, blueprint) || !_pose.Equals(pose))
+            {
+                _pose = pose;
+                _quietSince = Stopwatch.GetTimestamp();
+            }
             _layout = layout;
             _input = input;
             _blueprint = blueprint;
             _placementCount = (long)blueprint.Blueprint.Entries.Length * copies;
             _compact = copies == 1 && _placementCount <= CompactPlatforms && blueprint.Blueprint.BuildingCount <= CompactBuildings;
             _ready = false;
-            _quietSince = Stopwatch.GetTimestamp();
         }
 
         internal void Draw(FrameDrawOptions options)
