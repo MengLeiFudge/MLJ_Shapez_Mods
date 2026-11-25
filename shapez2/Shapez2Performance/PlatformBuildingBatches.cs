@@ -27,6 +27,9 @@ internal static class PlatformBuildingBatches
             new[] { typeof(IInteractionMode), typeof(IReadOnlyList<PlaceBuildingPayload>), typeof(int).MakeByRefType() })
             ?? throw new MissingMethodException(action.FullName, "TryPlaceBuildings");
         harmony.Patch(child, prefix: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(BeginChild)));
+        MethodInfo state = AccessTools.DeclaredMethod(action, "PreparePlacePayloadWithIslandId")
+            ?? throw new MissingMethodException(action.FullName, "PreparePlacePayloadWithIslandId");
+        harmony.Patch(state, prefix: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(CollectStates)));
     }
 
     private static void Begin(ActionModifyIsland __instance, ActionModifyIsland.Payload ___Data, out BuildingBatch? __state)
@@ -64,6 +67,23 @@ internal static class PlatformBuildingBatches
     {
         _active?.Flush();
         ActionModifyBuildings.ApplySerializedState(map, payload);
+    }
+
+    private static bool CollectStates(ActionModifyIsland __instance, IEnumerable<PlaceBuildingPayload> __0, IslandId __1,
+        ref List<PlaceBuildingPayload> __result)
+    {
+        if (_active is not { } batch || !ReferenceEquals(batch.Action, __instance))
+            return true;
+
+        var states = new List<PlaceBuildingPayload>();
+        foreach (PlaceBuildingPayload building in __0)
+        {
+            if (building.SerializedState != null)
+                states.Add(new PlaceBuildingPayload(__1, building.Definition, building.Configuration, in building.Transform_I,
+                    building.SerializedState, building.AdditionalDataSavegameVersion, building.ForceAllowPlace));
+        }
+        __result = states;
+        return false;
     }
 
     private sealed class BuildingBatch

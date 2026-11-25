@@ -22,6 +22,7 @@ internal static class PlatformFootprintPreview
     private const int MinimumBuildings = 10000;
     internal static bool Enabled { get; private set; }
     [ThreadStatic] private static bool _footprintsOnly;
+    [ThreadStatic] private static EntityPlacementRunner? _confirmedRunner;
     private static readonly ConditionalWeakTable<PlacementAllowability[], BuildingCount> CachedCounts = new();
 
     internal static void Install(Harmony harmony)
@@ -40,7 +41,31 @@ internal static class PlatformFootprintPreview
         harmony.Patch(AccessTools.DeclaredMethod(typeof(BlueprintCostPlacementProcessor), nameof(BlueprintCostPlacementProcessor.Process)),
             prefix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(UseCachedCost)));
         harmony.Patch(create, postfix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(DelayReplacementRules)));
+        Type runner = typeof(EntityPlacementRunner);
+        harmony.Patch(AccessTools.DeclaredMethod(runner, "ExecutePlacementAction"),
+            postfix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(MarkScheduledPlacement)));
+        harmony.Patch(AccessTools.DeclaredMethod(runner, "ModifyLayoutWithPlacementData"),
+            prefix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(SkipCommittedPreview)));
+        harmony.Patch(AccessTools.DeclaredMethod(runner, nameof(EntityPlacementRunner.Update)),
+            finalizer: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(ClearScheduledPlacement)));
         Enabled = true;
+    }
+
+    private static void MarkScheduledPlacement(EntityPlacementRunner __instance, IPlayerAction? __result,
+        PlayerActionManager ___PlayerActions, IPlacementData ___CurrentPlacementData)
+    {
+        if (__result is ActionModifyIsland { Data.Delete.Count: 0 } &&
+            ___CurrentPlacementData is IFlatPlacementData data && data.Buildings.Count >= MinimumBuildings &&
+            ___PlayerActions.IsActionScheduled(__result))
+            _confirmedRunner = __instance;
+    }
+
+    private static bool SkipCommittedPreview(EntityPlacementRunner __instance) => !ReferenceEquals(_confirmedRunner, __instance);
+
+    private static void ClearScheduledPlacement(EntityPlacementRunner __instance)
+    {
+        if (ReferenceEquals(_confirmedRunner, __instance))
+            _confirmedRunner = null;
     }
 
     private static bool IsPreview(PlacementInputHolder input) =>

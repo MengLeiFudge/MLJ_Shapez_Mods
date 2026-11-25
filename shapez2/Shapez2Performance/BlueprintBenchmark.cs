@@ -2,6 +2,8 @@ using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Collections.Generic;
+using System.Linq;
 using BepInEx.Logging;
 using Game.Core.Blueprint;
 using Game.Core.Blueprint.Importer;
@@ -16,6 +18,7 @@ namespace Shapez2Performance;
 internal sealed class BlueprintBenchmark
 {
     private const int SettleFrames = 60;
+    private readonly bool _verifyEdits = Environment.GetCommandLineArgs().Contains("--mlj-perf-verify-blueprint-edits", StringComparer.Ordinal);
     private readonly ManualLogSource _log;
     private readonly string _blueprintPath;
     private readonly ScriptedCursor _cursor = new();
@@ -24,13 +27,16 @@ internal sealed class BlueprintBenchmark
     private int _frames;
     private int _initialIslands;
     private int _initialBuildings;
+    private HashSet<IslandId>? _originalIslands;
+    private int _placedIslands;
+    private int _placedBuildings;
     private IBlueprintStarter? _starter;
     private MapModel _map = null!;
     private PlayerActionManager _actions = null!;
     private EntityPlacementRunner _runner = null!;
     private bool _checkedConflict;
 
-    private enum Phase { Start, Preview, Place, Placed, Remove, Removed }
+    private enum Phase { Start, Preview, Place, Placed, Remove, Redo, Redone, Delete, Removed }
 
     internal BlueprintBenchmark(ManualLogSource log, string blueprintPath)
     {
@@ -50,6 +56,8 @@ internal sealed class BlueprintBenchmark
                 _actions = ReadField<PlayerActionManager>(session, "PlayerActions");
                 _initialIslands = _map.IslandCount;
                 _initialBuildings = _map.BuildingCount;
+                if (_verifyEdits)
+                    _originalIslands = _map.Islands.Select(island => island.Id).ToHashSet();
                 TimingProbe.ReportTick("放置前");
                 StartPreview(session);
                 Enter(Phase.Preview);
@@ -77,6 +85,8 @@ internal sealed class BlueprintBenchmark
                 TimingProbe.ReportTick("确认放置");
                 _starter?.StopBlueprintPlacement();
                 _starter = null;
+                _placedIslands = _map.IslandCount;
+                _placedBuildings = _map.BuildingCount;
                 _log.LogInfo($"[blueprint benchmark] 放置完成，平台 +{_map.IslandCount - _initialIslands}，建筑 +{_map.BuildingCount - _initialBuildings}，耗时 {ElapsedMilliseconds()} 毫秒。");
                 Enter(Phase.Placed);
                 break;
@@ -93,10 +103,39 @@ internal sealed class BlueprintBenchmark
             case Phase.Remove when _map.IslandCount == _initialIslands && _map.BuildingCount == _initialBuildings:
                 TimingProbe.ReportTick("撤销放置");
                 _log.LogInfo($"[blueprint benchmark] 平台和建筑数量已恢复，撤销耗时 {ElapsedMilliseconds()} 毫秒。");
-                Enter(Phase.Removed);
+                if (_verifyEdits)
+                {
+                    if (!_actions.CanRedo())
+                        throw new InvalidOperationException("游戏没有记录可重做的放置动作。");
+                    _actions.ScheduleRedo();
+                    Enter(Phase.Redo);
+                }
+                else
+                    Enter(Phase.Removed);
                 break;
             case Phase.Remove when _frames >= SettleFrames:
                 throw new InvalidOperationException("撤销后平台或建筑数量没有恢复。");
+            case Phase.Redo when _map.IslandCount == _placedIslands && _map.BuildingCount == _placedBuildings:
+                TimingProbe.ReportTick("重做放置");
+                _log.LogInfo($"[blueprint benchmark] 重做恢复了平台和建筑数量，用时 {ElapsedMilliseconds()} 毫秒。");
+                Enter(Phase.Redone);
+                break;
+            case Phase.Redone when _frames >= SettleFrames:
+                var targets = _map.Islands.Where(island => !_originalIslands!.Contains(island.Id))
+                    .Select(island => new ActionModifyIsland.DeletePayload(island.Id)).ToArray();
+                var player = ReadField<Player>(_actions, "Player");
+                if (targets.Length != _placedIslands - _initialIslands ||
+                    !_actions.TryScheduleAction(new ActionModifyIsland(_map, player, new ActionModifyIsland.Payload(targets))))
+                    throw new InvalidOperationException("无法提交平台拆除动作。");
+                Enter(Phase.Delete);
+                break;
+            case Phase.Delete when _map.IslandCount == _initialIslands && _map.BuildingCount == _initialBuildings:
+                TimingProbe.ReportTick("主动拆除");
+                _log.LogInfo($"[blueprint benchmark] 主动拆除后平台和建筑数量已恢复，用时 {ElapsedMilliseconds()} 毫秒。");
+                Enter(Phase.Removed);
+                break;
+            case Phase.Redo or Phase.Delete when _frames >= SettleFrames:
+                throw new InvalidOperationException("重做或主动拆除后，平台与建筑数量不符合预期。");
             case Phase.Removed when _frames >= SettleFrames:
                 TimingProbe.ReportTick("撤销后");
                 _timer.Restart();

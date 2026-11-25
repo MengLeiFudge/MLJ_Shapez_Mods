@@ -64,6 +64,14 @@ public sealed class PerformancePlugin : BaseUnityPlugin
         (Stage.PlacePlatforms, "ActionModifyIsland, SPZGameAssembly", "ExecutePlace", 2),
         (Stage.DeletePlatforms, "ActionModifyIsland, SPZGameAssembly", "ExecuteDelete", 2),
         (Stage.ModifyBuildings, "ActionModifyBuildings, SPZGameAssembly", "ExecuteInternal", 2),
+        (Stage.RemoveMapIsland, "Map, Game.Core.Map", "DeleteIsland", 1),
+        (Stage.RemoveMapBuilding, "Map, Game.Core.Map", "DeleteBuilding", 1),
+        (Stage.RemoveLayoutBuilding, "MapLayout, Game.Core.Map", "RemoveBuilding", 1),
+        (Stage.NotifyRemovedBuilding, "MapModel, Game.Core.Map.Model", "OnBeforeBuildingInstanceRemoved", 2),
+        (Stage.SyncEntityState, "SimulationStateContainer, Game.Core.Map.Simulation", "Sync", 1),
+        (Stage.AddMapBuilding, "Map, Game.Core.Map", "CreateBuilding", 4),
+        (Stage.ValidateBuildingAction, "ActionModifyBuildings, SPZGameAssembly", "IsPossible", 1),
+        (Stage.RestoreBuildingActionState, "ActionModifyBuildings, SPZGameAssembly", "ApplySerializedState", 2),
     };
 
     private Harmony? _harmony;
@@ -74,10 +82,14 @@ public sealed class PerformancePlugin : BaseUnityPlugin
         _harmony = new Harmony(PluginId);
         TimingProbe.Log = Logger;
         Logger.LogInfo($"Shapez 2 {Application.version}. 开始接入性能测点。");
+        string[] args = Environment.GetCommandLineArgs();
+        bool editDetails = args.Contains("--mlj-perf-edit-details", StringComparer.Ordinal);
         var assemblies = new HashSet<Assembly>();
         foreach (var target in Targets)
         {
             string label = $"{target.Type}.{target.Method}/{target.Parameters}";
+            if (target.Stage >= Stage.RemoveMapIsland && !editDetails)
+                continue;
             try
             {
                 MethodInfo[]? matches = Type.GetType(target.Type, throwOnError: false)?.GetMethods(DeclaredMethods)
@@ -107,7 +119,6 @@ public sealed class PerformancePlugin : BaseUnityPlugin
         foreach (Assembly assembly in assemblies)
             Logger.LogInfo($"{assembly.GetName()} MVID={assembly.ManifestModule.ModuleVersionId}");
 
-        string[] args = Environment.GetCommandLineArgs();
         if (args.Contains(LargeBlueprintPreview.Argument, StringComparer.Ordinal))
         {
             try
@@ -157,6 +168,30 @@ public sealed class PerformancePlugin : BaseUnityPlugin
 
         if (Application.version == "1.2.0-rc3")
         {
+            if (!args.Contains(BlueprintRemoval.DisableArgument, StringComparer.Ordinal))
+            {
+                try
+                {
+                    BlueprintRemoval.Install(_harmony);
+                    Logger.LogInfo("[performance] 已启用蓝图拆除优化。");
+                }
+                catch (Exception e)
+                {
+                    Logger.LogError($"蓝图拆除优化未能启用。{e.GetBaseException().Message}");
+                }
+            }
+            if (!args.Contains(PlatformRenderInvalidation.DisableArgument, StringComparer.Ordinal))
+            {
+                try
+                {
+                    PlatformRenderInvalidation.Install(_harmony);
+                    Logger.LogInfo("[performance] 已启用批量编辑渲染缓存优化。");
+                }
+                catch (Exception e)
+                {
+                    Logger.LogError($"批量编辑渲染缓存优化未能启用。{e.GetBaseException().Message}");
+                }
+            }
             InstallOptionalPatch(args, WorldLoadBatches.Argument, WorldLoadBatches.Install, "读档和预测模拟合批");
             InstallOptionalPatch(args, PlatformFootprintPreview.Argument, PlatformFootprintPreview.Install, "平台占地预览");
             InstallOptionalPatch(args, PlatformBuildingBatches.Argument, PlatformBuildingBatches.Install, "平台建筑合批");

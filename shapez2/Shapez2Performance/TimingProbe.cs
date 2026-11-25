@@ -22,6 +22,8 @@ internal enum Stage
     PrepareNeighborClusters, ReindexCluster, RecomputeClusterChunks,
     FindConnectableNodes, RecomputeClusterOrder,
     ImportLibraryBlueprint, ParseBlueprintContent, ResolveBlueprintDefinitions,
+    RemoveMapIsland, RemoveMapBuilding, RemoveLayoutBuilding, NotifyRemovedBuilding, SyncEntityState,
+    AddMapBuilding, ValidateBuildingAction, RestoreBuildingActionState,
 }
 
 internal static class TimingProbe
