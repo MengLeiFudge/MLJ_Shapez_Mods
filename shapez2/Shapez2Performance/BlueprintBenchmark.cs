@@ -27,6 +27,8 @@ internal sealed class BlueprintBenchmark
     private IBlueprintStarter? _starter;
     private MapModel _map = null!;
     private PlayerActionManager _actions = null!;
+    private EntityPlacementRunner _runner = null!;
+    private bool _checkedConflict;
 
     private enum Phase { Start, Preview, Place, Placed, Remove, Removed }
 
@@ -52,8 +54,19 @@ internal sealed class BlueprintBenchmark
                 StartPreview(session);
                 Enter(Phase.Preview);
                 break;
+            case Phase.Preview when _cursor.AtConflictAnchor && !_checkedConflict:
+                if (!_runner.TryGetCurrentPlacer(out _, out IPlacementData conflictData) ||
+                    conflictData is not IFlatPlacementData conflict || conflict.Islands.Count == 0 ||
+                    conflict.Islands[0].PlacementAllowability.WillBePlaced())
+                    throw new InvalidOperationException("与沙盒原有平台重叠的蓝图平台没有标为冲突。");
+                _checkedConflict = true;
+                TimingProbe.ReportTick("平台冲突预览");
+                _log.LogInfo("[blueprint benchmark] 已核对平台冲突标记。");
+                break;
             case Phase.Preview when _cursor.PreviewMoves == ScriptedCursor.PreviewPositions:
                 TimingProbe.ReportTick("移动预览");
+                if (_runner.TryGetCurrentPlacer(out _, out IPlacementData data) && data is IFlatPlacementData preview)
+                    _log.LogInfo($"[blueprint benchmark] 预览展开了 {preview.Islands.Count} 个平台和 {preview.Buildings.Count} 座建筑。");
                 _cursor.ConfirmRequested = true;
                 _log.LogInfo($"[blueprint benchmark] 已移动预览 {_cursor.PreviewMoves} 次，开始确认放置。");
                 Enter(Phase.Place);
@@ -117,9 +130,16 @@ internal sealed class BlueprintBenchmark
 
         object interaction = ReadField<object>(session, "PlayerInteractionOrchestrator");
         _starter = ReadField<IBlueprintStarter>(interaction, "_BlueprintStarter");
-        var runner = ReadField<EntityPlacementRunner>(interaction, "EntityPlacementRunner");
+        _runner = ReadField<EntityPlacementRunner>(interaction, "EntityPlacementRunner");
+        if (PlatformFootprintPreview.Enabled && _map.TryGetIsland(GlobalChunkCoordinate.Origin, out _))
+        {
+            IslandBlueprint.Entry first = islands.IslandBlueprint.Entries[0];
+            var transform = new GlobalChunkTransform(GlobalChunkCoordinate.Origin + first.Chunk_L, first.Rotation);
+            GlobalChunkCoordinate chunk = first.Definition.Layout.GetChunkPositions()[0].ToGlobal(in transform);
+            _cursor.ConflictAnchor = GlobalChunkCoordinate.Origin - (chunk - GlobalChunkCoordinate.Origin);
+        }
         _starter.StartBlueprintPlacement(blueprint);
-        if (!runner.TryGetCurrentPlacer(out IEntityPlacer placer) || placer is not ModularEntityPlacer<FlatPlacementData> modular)
+        if (!_runner.TryGetCurrentPlacer(out IEntityPlacer placer) || placer is not ModularEntityPlacer<FlatPlacementData> modular)
             throw new InvalidOperationException("游戏未启动平台蓝图放置。");
         modular.RemoveTracker<MousePlacementTracker<GlobalChunkCoordinate>>();
         modular.RemoveTracker<CompletePlacementTracker>();
@@ -145,6 +165,8 @@ internal sealed class BlueprintBenchmark
         private const int FramesPerPosition = 4;
         private int _frames;
         internal int PreviewMoves { get; private set; }
+        internal GlobalChunkCoordinate? ConflictAnchor { get; set; }
+        internal bool AtConflictAnchor { get; private set; }
         internal bool ConfirmRequested { get; set; }
         private bool _confirmed;
 
@@ -152,11 +174,14 @@ internal sealed class BlueprintBenchmark
             IReadOnlyMapLayoutModel map, IPlacementData placementData, IPlacementErrors placementErrors, out bool inputUpdated)
         {
             var input = placementInput.As<BlueprintPlacementInput<GlobalChunkCoordinate>>();
-            int position = Math.Min(_frames++ / FramesPerPosition, PreviewPositions - 1);
-            var anchor = new GlobalChunkCoordinate(80 + position, 80, 0);
+            int frame = _frames++ - (ConflictAnchor.HasValue ? 1 : 0);
+            int position = Math.Min(Math.Max(frame, 0) / FramesPerPosition, PreviewPositions - 1);
+            AtConflictAnchor = frame < 0;
+            var anchor = AtConflictAnchor ? ConflictAnchor!.Value : new GlobalChunkCoordinate(80 + position, 80, 0);
             bool confirm = ConfirmRequested && !_confirmed;
             inputUpdated = !input.StartedPlacement || !input.StartPosition.Equals(anchor) || !input.EndPosition.Equals(anchor) || confirm;
-            PreviewMoves = Math.Max(PreviewMoves, position + 1);
+            if (!AtConflictAnchor)
+                PreviewMoves = Math.Max(PreviewMoves, position + 1);
             input.StartPosition = anchor;
             input.EndPosition = anchor;
             input.StartedPlacement = true;

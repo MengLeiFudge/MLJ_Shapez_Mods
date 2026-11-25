@@ -144,7 +144,27 @@ public sealed class PerformancePlugin : BaseUnityPlugin
             }
         }
 
+        if (Application.version == "1.2.0-rc3")
+        {
+            InstallPlacementPatch(args, PlatformFootprintPreview.Argument, PlatformFootprintPreview.Install, "平台占地预览");
+            InstallPlacementPatch(args, PlatformBuildingBatches.Argument, PlatformBuildingBatches.Install, "平台建筑合批");
+        }
         _benchmark = LoadBenchmark.TryStart(_harmony, Logger);
+    }
+
+    private void InstallPlacementPatch(string[] args, string argument, Action<Harmony> install, string name)
+    {
+        if (_harmony == null || !args.Contains(argument, StringComparer.Ordinal))
+            return;
+        try
+        {
+            install(_harmony);
+            Logger.LogInfo($"[platform placement] 已启用{name}。");
+        }
+        catch (Exception e)
+        {
+            Logger.LogError($"[platform placement] {name}未能启用。{e.GetBaseException().Message}");
+        }
     }
 
     private void Update()
