@@ -13,7 +13,7 @@ function object(value: unknown, label: string): Record<string, unknown> {
     return value as Record<string, unknown>;
 }
 /** 提交后再构建和推送，避免把未提交的代码标成当前提交。 */
-function committedSource(root: string): Commit {
+export function committedSource(root: string): Commit {
     if (git(root, ["status", "--porcelain", "--untracked-files=all"])) throw new Error("请先提交本次改动，再执行 publish；工作区还有未提交文件");
     const branch = git(root, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
     const commit_hash = git(root, ["rev-parse", "HEAD"]), commit_subject = git(root, ["log", "-1", "--format=%s"]);

@@ -3,12 +3,13 @@ import path from "node:path";
 import { stat } from "node:fs/promises";
 import { discoverMods, checkTypes, checkLocalization, readJson } from "./validation.ts";
 import { buildMod, packageMod } from "./artifacts.ts";
-import { preparePublication, publishArtifact } from "./publishing.ts";
+import { committedSource, preparePublication, publishArtifact } from "./publishing.ts";
+import { prepareModio, publishModio } from "./modio.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const workspace = path.resolve(root, "..");
-const usage = `共用 shapez 一代模组工具\n  npm run check -- [--mod Twelvefold | --all]\n  npm run build -- [--mod Twelvefold | --all]\n  npm run pack -- [--mod Twelvefold | --all] [--output ModZips]\n  npm run publish -- --mod Twelvefold\n默认选择全部模组；pack 重新检查、构建与打包。publish 要求先提交改动，再重新打包并推送到配置的 QQ 群文件夹。`;
-interface Options { command: "check" | "build" | "pack" | "list" | "publish"; mod?: string; output?: string }
+const usage = `共用 shapez 一代模组工具\n  npm run check -- [--mod Twelvefold | --all]\n  npm run build -- [--mod Twelvefold | --all]\n  npm run pack -- [--mod Twelvefold | --all] [--output ModZips]\n  npm run publish -- --mod Twelvefold [--target qq|modio|all]\n默认选择全部模组。publish 要求先提交改动，再重新打包和发布，默认只发布到 QQ。`;
+interface Options { command: "check" | "build" | "pack" | "list" | "publish"; mod?: string; output?: string; target?: "qq" | "modio" | "all" }
 function options(args: string[]): Options | null {
     if (args.includes("--help") || args.includes("-h")) { console.log(usage); return null }
     const command = args.shift();
@@ -18,6 +19,12 @@ function options(args: string[]): Options | null {
     for (let i = 0; i < args.length; i++) {
         const arg = args[i]!;
         if (arg === "--all" && !all) { all = true; continue }
+        if (arg === "--target" && command === "publish" && !result.target) {
+            const value = args[++i];
+            if (value !== "qq" && value !== "modio" && value !== "all") throw new Error("--target 可选 qq、modio 或 all");
+            result.target = value;
+            continue;
+        }
         if ((arg === "--mod" && !result.mod) || (arg === "--output" && !result.output)) {
             const value = args[++i]; if (!value || value.startsWith("--")) throw new Error(`${arg} 需要一个值`);
             if (arg === "--mod") result.mod = value; else result.output = value;
@@ -50,7 +57,10 @@ async function main(): Promise<void> {
     const projects = await discoverMods(root), mods = selected.mod ? projects.filter(project => project.name === selected.mod) : projects;
     if (!mods.length) throw new Error(`模组不存在：${selected.mod}；可选：${projects.map(project => project.name).join(", ")}`);
     if (selected.command === "list") { mods.forEach(mod => console.log(`${mod.name} ${mod.metadata.version} (${mod.metadata.id})`)); return }
-    const publication = selected.command === "publish" ? await preparePublication(root, selected.mod!) : null;
+    const publishing = selected.command === "publish";
+    const website = publishing && (selected.target === "modio" || selected.target === "all") ? prepareModio() : null;
+    const publication = publishing && selected.target !== "modio" ? await preparePublication(root, selected.mod!) : null;
+    const source = publication?.commit ?? (publishing ? committedSource(workspace) : null);
     checkTypes(root, mods);
     const locales = new Map<string, Awaited<ReturnType<typeof checkLocalization>>>();
     for (const mod of mods) {
@@ -58,12 +68,18 @@ async function main(): Promise<void> {
         console.log(`静态检查通过：${mod.name}${locale ? `；${locale.languages.length} 种语言，每种 ${locale.keys} 个基础文案及安装说明` : ""}`);
     }
     if (selected.command === "check") return;
-    const paths = (selected.command === "pack" || publication) ? await packagePaths(selected.output) : null;
+    const paths = (selected.command === "pack" || publishing) ? await packagePaths(selected.output) : null;
     for (const mod of mods) {
         const built = await buildMod(root, mod, locales.get(mod.name) ?? null);
         if (paths) {
             const artifact = await packageMod(built, paths.output, path.join(workspace, ".codex", "trash"), paths.modsDirectory);
             if (publication) await publishArtifact(workspace, artifact, publication);
+            if (website && source) {
+                const current = committedSource(workspace);
+                if (current.commit_hash !== source.commit_hash || current.branch !== source.branch)
+                    throw new Error("构建期间 Git 提交或分支发生变化，请重新发布");
+                await publishModio(workspace, artifact, mod.metadata.version, website);
+            }
         }
     }
 }

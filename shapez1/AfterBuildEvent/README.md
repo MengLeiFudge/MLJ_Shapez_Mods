@@ -23,7 +23,7 @@ node --experimental-strip-types AfterBuildEvent/src/main.ts list
 | check | 模组元数据、TypeScript 静态诊断、全语言文案与安装说明检查 |
 | build | 完成 check 后，用 esbuild 生成自包含 IIFE JavaScript |
 | pack | 完成 check 并重新 build，输出独立 JS、版本化 ZIP、哈希与清单，并按本机配置复制 JS 到游戏模组目录 |
-| publish | 要求已提交改动；重新检查、构建、打包并复制本机安装，将 ZIP 上传到配置的 QQ 群文件夹并发送提交说明 |
+| publish | 从已提交源码重新检查、构建、打包并复制本机安装，按 `--target` 上传到 QQ、mod.io 或两个渠道 |
 | list | 只列出已发现模组的名称、版本和 ID |
 
 失败返回非零退出状态。元数据 JSON、入口或说明缺失，文案缺项、空译文、占位符不同以及外部构建依赖都会阻止产物生成。
@@ -96,6 +96,19 @@ npm run publish -- --mod Twelvefold
 与 DSP AfterBuildEvent 共用 `http://127.0.0.1:8080/admin/api/artifacts/publish-local` 本机接口。请求包含当前 Git 分支／提交、ZIP 路径和 SHA-256，服务端复核哈希并按展开内容去重。同内容不会重复上传；同名旧文件仅由服务端按当前机器人上传者范围清理。不同版本的 ZIP 文件名不同，保留旧版。
 
 客户端查询上限 35 秒，发布上限 60 秒。请求和成功响应保存在 `build/qq-publish-<ZIP文件名>.request.json`／`.receipt.json`，核对群号、目录 ID、文件名与哈希后才报告成功。超时或失败不自动重试：先查群目录和服务端发布状态；已上传但通知失败时，服务端支持相同内容重试补发说明。任一步失败都必须说明失败步骤和原因，保留已完成结果，不得按完整交付报告成功。
+
+## 发布到 mod.io
+
+先在 [shapez 的 mod.io 页面](https://mod.io/g/shapez) 创建模组条目，准备该条目的数字 ID 和有权限上传文件的 OAuth 访问令牌。把它们分别设置到 `SHAPEZ1_MODIO_MOD_ID` 和 `SHAPEZ1_MODIO_TOKEN` 环境变量中。在 `shapez1/` 执行以下命令。
+
+```bash
+npm run publish -- --mod Twelvefold --target modio
+npm run publish -- --mod Twelvefold --target all
+```
+
+`modio` 只上传网站，`all` 先完成 QQ 发布，再上传同一个 ZIP。默认目标是 `qq`。上传使用 [mod.io Add Modfile API](https://docs.mod.io/restapi/docs/add-modfile)，以 `mod.json` 的版本发布，提交时请求将新文件设为当前版本。工具支持单个不超过 100 MB 的 ZIP。
+
+已有同版本且内容一致时直接记录回执。同一版本对应不同内容时，提高 `mod.json` 版本或核对网站上的文件。遇到超时或回执无法核对，先检查模组的文件列表。成功时 `build/modio-<模组ID>-<ZIP文件名>.receipt.json` 记录文件 ID、版本和 ZIP 的 SHA-256。
 
 ## 验证边界
 
