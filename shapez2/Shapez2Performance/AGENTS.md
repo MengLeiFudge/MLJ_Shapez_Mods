@@ -1,0 +1,34 @@
+# Shapez2Performance 插件开发
+
+性能补丁、读档和蓝图采样共用一个 BepInEx 插件。
+
+## 去哪里找
+
+| 任务 | 位置 | 说明 |
+| --- | --- | --- |
+| 补丁目标、开关和适配版本 | `PerformancePlugin.cs` 的 `Targets`、`Awake` | 测点按声明类型、方法名与参数个数唯一匹配 |
+| 游戏程序集引用与编译 | `Shapez2Performance.csproj` 的 `Shapez2ManagedDir`、`CheckGamePath` | 游戏引用就地解析，BepInEx 引用从 NuGet 取得 |
+| 读档和对照采样 | `LoadBenchmark.cs`、`BlueprintBenchmark.cs` | 会话调度与放置、撤销、重做及拆除阶段 |
+| 蓝图库打开与快捷栏 | `OnDemandBlueprintLibrary.cs` | 延迟列目录，按需读取条目或展开绑定路径 |
+| 蓝图文件与后台点选 | `LibraryBlueprintFile.cs`、`BlueprintSelectionLoad.cs`、`PlatformBlueprintWriter.cs` | 列表图标、解析候选、生成游戏对象 |
+| 平台预览与停稳细节 | `PlatformFootprintPreview.cs`、`PlatformDetailPreview.cs`、`PlatformPreviewResearch.cs` | 占地、绘制细节、科技可用性缓存 |
+| 编辑、读档与预测合批 | `PlatformBuildingBatches.cs`、`WorldLoadBatches.cs` | 模拟图批次提交和状态恢复 |
+| 整拆与渲染缓存 | `BlueprintRemoval.cs`、`PlatformRenderInvalidation.cs` | 批量占用格删除与区块缓存清理 |
+| 原版对照开关与日志 | [插件说明](README.md#优化选项) | 默认条件、启动参数与采样操作 |
+
+## 约定
+
+- 匹配缺失或歧义时看测点日志、游戏版本和程序集 MVID。Transpiler 先核对实际指令的位置、数量与分支模式。
+- 同步阶段用 `TimingProbe` 的线程局部状态记录。在 finalizer 收尾，`自身`扣除直接子阶段，用主线程等待时间衡量异步模拟。
+- 列表只读路径、版本与可独立读取的图标。`LibraryBlueprintFile.ReadHeader` 中尾部长度按 UTF-16 字符计，文件定位仍以字节计。
+- `Prepare` 先拆出文件内容，后台解析候选。迁移、校验、生成游戏对象与启动预览由 `BlueprintSelectionLoad.Update` 在主线程接续。取消使过期请求失效，后续请求接在当前任务结束后。
+- `BlueprintAutoCopy` 允许后台编码，主线程只写入仍有效且剪贴板未变化的结果。
+- 平台预览区分占地、停稳细节和确认放置。显示警告与实际校验分别保留，确认前须有可见预览及新点击。强制覆盖保留预览阶段的接驳与替换规则。
+- 新平台建筑在恢复序列化状态前提交批次。整平台拆除应保留建筑移除通知与撤销数据。
+- 对照采样使用存档副本，保持游戏版本、模组、样本与相机条件一致。入口与各场景步骤见 [对照采样](README.md#对照采样)。
+
+## 禁止事项
+
+- 签名或 IL 模式变化时停止对应补丁，核对目标程序集后再调整。
+- 后台解析不直接写 Unity 剪贴板、HUD 或放置状态。游戏对象写入在主线程接续。
+- 移动时省略的建筑展开和接驳仍须在确认时执行。纯建筑蓝图保持原版路径。

@@ -1,5 +1,69 @@
 # Shapez 2 模组开发
 
+## 概览
+
+C# 性能插件由 BepInEx 加载，通过 Harmony 记录读档和大蓝图耗时，并安装按版本启用的优化。Node.js 脚本负责发行包。
+
+## 结构
+
+```text
+shapez2/
+├── Shapez2Performance/     同一程序集内的补丁与采样
+├── publish.mjs
+└── thunderstore-icon.png
+```
+
+## 去哪里找
+
+| 任务 | 位置 | 说明 |
+| --- | --- | --- |
+| 插件补丁与性能测点 | [性能插件指引](Shapez2Performance/AGENTS.md) | 蓝图库、平台编辑、采样 |
+| Thunderstore 打包与发布 | `publish.mjs` 的 `thunderstore` | Release 编译，MSBuild 读取 `Version` 与 `TargetPath`，TCLI 生成安装包 |
+| Steam 创意工坊发布 | `publish.mjs` 的 `workshop` | 核对官方 `manifest.json` 与目录内程序集，生成 `item.vdf` |
+| 渠道命令与环境变量 | [发布说明](README.md#发布到-thunderstore) | 从仓库根运行，按渠道准备相应工具 |
+
+## 代码地图
+
+| 符号 | 类型 | 位置 | 引用 | 作用 |
+| --- | --- | --- | --- | --- |
+| `PerformancePlugin` | 插件类 | `Shapez2Performance/PerformancePlugin.cs` | BepInEx 的 `BepInPlugin` 注册 | 安装并卸载补丁 |
+| `TimingProbe` | 计时类 | `Shapez2Performance/TimingProbe.cs` | `PerformancePlugin.Awake` | 记录阶段耗时 |
+| `LoadBenchmark` | 采样类 | `Shapez2Performance/LoadBenchmark.cs` | `PerformancePlugin.Awake` | 驱动读档和蓝图对照流程 |
+| `PlatformFootprintPreview` | 补丁类 | `Shapez2Performance/PlatformFootprintPreview.cs` | `PerformancePlugin.Awake`、`PlatformDetailPreview` | 管理占地预览与确认边界 |
+| `BlueprintSelectionLoad` | 调度类 | `Shapez2Performance/BlueprintSelectionLoad.cs` | `OnDemandBlueprintLibrary`、`PerformancePlugin.Update` | 接回后台解析完成的蓝图 |
+| `thunderstore`、`workshop` | 函数 | `publish.mjs` | 同文件命令分发 | 处理两个渠道的产物格式 |
+
+## 约定
+
+- Thunderstore 包供 BepInEx 使用，版本取自项目配置。`pack-thunderstore` 生成 ZIP，`publish-thunderstore` 随后上传。
+- Workshop 上传已构建的官方加载器模组目录。新增条目使用 `--item 0` 和预览图，更新使用 SteamCMD 回写的条目 ID。
+- 更新已有条目时保留网站侧标题、描述与可见性。发布成功要核对 `item.vdf` 中的条目 ID。
+
+## 禁止事项
+
+- BepInEx DLL 不能直接作为官方 Workshop 模组上传。先核对官方清单与加载器。
+- SteamCMD 回执未确认时先核对 VDF 与创意工坊条目，再决定是否重试。
+
+## 独特风格
+
+- 游戏程序集通过 `Shapez2ManagedDir` 作为编译引用，插件包只带需要安装的插件及说明等发行文件。
+- 插件生命周期与优化开关集中在 `PerformancePlugin.Awake`。项目版本从 `Shapez2Performance/Shapez2Performance.csproj` 读取。
+
+## 命令
+
+从仓库根运行。编译与 Thunderstore 打包前配置 `Shapez2ManagedDir`。
+
+| 用途 | 命令或入口 |
+| --- | --- |
+| 编译 | `dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release` |
+| Thunderstore 包 | `node shapez2/publish.mjs pack-thunderstore --team <团队名>` |
+| 发布 | [Thunderstore](README.md#发布到-thunderstore)、[Steam 创意工坊](README.md#发布到-steam-创意工坊) |
+| 安装和启动 | [插件构建和安装](Shapez2Performance/README.md#构建和安装) |
+
+## 注意
+
+- 补丁使用游戏内部方法和私有字段。Steam 更新后，先核对安装程序集和反编译快照是否对应。
+
 ## 游戏反编译源码
 
 本机的 C# 反编译源码位于 `D:\project\shapez\DecompiledSource`，与本仓库同级，按程序集名分目录。例如 `Game.Content.Features.dll` 对应 `Game.Content.Features/`。核对游戏内部类型、方法签名或 Harmony 补丁时，使用与 `Shapez2ManagedDir` 指向的程序集同版本的源码。
