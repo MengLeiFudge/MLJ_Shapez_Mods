@@ -6,11 +6,10 @@ import { sha256, writeAtomic, type Artifact } from "./artifacts.ts";
 const modsEndpoint = "https://u-32147295.modapi.io/v1/games/2978/mods";
 const maxFileBytes = 100_000_000;
 
-export function prepareModio(): { modId: number; token: string } {
-    const value = process.env.SHAPEZ1_MODIO_MOD_ID ?? "";
-    const modId = Number(value);
-    if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(modId))
-        throw new Error("请将 SHAPEZ1_MODIO_MOD_ID 设为现有 shapez 模组的数字 ID");
+export function prepareModio(target: Record<string, unknown>): { modId: number; token: string } {
+    const modId = target.modioId;
+    if (typeof modId !== "number" || !Number.isSafeInteger(modId) || modId <= 0)
+        throw new Error("请在 publish-targets.json 的对应模组配置中设置数字 modioId");
     const token = process.env.SHAPEZ1_MODIO_TOKEN?.trim();
     if (!token) throw new Error("请在环境变量 SHAPEZ1_MODIO_TOKEN 中设置拥有该模组上传权限的个人访问令牌");
     return { modId, token };

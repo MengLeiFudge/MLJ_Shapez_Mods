@@ -3,7 +3,7 @@ import path from "node:path";
 import { stat } from "node:fs/promises";
 import { discoverMods, checkTypes, checkLocalization, readJson } from "./validation.ts";
 import { buildMod, packageMod } from "./artifacts.ts";
-import { committedSource, preparePublication, publishArtifact } from "./publishing.ts";
+import { committedSource, readPublishTarget, preparePublication, publishArtifact } from "./publishing.ts";
 import { prepareModio, publishModio } from "./modio.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -58,8 +58,9 @@ async function main(): Promise<void> {
     if (!mods.length) throw new Error(`模组不存在：${selected.mod}；可选：${projects.map(project => project.name).join(", ")}`);
     if (selected.command === "list") { mods.forEach(mod => console.log(`${mod.name} ${mod.metadata.version} (${mod.metadata.id})`)); return }
     const publishing = selected.command === "publish";
-    const website = publishing && (selected.target === "modio" || selected.target === "all") ? prepareModio() : null;
-    const publication = publishing && selected.target !== "modio" ? await preparePublication(root, selected.mod!) : null;
+    const target = publishing ? await readPublishTarget(root, selected.mod!) : null;
+    const website = target && (selected.target === "modio" || selected.target === "all") ? prepareModio(target) : null;
+    const publication = target && selected.target !== "modio" ? preparePublication(workspace, target) : null;
     const source = publication?.commit ?? (publishing ? committedSource(workspace) : null);
     checkTypes(root, mods);
     const locales = new Map<string, Awaited<ReturnType<typeof checkLocalization>>>();

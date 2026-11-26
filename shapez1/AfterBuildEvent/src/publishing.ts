@@ -20,11 +20,14 @@ export function committedSource(root: string): Commit {
     const commit_detail = git(root, ["log", "-1", "--format=%b"]);
     return { branch, commit_hash, commit_subject, commit_detail };
 }
-export async function preparePublication(root: string, mod: string): Promise<Publication> {
+export async function readPublishTarget(root: string, mod: string): Promise<Record<string, unknown>> {
     const config = object(await readJson(path.join(root, "AfterBuildEvent", "publish-targets.json")), "发布目标");
-    const target = object(config[mod], `${mod} 的发布目标`), { groupId, folderName } = target;
+    return object(config[mod], `publish-targets.json 中 ${mod} 的发布目标`);
+}
+export function preparePublication(root: string, target: Record<string, unknown>): Publication {
+    const { groupId, folderName } = target;
     if (typeof groupId !== "number" || !Number.isSafeInteger(groupId) || groupId <= 0 || typeof folderName !== "string" || !folderName.trim() || folderName.length > 100 || /[\x00-\x1f\x7f]/.test(folderName))
-        throw new Error(`${mod} 的群号或文件夹名无效`);
+        throw new Error("publish-targets.json 中所选模组的 groupId 或 folderName 无效");
     return { commit: committedSource(root), groupId, folderName };
 }
 async function request(route: string, body?: unknown): Promise<Record<string, unknown>> {

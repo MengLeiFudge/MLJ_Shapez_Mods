@@ -99,7 +99,9 @@ npm run publish -- --mod Twelvefold
 
 ## 发布到 mod.io
 
-首次发布时，在 [shapez 的 mod.io 页面](https://mod.io/g/shapez) 创建模组条目。将条目的数字 ID 设为 `SHAPEZ1_MODIO_MOD_ID`，将有该模组上传权限的个人访问令牌设为 `SHAPEZ1_MODIO_TOKEN`。发布请求发往 `https://u-32147295.modapi.io/v1`。在 `shapez1/` 执行以下命令。
+首次发布时，在 mod.io 的 shapez 页面创建模组条目。在 `AfterBuildEvent/publish-targets.json` 中以模组目录名为键，将条目的数字模组 ID 填入 `modioId`。每个模组各填一项，十二工坊已配置。发布时用 `--mod` 选择模组。
+
+将有该模组上传权限的个人访问令牌设为 `SHAPEZ1_MODIO_TOKEN`。发布请求发往 `https://u-32147295.modapi.io/v1`。在 `shapez1/` 执行以下命令。
 
 ```bash
 npm run publish -- --mod Twelvefold --target modio
