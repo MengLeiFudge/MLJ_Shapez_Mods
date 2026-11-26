@@ -43,7 +43,7 @@ function buildBepInEx(buildProperties = []) {
 async function packQq() {
     const stage = await releaseDirectory("qq");
     const { version, dll } = buildBepInEx([`-p:ArtifactsPath=${path.join(stage, "artifacts")}`,
-        "-p:IncludeSourceRevisionInInformationalVersion=false"]);
+        `-p:PathMap=${stage}=/_/shapez2-qq`, "-p:IncludeSourceRevisionInInformationalVersion=false", "-p:EnableSourceLink=false"]);
     const content = path.join(stage, "content");
     const plugin = "BepInEx/plugins/Shapez2Performance/Shapez2Performance.dll";
     const entries = [plugin, "README.md"];
