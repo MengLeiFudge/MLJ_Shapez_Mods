@@ -65,7 +65,7 @@ using BepInEx;
 
 namespace Shapez2Performance;
 
-[BepInPlugin("mlj.shapez2.performance", "Shapez 2 Performance", "0.2.1")]
+[BepInPlugin("mlj.shapez2.performance", "Shapez 2 Performance", PerformanceVersion.Value)]
 public sealed class PerformancePlugin : BaseUnityPlugin
 {
     private PerformanceRuntime? _runtime;

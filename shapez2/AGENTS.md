@@ -47,7 +47,7 @@ shapez2/
 ## 独特风格
 
 - 游戏程序集通过 `Shapez2ManagedDir` 作为编译引用，插件包只带需要安装的插件及说明等发行文件。
-- 优化开关集中在 `PerformanceRuntime.Start`。项目版本从 `Shapez2Performance/Shapez2Performance.csproj` 读取。
+- 优化开关集中在 `PerformanceRuntime.Start`。两个渠道的发布清单和 BepInEx 插件版本统一取 `Shapez2Performance/Shapez2Performance.csproj` 的 `Version`。
 
 ## 命令
 

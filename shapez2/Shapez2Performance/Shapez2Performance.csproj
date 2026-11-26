@@ -49,6 +49,15 @@
     <Reference Include="Game.Core.Map.Simulation" HintPath="$(Shapez2ManagedDir)/Game.Core.Map.Simulation.dll" Private="false" />
     <Reference Include="Game.Interaction" HintPath="$(Shapez2ManagedDir)/Game.Interaction.dll" Private="false" />
   </ItemGroup>
+  <Target Name="GenerateBepInExVersion" BeforeTargets="CoreCompile" Condition="'$(Shapez2Workshop)' != 'true'">
+    <WriteLinesToFile File="$(IntermediateOutputPath)PerformanceVersion.g.cs"
+      Lines="namespace Shapez2Performance { internal static class PerformanceVersion { internal const string Value = &quot;$(Version)&quot;%3B } }"
+      Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)PerformanceVersion.g.cs" />
+      <FileWrites Include="$(IntermediateOutputPath)PerformanceVersion.g.cs" />
+    </ItemGroup>
+  </Target>
   <Target Name="CheckGamePath" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(Shapez2ManagedDir)/UnityEngine.dll') Or !Exists('$(Shapez2ManagedDir)/UnityEngine.CoreModule.dll') Or !Exists('$(Shapez2ManagedDir)/SPZGameAssembly.dll')">
     <Error Text="请用 Shapez2ManagedDir 指定完整的 Shapez 2 Managed 目录。" />
   </Target>
