@@ -1,10 +1,12 @@
 # MLJ_Shapez_Mods
 
-| 游戏 | 模组 | 开发入口 |
-|---|---|---|
-| shapez 一代 | 萌泪的不妙工坊（Twelvefold） | [shapez1](shapez1/README.md) · TypeScript、Node.js |
-| Shapez 2 | Shapez 2 性能模组 | [shapez2](shapez2/README.md) · C#、BepInEx、Harmony |
+这里维护两款 shapez 模组。十二工坊是 shapez 一代的玩法模组，Shapez 2 Performance 用于减少二代读档和大型蓝图操作时的卡顿。
 
-两个代际在同一个仓库维护，各自管理依赖、构建、安装和发布。一代的 [AfterBuildEvent](shapez1/AfterBuildEvent/README.md) 负责生成 JavaScript 和 ZIP，并上传到 mod.io 或 QQ 群文件夹。二代发布命令支持为 Thunderstore 构建 BepInEx 插件包，以及将官方模组包上传到 Steam 创意工坊。用法见 [二代发布说明](shapez2/README.md#发布到-thunderstore)。
+| 游戏 | 模组 | 使用说明 | 源码与构建 |
+| --- | --- | --- | --- |
+| shapez 一代 | 萌泪的不妙工坊（Twelvefold） | [安装与玩法](shapez1/Twelvefold/README.md) | TypeScript · [一代开发说明](shapez1/README.md) |
+| Shapez 2 | Shapez 2 Performance | [Thunderstore](https://thunderstore.io/c/shapez-2/p/MengLei/Shapez2Performance/) · [插件说明](shapez2/Shapez2Performance/README.md) | C# · [二代发布说明](shapez2/README.md) |
 
-从根目录可用 `npm --prefix shapez1 run build -- --mod Twelvefold` 构建十二工坊。本机 `DefaultPath.json`、一代的 `ModZips/` 和 Git 历史仍位于仓库根目录。
+两代模组各自构建和发布。一代用 AfterBuildEvent 生成 JavaScript 和 ZIP，支持发布到 mod.io 和 QQ 群文件夹。二代发布脚本支持打包 Thunderstore 插件，也可上传符合官方格式的 Steam 创意工坊模组。
+
+一代的本机路径配置和默认打包目录 `ModZips/` 位于仓库根目录。[路径配置示例](DefaultPath.example.json)
