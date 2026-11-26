@@ -17,6 +17,7 @@
     <Reference Include="SPZGameAssembly" HintPath="$(Shapez2ManagedDir)/SPZGameAssembly.dll" Private="false" />
     <Reference Include="Core" HintPath="$(Shapez2ManagedDir)/Core.dll" Private="false" />
     <Reference Include="Game.Core" HintPath="$(Shapez2ManagedDir)/Game.Core.dll" Private="false" />
+    <Reference Include="Game.Core.Content" HintPath="$(Shapez2ManagedDir)/Game.Core.Content.dll" Private="false" />
     <Reference Include="Game.Core.Rendering" HintPath="$(Shapez2ManagedDir)/Game.Core.Rendering.dll" Private="false" />
     <Reference Include="Game.Hud" HintPath="$(Shapez2ManagedDir)/Game.Hud.dll" Private="false" />
     <Reference Include="Toolbar" HintPath="$(Shapez2ManagedDir)/Toolbar.dll" Private="false" />

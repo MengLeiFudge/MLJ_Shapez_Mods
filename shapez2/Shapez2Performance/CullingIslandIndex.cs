@@ -13,6 +13,7 @@ internal static class CullingIslandIndex
 {
     internal const string DisableArgument = "--mlj-perf-original-island-culling-index";
     private static readonly ConditionalWeakTable<List<CachedCullableIsland>, Dictionary<IslandId, int>> Indices = new();
+    [ThreadStatic] private static Dictionary<List<CachedCullableIsland>, Dictionary<IslandId, int>>? _batch;
 
     internal static void Install(Harmony harmony)
     {
@@ -24,17 +25,28 @@ internal static class CullingIslandIndex
         var keep = AccessTools.DeclaredMethod(patch, nameof(Record));
         var remove = AccessTools.DeclaredMethod(patch, nameof(RemoveFromIndex));
         var lookup = AccessTools.DeclaredMethod(patch, nameof(Find));
+        var action = AccessTools.DeclaredMethod(typeof(ActionModifyIsland), "ExecuteInternal");
+        var cull = AccessTools.DeclaredMethod(culler, nameof(MapCuller.Cull));
+        var flush = new HarmonyMethod(patch, nameof(FlushSuperChunks));
+        var begin = new HarmonyMethod(patch, nameof(Begin));
+        var end = new HarmonyMethod(patch, nameof(End));
         try
         {
             harmony.Patch(unregister, transpiler: new HarmonyMethod(remove));
-            harmony.Patch(register, postfix: new HarmonyMethod(keep));
+            harmony.Patch(register, prefix: flush, postfix: new HarmonyMethod(keep));
             harmony.Patch(find, prefix: new HarmonyMethod(lookup));
+            harmony.Patch(cull, prefix: flush);
+            harmony.Patch(action, prefix: begin, finalizer: end);
         }
         catch
         {
             harmony.Unpatch(unregister, remove);
             harmony.Unpatch(register, keep);
             harmony.Unpatch(find, lookup);
+            harmony.Unpatch(register, flush.method);
+            harmony.Unpatch(cull, flush.method);
+            harmony.Unpatch(action, begin.method);
+            harmony.Unpatch(action, end.method);
             throw;
         }
     }
@@ -71,6 +83,13 @@ internal static class CullingIslandIndex
             throw new InvalidOperationException("找不到平台裁剪列表的唯一删除调用。");
         calls[0].opcode = OpCodes.Call;
         calls[0].operand = AccessTools.DeclaredMethod(typeof(CullingIslandIndex), nameof(SwapRemove));
+
+        var remove = AccessTools.DeclaredMethod(typeof(List<CachedCullableIsland>), nameof(List<CachedCullableIsland>.Remove));
+        var chunkCalls = body.Where(op => op.Calls(remove)).ToArray();
+        if (chunkCalls.Length != 1)
+            throw new InvalidOperationException("找不到超级区块裁剪列表的唯一删除调用。");
+        chunkCalls[0].opcode = OpCodes.Call;
+        chunkCalls[0].operand = AccessTools.DeclaredMethod(typeof(CullingIslandIndex), nameof(RemoveFromSuperChunk));
         return body;
     }
 
@@ -92,5 +111,55 @@ internal static class CullingIslandIndex
             index[moved.IslandId] = at;
         }
         islands.RemoveAt(last);
+    }
+
+    private static void Begin(ActionModifyIsland.Payload ___Data, out bool __state)
+    {
+        __state = _batch == null && ___Data.Delete.Count >= 32;
+        if (__state)
+            _batch = new();
+    }
+
+    private static void End(bool __state)
+    {
+        if (!__state)
+            return;
+        FlushSuperChunks();
+        _batch = null;
+    }
+
+    private static bool RemoveFromSuperChunk(List<CachedCullableIsland> islands, CachedCullableIsland island)
+    {
+        if (_batch == null || islands.Count < 32)
+            return islands.Remove(island);
+
+        if (!_batch.TryGetValue(islands, out var offsets))
+        {
+            offsets = BuildIndex(islands);
+            if (offsets.Count != islands.Count)
+                return islands.Remove(island);
+            _batch.Add(islands, offsets);
+        }
+        if (!offsets.TryGetValue(island.IslandId, out int position) || !ReferenceEquals(islands[position], island))
+            return false;
+
+        // Keep culling order for the survivors and compact only once per edited superchunk.
+        offsets.Remove(island.IslandId);
+        islands[position] = null!;
+        if (offsets.Count == 0)
+        {
+            islands.Clear();
+            _batch.Remove(islands);
+        }
+        return true;
+    }
+
+    private static void FlushSuperChunks()
+    {
+        if (_batch == null)
+            return;
+        foreach (var islands in _batch.Keys)
+            islands.RemoveAll(static island => island == null);
+        _batch.Clear();
     }
 }

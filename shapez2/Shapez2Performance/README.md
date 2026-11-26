@@ -49,6 +49,8 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 - `--mlj-perf-preview-only` 只测近景，可传入多份平台蓝图。再加 `--mlj-perf-preview-details` 核对停稳时显示细节、移动后收起细节。用 `--mlj-perf-check-platform-warning` 核对超层建筑对平台预览颜色的影响。
 - `--mlj-perf-async-blueprint-preview` 用至少 256 KiB 的样本测从蓝图库点选到预览。
 - `--mlj-perf-check-conveyor-delete` 核对跨平台传送带及撤销时的货物。`--mlj-perf-check-signal-delete` 核对断线、整拆和撤销。它与 `--mlj-perf-verify-blueprint-edits` 一起使用时，可测单平台纯十字电线样本的「选中相连建筑」。
+- `--mlj-perf-check-blueprint-codec` 用同一平台样本核对平台蓝图与纯建筑蓝图的导出和重读。
+- `--mlj-perf-check-bulk-building-delete` 测保留平台的建筑拆除与撤销。再加 `--mlj-perf-check-partial-building-delete`，核对一个区块内留下的三座建筑及其顺序。
 - 手动对照时按网络结构挑样本，分别测大型连通网、许多小网、跨平台连接和局部拆除。纯建筑和平台蓝图也分别测。控制台命令 `debug.performance-chart` 可切换原版性能图。
 
 </details>
@@ -61,12 +63,26 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | --- | --- |
 | 读档与预测批次、模拟图排序 | `--mlj-perf-original-load-batches`、`--mlj-perf-original-graph` |
 | 蓝图库、剪贴板导入、平台预览 | `--mlj-perf-original-blueprint-library`、`--mlj-perf-original-clipboard-paste`、`--mlj-perf-original-platform-preview` |
-| 保存压缩级别 | `--mlj-perf-original-save-compression` |
+| 存档 ZIP 压缩、解压和缓冲 | `--mlj-perf-original-save-compression`、`--mlj-perf-original-save-archive-buffers` |
 | 平台建筑合批、拆除及渲染缓存 | `--mlj-perf-original-platform-batches`、`--mlj-perf-original-blueprint-removal`、`--mlj-perf-original-platform-render-cache` |
 | 整条传送带拆除 | `--mlj-perf-original-conveyor-removal` |
 | 信号线路更新、放置、拆除、选中相连建筑 | `--mlj-perf-original-signal-building-changes`、`--mlj-perf-original-signal-network-placement`、`--mlj-perf-original-signal-network-removal`、`--mlj-perf-original-signal-network-tiles` |
 
-细分对照可加 `--mlj-perf-no-clipboard-cache`、`--mlj-perf-original-platform-cluster-split`、`--mlj-perf-original-building-restore` 或 `--mlj-perf-original-platform-layout-delete`。`--mlj-perf-light-preview` 会在预览至少 10,000 座建筑的平台蓝图时暂停物品流动预测。
+<details>
+<summary>细分对照开关</summary>
+
+| 恢复原版的部分 | 游戏启动参数 |
+| --- | --- |
+| 蓝图编码与解码、建筑定义占地检查 | `--mlj-perf-original-blueprint-codec`、`--mlj-perf-original-blueprint-building-checks` |
+| 平台裁剪、区块建筑索引 | `--mlj-perf-original-island-culling-index`、`--mlj-perf-original-island-building-list` |
+| 放置检查、动画、撤销数据与计数通知 | `--mlj-perf-original-building-edit-overhead`、`--mlj-perf-original-building-count-notifications` |
+| 信号和管网端口、管网与传送带占地 | `--mlj-perf-original-signal-connector-index`、`--mlj-perf-original-fluid-connector-index`、`--mlj-perf-original-network-occupancy` |
+| 管网合批与单端口模拟 | `--mlj-perf-original-fluid-networks`、`--mlj-perf-original-fluid-tick-allocation` |
+| 模拟分簇、可见区块模拟准备 | `--mlj-perf-original-platform-cluster-split`、`--mlj-perf-original-cluster-update-snapshots` |
+
+</details>
+
+细分对照还可加 `--mlj-perf-no-clipboard-cache`、`--mlj-perf-original-building-restore`、`--mlj-perf-original-restore-building-models` 或 `--mlj-perf-original-platform-layout-delete`。`--mlj-perf-light-preview` 会在预览至少 10,000 座建筑的平台蓝图时暂停物品流动预测。
 
 ## 实测
 

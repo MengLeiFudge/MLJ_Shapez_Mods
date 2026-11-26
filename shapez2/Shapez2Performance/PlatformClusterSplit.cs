@@ -45,30 +45,41 @@ internal static class PlatformClusterSplit
     {
         var body = instructions.ToList();
         var add = AccessTools.DeclaredMethod(typeof(SimulationGraph), "AddToChunkLookup", new[] { typeof(SimulationCluster) });
-        var calls = body.Where(op => op.Calls(add)).ToArray();
-        if (calls.Length != 1)
-            throw new InvalidOperationException("找不到模拟图批次提交时的区块登记调用。");
-        calls[0].opcode = OpCodes.Call;
-        calls[0].operand = AccessTools.DeclaredMethod(typeof(PlatformClusterSplit), nameof(IndexAndSplitBatch));
+        var recompute = AccessTools.DeclaredMethod(typeof(SimulationCluster), nameof(SimulationCluster.RecomputeChunks));
+        int i = body.FindIndex(op => op.Calls(recompute));
+        if (i < 1 || i + 3 >= body.Count || !body[i - 1].IsLdloc() || !body[i + 1].IsLdarg(0) ||
+            body[i - 1].opcode != body[i + 2].opcode || !Equals(body[i - 1].operand, body[i + 2].operand) ||
+            !body[i + 3].Calls(add) || body.Count(op => op.Calls(add) || op.Calls(recompute)) != 2)
+            throw new InvalidOperationException("找不到模拟图批次提交时的区块登记序列。");
+        // The receiver of the redundant recompute is already on the stack.
+        body[i].opcode = OpCodes.Pop;
+        body[i].operand = null;
+        body[i + 3].opcode = OpCodes.Call;
+        body[i + 3].operand = AccessTools.DeclaredMethod(typeof(PlatformClusterSplit), nameof(IndexAndSplitBatch));
         return body;
     }
 
     private static void IndexAndSplitBatch(SimulationGraph graph, SimulationCluster cluster)
     {
+        // Register each connected component directly when a large batch splits.
+        if (_updateOrder(cluster).Count >= MinimumBatchNodes && TryPrepare(graph, cluster))
+            return;
+        cluster.RecomputeChunks();
         _addToChunkLookup(graph, cluster);
-        // A large restore may group independent machines into one cluster until the next simulation update.
-        if (_updateOrder(cluster).Count >= MinimumBatchNodes)
-            TryPrepare(graph, cluster);
     }
 
     private static bool PrepareIfSplit(SimulationGraph __instance, SimulationCluster __0) =>
         _preparingComponents || !TryPrepare(__instance, __0);
 
-    internal static void Prepare(SimulationGraph graph, SimulationCluster cluster) => TryPrepare(graph, cluster);
+    internal static void Prepare(SimulationGraph graph, SimulationCluster cluster)
+    {
+        if (cluster.ClusterTime == graph.SimulationTime)
+            TryPrepare(graph, cluster);
+    }
 
     private static bool TryPrepare(SimulationGraph graph, SimulationCluster cluster)
     {
-        if (_hasValidOrder(cluster) || cluster.ClusterTime != graph.SimulationTime)
+        if (_hasValidOrder(cluster))
             return false;
         List<SimulationNode> order = _updateOrder(cluster);
         if (order.Count < MinimumNodes)

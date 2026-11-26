@@ -60,15 +60,26 @@ internal static class IslandBuildingRemoval
             counts[chunk] = count + 1;
         }
 
-        var completeChunks = new HashSet<GlobalChunkCoordinate>();
+        var denseChunks = new HashSet<GlobalChunkCoordinate>();
+        var partialChunks = new HashSet<GlobalChunkCoordinate>();
         foreach (var pair in counts)
-            if (pair.Value >= MinimumChunkBuildings && chunks.TryGetValuesForKey(pair.Key, out var list) && list.Count == pair.Value)
-                completeChunks.Add(pair.Key);
-        if (completeChunks.Count != 0)
-            _removal = new Removal(chunks, completeChunks);
+        {
+            if (pair.Value < MinimumChunkBuildings || !chunks.TryGetValuesForKey(pair.Key, out var list))
+                continue;
+            denseChunks.Add(pair.Key);
+            if (pair.Value < list.Count)
+                partialChunks.Add(pair.Key);
+        }
+        if (denseChunks.Count != 0)
+            _removal = new Removal(chunks, denseChunks, partialChunks);
     }
 
-    private static void End(Removal? __state) => _removal = __state;
+    private static void End(Removal? __state)
+    {
+        var removal = _removal;
+        _removal = __state;
+        removal?.RestoreOrder();
+    }
 
     private static IEnumerable<CodeInstruction> UseIndexedRemoval(IEnumerable<CodeInstruction> instructions)
     {
@@ -95,6 +106,7 @@ internal static class IslandBuildingRemoval
             for (int i = 0; i < buildings.Count; i++)
                 offsets.Add(buildings[i], i);
             removal.Indices.Add(chunk, offsets);
+            removal.RememberOrder(chunk, buildings);
         }
 
         if (offsets.Count != buildings.Count || !offsets.TryGetValue(id, out int position) || buildings[position] != id)
@@ -124,11 +136,14 @@ internal static class IslandBuildingRemoval
         internal readonly ChunkBuildings Chunks;
         internal readonly Dictionary<GlobalChunkCoordinate, Dictionary<BuildingId, int>> Indices = new();
         private readonly HashSet<GlobalChunkCoordinate> _islandChunks;
+        private readonly HashSet<GlobalChunkCoordinate>? _partialChunks;
+        private readonly Dictionary<GlobalChunkCoordinate, BuildingId[]> _originalOrders = new();
 
-        internal Removal(ChunkBuildings chunks, HashSet<GlobalChunkCoordinate> wholeChunks)
+        internal Removal(ChunkBuildings chunks, HashSet<GlobalChunkCoordinate> denseChunks, HashSet<GlobalChunkCoordinate>? partialChunks = null)
         {
             Chunks = chunks;
-            _islandChunks = wholeChunks;
+            _islandChunks = denseChunks;
+            _partialChunks = partialChunks;
         }
 
         internal Removal(ChunkBuildings chunks, IslandInstance island) : this(chunks, new HashSet<GlobalChunkCoordinate>())
@@ -138,5 +153,31 @@ internal static class IslandBuildingRemoval
         }
 
         internal bool Contains(GlobalChunkCoordinate chunk) => _islandChunks.Contains(chunk);
+
+        internal void RememberOrder(GlobalChunkCoordinate chunk, List<BuildingId> list)
+        {
+            if (_partialChunks?.Contains(chunk) == true && !_originalOrders.ContainsKey(chunk))
+                _originalOrders.Add(chunk, list.ToArray());
+        }
+
+        internal void RestoreOrder()
+        {
+            foreach (var (chunk, original) in _originalOrders)
+            {
+                if (!Chunks.TryGetValuesForKey(chunk, out var list))
+                    continue;
+                // Only touched chunks need a stable pass over their surviving buildings.
+                var remaining = new HashSet<BuildingId>(list);
+                var ordered = new List<BuildingId>(list.Count);
+                foreach (var id in original)
+                    if (remaining.Remove(id))
+                        ordered.Add(id);
+                foreach (var id in list)
+                    if (remaining.Contains(id))
+                        ordered.Add(id);
+                for (int i = 0; i < list.Count; i++)
+                    list[i] = ordered[i];
+            }
+        }
     }
 }

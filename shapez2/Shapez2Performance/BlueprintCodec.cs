@@ -1,10 +1,7 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
-using System.Linq;
-using System.Reflection;
-using System.Reflection.Emit;
+using System.Text;
 using Game.Core;
 using Game.Core.Blueprint;
 using Game.Core.Blueprint.Exporter;
@@ -23,6 +20,9 @@ internal static class BlueprintCodec
     private delegate void ConvertBlueprint<T>(T blueprint, BlueprintCandidate destination);
     private static ConvertBlueprint<SerializableIslandBlueprint> _convertIslands = null!;
     private static ConvertBlueprint<SerializableBuildingBlueprint> _convertBuildings = null!;
+    private static Func<IslandBlueprint, SerializableIslandBlueprint> _exportIslands = null!;
+    private static Func<BuildingBlueprint, SerializableBuildingBlueprint> _exportBuildings = null!;
+    private static readonly Encoding Utf8WithoutPreamble = new UTF8Encoding(false);
 
     internal static void Install(Harmony harmony)
     {
@@ -30,10 +30,15 @@ internal static class BlueprintCodec
         Type patch = typeof(BlueprintCodec);
         _convertIslands = AccessTools.MethodDelegate<ConvertBlueprint<SerializableIslandBlueprint>>(AccessTools.DeclaredMethod(parser, "ConvertIslandBlueprint"));
         _convertBuildings = AccessTools.MethodDelegate<ConvertBlueprint<SerializableBuildingBlueprint>>(AccessTools.DeclaredMethod(parser, "ConvertBuildingBlueprint"));
+        Type exporter = typeof(BlueprintExporter);
+        _exportIslands = AccessTools.MethodDelegate<Func<IslandBlueprint, SerializableIslandBlueprint>>(
+            AccessTools.DeclaredMethod(exporter, "Convert", new[] { typeof(IslandBlueprint) }));
+        _exportBuildings = AccessTools.MethodDelegate<Func<BuildingBlueprint, SerializableBuildingBlueprint>>(
+            AccessTools.DeclaredMethod(exporter, "Convert", new[] { typeof(BuildingBlueprint) }));
         harmony.Patch(AccessTools.DeclaredMethod(parser, nameof(BlueprintDeserializer.TryDeserialize)),
             prefix: new HarmonyMethod(patch, nameof(StreamLargeBlueprint)));
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(BlueprintExporter), nameof(BlueprintExporter.Export)),
-            transpiler: new HarmonyMethod(patch, nameof(UseFasterCompression)));
+        harmony.Patch(AccessTools.DeclaredMethod(exporter, nameof(BlueprintExporter.Export)),
+            prefix: new HarmonyMethod(patch, nameof(StreamExport)));
     }
 
     private static bool StreamLargeBlueprint(string __0, BlueprintCandidate __1, out BlueprintException? __2,
@@ -79,17 +84,36 @@ internal static class BlueprintCodec
         return false;
     }
 
-    private static IEnumerable<CodeInstruction> UseFasterCompression(IEnumerable<CodeInstruction> instructions)
+    private static bool StreamExport(IAnnotatedBlueprint __0, IBlueprintAdditionalDataSerializer<ICustomDataReader> ___CustomDataReader,
+        ref string __result)
     {
-        var body = instructions.ToList();
-        int at = body.FindIndex(op => op.operand is MethodInfo method && method.Name == "Compress" &&
-            method.DeclaringType?.FullName == "ICSharpCode.SharpZipLib.GZip.GZip");
-        if (at < 2 || !body[at - 2].LoadsConstant(1024) || !body[at - 1].LoadsConstant(9))
-            throw new InvalidOperationException("蓝图导出的 GZip 调用已改变。");
-        body[at - 2].opcode = OpCodes.Ldc_I4;
-        body[at - 2].operand = 32768;
-        body[at - 1].opcode = OpCodes.Ldc_I4_3;
-        body[at - 1].operand = null;
-        return body;
+        if (!ReferenceEquals(SerializationSettings.Encoding, Encoding.UTF8))
+            return true;
+
+        ISerializableBlueprint? content = __0 switch
+        {
+            AnnotatedIslandBlueprint islands => _exportIslands(islands.IslandBlueprint),
+            AnnotatedBuildingBlueprint buildings => _exportBuildings(buildings.BuildingBlueprint),
+            _ => null,
+        };
+        if (content == null)
+            return true;
+
+        using var compressed = new MemoryStream();
+        using (var gzip = new GZipStream(compressed, CompressionLevel.Fastest, leaveOpen: true))
+        using (var text = new StreamWriter(gzip, Utf8WithoutPreamble, 16384, leaveOpen: true))
+        using (var json = new JsonTextWriter(text))
+        {
+            JsonSerializer.CreateDefault(BlueprintFormat.JsonConfiguration).Serialize(json, new SerializableBlueprint
+            {
+                Version = (int)GameVersionEnvironment.CurrentVersion,
+                Blueprint = content,
+            });
+        }
+
+        string payload = Convert.ToBase64String(compressed.GetBuffer(), 0, (int)compressed.Length);
+        string metadata = ___CustomDataReader.Serialize(__0.BlueprintMetadata.CustomData);
+        __result = $"{BlueprintFormat.Prefix}{BlueprintFormat.Version}{BlueprintFormat.ContentDivider}{payload}{metadata}_{metadata.Length}{BlueprintFormat.Suffix}";
+        return false;
     }
 }

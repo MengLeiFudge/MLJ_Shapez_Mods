@@ -32,6 +32,7 @@ internal static class NetworkOccupancy
             (AccessTools.DeclaredPropertyGetter(signal, nameof(ConnectableSignalNetwork.TileBounds)), nameof(KeepBounds), false),
             (AccessTools.DeclaredPropertyGetter(fluid, nameof(ConnectableFluidNetwork.NumOccupiedTiles)), nameof(CountFluidTiles), true),
             (AccessTools.DeclaredMethod(fluid, nameof(ConnectableFluidNetwork.GetOccupiedTile)), nameof(ReadFluidTile), true),
+            (AccessTools.DeclaredMethod(fluid, nameof(ConnectableFluidNetwork.Clear)), nameof(ClearFluidTiles), true),
             (AccessTools.DeclaredMethod(conveyor, nameof(IConnectablePathSimulation.GetOccupiedTile)), nameof(ReadConveyorTile), true),
         };
         foreach (var target in targets)
@@ -55,6 +56,7 @@ internal static class NetworkOccupancy
 
     private static void KeepChunks(ref bool ___HasValidChunks) => ___HasValidChunks = true;
     private static void KeepBounds(ref bool ___HasValidBounds) => ___HasValidBounds = true;
+    private static void ClearFluidTiles(ConnectableFluidNetwork __instance) => Indices.Remove(__instance);
 
     private static bool CountFluidTiles(ConnectableFluidNetwork __instance, ref int __result)
     {

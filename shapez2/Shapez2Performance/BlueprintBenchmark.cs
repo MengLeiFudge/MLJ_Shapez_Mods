@@ -6,7 +6,9 @@ using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Logging;
 using Game.Core.Blueprint;
+using Game.Core.Blueprint.Exporter;
 using Game.Core.Blueprint.Importer;
+using Game.Core.Blueprint.Importer.Deserialization;
 using Game.Core.Coordinates;
 using Game.HUD.BlueprintPlacement;
 using Game.Interaction.EntitiesPlacement;
@@ -31,6 +33,8 @@ internal sealed class BlueprintBenchmark
     private readonly bool _checkSignalRemoval = Environment.GetCommandLineArgs().Contains("--mlj-perf-check-signal-delete", StringComparer.Ordinal);
     private readonly bool _checkFluid = Environment.GetCommandLineArgs().Contains("--mlj-perf-check-fluid", StringComparer.Ordinal);
     private readonly bool _checkBulkBuildingRemoval = Environment.GetCommandLineArgs().Contains("--mlj-perf-check-bulk-building-delete", StringComparer.Ordinal);
+    private readonly bool _checkPartialRemoval = Environment.GetCommandLineArgs().Contains("--mlj-perf-check-partial-building-delete", StringComparer.Ordinal);
+    private readonly bool _checkCodec = Environment.GetCommandLineArgs().Contains("--mlj-perf-check-blueprint-codec", StringComparer.Ordinal);
     private readonly ManualLogSource _log;
     private readonly string _blueprintPath;
     private readonly ScriptedCursor _cursor = new();
@@ -54,6 +58,8 @@ internal sealed class BlueprintBenchmark
 
     private int _expectedDetails;
     private bool _checkedBulkBuildingRemoval;
+    private (GlobalChunkCoordinate Chunk, BuildingId[] Ids)? _survivingBuildings;
+    private int _bulkBuildingCount;
     private enum Phase { Start, RemovalChecked, WaitingForPreview, Preview, PreviewDetails, PreviewRefreshed, PreviewResumed, PreviewDone, Place, Placed, Remove, Redo, Redone, DeleteBuildings, RestoreBuildings, Delete, Removed }
 
     internal BlueprintBenchmark(ManualLogSource log, string blueprintPath)
@@ -247,9 +253,15 @@ internal sealed class BlueprintBenchmark
                 _previousBatchedBelts = ConveyorPathRemoval.BatchedBuildings;
                 Enter(Phase.Delete);
                 break;
-            case Phase.DeleteBuildings when _map.IslandCount == _placedIslands && _map.BuildingCount == _initialBuildings:
+            case Phase.DeleteBuildings when _map.IslandCount == _placedIslands && _map.BuildingCount == _placedBuildings - _bulkBuildingCount:
                 TimingProbe.ReportTick("纯建筑批量拆除");
-                _log.LogInfo($"[blueprint benchmark] 已拆除蓝图内建筑并保留平台，用时 {ElapsedMilliseconds()} 毫秒。");
+                _log.LogInfo($"[blueprint benchmark] 已拆除 {_bulkBuildingCount} 座建筑并保留平台，用时 {ElapsedMilliseconds()} 毫秒。");
+                if (_survivingBuildings is { } survivors)
+                {
+                    if (!_map.GetChunkBuildings(survivors.Chunk).SequenceEqual(survivors.Ids))
+                        throw new InvalidOperationException("局部拆除改变了区块内保留建筑的顺序或内容。");
+                    _log.LogInfo("[blueprint benchmark] 已核对剩余建筑的顺序和内容。");
+                }
                 if (!_actions.CanUndo())
                     throw new InvalidOperationException("纯建筑拆除缺少撤销记录。");
                 _actions.ScheduleUndo();
@@ -289,9 +301,24 @@ internal sealed class BlueprintBenchmark
         foreach (var island in _map.Islands.Where(island => !_originalIslands!.Contains(island.Id)))
             _map.GetIslandBuildings(island.Id, buildings);
 
+        if (buildings.Count != _placedBuildings - _initialBuildings)
+            throw new InvalidOperationException("纯建筑批量拆除的输入数量不符。");
+        if (_checkPartialRemoval)
+        {
+            var chunk = buildings.GroupBy(building => building.Tile_G.ToChunkCoordinate())
+                .OrderByDescending(group => group.Count()).First().Key;
+            var ids = _map.GetChunkBuildings(chunk).ToArray();
+            if (ids.Length < 131)
+                throw new InvalidOperationException("局部拆除采样需要一个至少有 131 座建筑的区块。");
+            var survivors = new[] { ids[0], ids[ids.Length / 2], ids[^1] };
+            _survivingBuildings = (chunk, survivors);
+            buildings.RemoveAll(building => survivors.Contains(building.Id));
+        }
+
         var targets = buildings.Select(building => new DeleteBuildingPayload(building.Id, forceAllowDelete: true)).ToArray();
+        _bulkBuildingCount = targets.Length;
         var player = ReadField<Player>(_actions, "Player");
-        if (targets.Length < BulkMapEdits.MinimumBuildings || targets.Length != _placedBuildings - _initialBuildings ||
+        if (targets.Length < BulkMapEdits.MinimumBuildings ||
             !_actions.TryScheduleAction(new ActionModifyBuildings(_map, player, new ModifyBuildingsPayload(targets), useBunchEditMode: true)))
             throw new InvalidOperationException("无法提交纯建筑批量拆除动作。");
     }
@@ -338,6 +365,8 @@ internal sealed class BlueprintBenchmark
     {
         var library = ReadField<BlueprintLibrary>(session, "BlueprintLibrary");
         var importer = ReadField<IBlueprintImporter>(library, "BlueprintImporter");
+        if (_checkCodec)
+            CheckCodec(library, (BlueprintImporter)importer);
         object interaction = ReadField<object>(session, "PlayerInteractionOrchestrator");
         _starter = ReadField<IBlueprintStarter>(interaction, "_BlueprintStarter");
         _runner = ReadField<EntityPlacementRunner>(interaction, "EntityPlacementRunner");
@@ -371,6 +400,57 @@ internal sealed class BlueprintBenchmark
         if (!_runner.TryGetCurrentPlacer(out IEntityPlacer placer))
             throw new InvalidOperationException("游戏未启动平台蓝图放置。");
         SetUpCursor(session.Viewport, placer);
+    }
+
+    private void CheckCodec(BlueprintLibrary library, BlueprintImporter importer)
+    {
+        if (!importer.TryImport(File.ReadAllText(_blueprintPath).Trim(), out var source, out _, out var error) ||
+            source is not AnnotatedIslandBlueprint platforms)
+            throw new InvalidOperationException($"无法读取用于编码校验的平台蓝图。{error?.Message}");
+
+        var exporter = ReadField<IBlueprintExporter>(library, "BlueprintExporter");
+        CheckRoundTrip(platforms, platforms.IslandBlueprint);
+        var buildings = platforms.IslandBlueprint.Entries.First(entry => entry.BuildingBlueprint?.BuildingCount > 0).BuildingBlueprint!;
+        CheckRoundTrip(new AnnotatedBuildingBlueprint(buildings, platforms.BlueprintMetadata), buildings);
+
+        void CheckRoundTrip(IAnnotatedBlueprint annotated, IBlueprint expected)
+        {
+            var timer = Stopwatch.StartNew();
+            string output = exporter.Export(annotated);
+            double elapsed = timer.Elapsed.TotalMilliseconds;
+            if (!importer.Disassembler.TryDisassembleBlueprint(output, out var content, out var metadata, out int version, out var disassembleError))
+                throw new InvalidOperationException($"无法读取导出蓝图的文件结构。{disassembleError.Message}");
+            if (!new GZipBlueprintDecompressor().TryDecompress(content, out var decodeError, out _))
+                throw new InvalidOperationException($"原版解压器无法读取导出的蓝图。{decodeError.Message}");
+            if (!importer.TryImport(output, out var imported, out _, out var importError))
+                throw new InvalidOperationException($"导出的蓝图无法重新导入。{importError.Message}");
+            IBlueprint actual = imported switch
+            {
+                AnnotatedIslandBlueprint island => island.IslandBlueprint,
+                AnnotatedBuildingBlueprint building => building.BuildingBlueprint,
+                _ => throw new InvalidOperationException("导出后重读的蓝图类型发生变化。"),
+            };
+            bool same = expected is IslandBlueprint before && actual is IslandBlueprint after
+                ? before.Entries.SequenceEqual(after.Entries, IslandEntryComparer.Instance)
+                : expected.Equals(actual);
+            if (!same)
+                throw new InvalidOperationException("导出蓝图重读后的平台、建筑或配置不同。");
+            if (!importer.Deserializer.TryDeserializeMetadata(metadata, out _, out var metadataError))
+                throw new InvalidOperationException($"无法读取导出蓝图的元数据。{metadataError.Message}");
+            _log.LogInfo($"[blueprint benchmark] {expected.GetType().Name} 已通过导出和重读校验。版本 {version}，{output.Length} 字符，导出 {elapsed:F2} 毫秒。");
+        }
+    }
+
+    private sealed class IslandEntryComparer : IEqualityComparer<IslandBlueprint.Entry>
+    {
+        internal static readonly IslandEntryComparer Instance = new();
+
+        public bool Equals(IslandBlueprint.Entry? a, IslandBlueprint.Entry? b) => ReferenceEquals(a, b) ||
+            (a != null && b != null && a.Chunk_L.Equals(b.Chunk_L) && a.Rotation == b.Rotation &&
+                a.Definition.Id.Equals(b.Definition.Id) && a.Configuration.AsSpan().SequenceEqual(b.Configuration) &&
+                Equals(a.BuildingBlueprint, b.BuildingBlueprint));
+
+        public int GetHashCode(IslandBlueprint.Entry entry) => entry.Chunk_L.GetHashCode();
     }
 
     private void SetUpCursor(Viewport viewport, IEntityPlacer placer)

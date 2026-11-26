@@ -35,6 +35,8 @@ internal static class BuildingCountNotifications
     private static void BeginIslands(ActionModifyIsland __instance, out Batch? __state)
     {
         __state = _active;
+        if (_active != null)
+            return;
         var data = __instance.Data;
         _active = (data.Delete.Count == 0 && BulkMapEdits.IsLargePlacement(data)) ||
             (data.Place.Count == 0 && BulkMapEdits.IsLargeDeletion(__instance.Map, data)) ? new() : null;
@@ -43,6 +45,8 @@ internal static class BuildingCountNotifications
     private static void BeginBuildings(ActionModifyBuildings __instance, out Batch? __state)
     {
         __state = _active;
+        if (_active != null)
+            return;
         var data = __instance.Data;
         _active = (data.Delete.Count == 0 && data.Place.Count >= BulkMapEdits.MinimumBuildings) ||
             (data.Place.Count == 0 && data.Delete.Count >= BulkMapEdits.MinimumBuildings) ? new() : null;
@@ -52,7 +56,7 @@ internal static class BuildingCountNotifications
     {
         Batch? batch = _active;
         _active = __state;
-        if (batch == null)
+        if (batch == null || ReferenceEquals(batch, __state))
             return;
         foreach (var pair in batch.Counts)
             pair.Key.Sender.Emit(pair.Value);

@@ -40,13 +40,15 @@ internal static class PlatformRenderInvalidation
     private static void Begin(ActionModifyIsland __instance, ActionModifyIsland.Payload ___Data, out HashSet<IslandChunkStaticBuildingsDrawer>? __state)
     {
         __state = _cleared;
-        _cleared = BulkMapEdits.IsLargePlacement(___Data) || BulkMapEdits.IsLargeDeletion(__instance.Map, ___Data) ? new() : null;
+        if (_cleared == null && (BulkMapEdits.IsLargePlacement(___Data) || BulkMapEdits.IsLargeDeletion(__instance.Map, ___Data)))
+            _cleared = new();
     }
 
     private static void BeginBuildings(ModifyBuildingsPayload ___Data, out HashSet<IslandChunkStaticBuildingsDrawer>? __state)
     {
         __state = _cleared;
-        _cleared = (long)___Data.Place.Count + ___Data.Delete.Count >= BulkMapEdits.MinimumBuildings ? new() : null;
+        if (_cleared == null && (long)___Data.Place.Count + ___Data.Delete.Count >= BulkMapEdits.MinimumBuildings)
+            _cleared = new();
     }
 
     private static void BeginInitialization(IMapModel __0, out IMapModel? __state)
@@ -59,7 +61,8 @@ internal static class PlatformRenderInvalidation
 
     private static void End(HashSet<IslandChunkStaticBuildingsDrawer>? __state) => _cleared = __state;
 
-    private static bool ClearChunkOnce(IslandChunkStaticBuildingsDrawer __instance) => _cleared == null || _cleared.Add(__instance);
+    private static bool ClearChunkOnce(IslandChunkStaticBuildingsDrawer __instance, IMapModel ___Map) =>
+        !ReferenceEquals(_initializing, ___Map) && (_cleared == null || _cleared.Add(__instance));
 
     private static bool ClearNearbyChunks(BuildingModel __0, IMapModel ___Map,
         DisposableDictionary<GlobalChunkCoordinate, IslandChunkStaticBuildingsDrawer> ___Cache)

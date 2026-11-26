@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Reflection.Emit;
 using Game.Core.BunchEditing;
 using Game.Core.Map.Simulation.Clustering;
+using Game.Core.Simulation;
 using HarmonyLib;
 
 namespace Shapez2Performance;
@@ -22,6 +23,8 @@ internal static class PlatformBuildingBatches
     private static Func<SimulationCluster, bool> _hasValidChunks = null!;
     private static AccessTools.FieldRef<SimulationGraph, bool> _updateBeforeModification = null!;
     private static bool _splitClusters;
+    private static Action<BuildingModel, PlaceBuildingPayload> _deserializeState = null!;
+    private static bool _fastRestore;
 
     internal static void Install(Harmony harmony)
     {
@@ -37,12 +40,17 @@ internal static class PlatformBuildingBatches
             new[] { typeof(IInteractionMode), typeof(IReadOnlyList<PlaceBuildingPayload>), typeof(int).MakeByRefType() })
             ?? throw new MissingMethodException(action.FullName, "TryPlaceBuildings");
         harmony.Patch(child, prefix: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(BeginChild)));
-        MethodInfo state = AccessTools.DeclaredMethod(action, "PreparePlacePayloadWithIslandId")
-            ?? throw new MissingMethodException(action.FullName, "PreparePlacePayloadWithIslandId");
-        harmony.Patch(state, prefix: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(CollectStates)));
-        if (!Environment.GetCommandLineArgs().Contains(OriginalBuildingRestoreArgument, StringComparer.Ordinal))
+        _fastRestore = !Environment.GetCommandLineArgs().Contains(OriginalBuildingRestoreArgument, StringComparer.Ordinal);
+        if (_fastRestore)
+        {
+            MethodInfo state = AccessTools.DeclaredMethod(action, "PreparePlacePayloadWithIslandId")
+                ?? throw new MissingMethodException(action.FullName, "PreparePlacePayloadWithIslandId");
+            _deserializeState = AccessTools.MethodDelegate<Action<BuildingModel, PlaceBuildingPayload>>(
+                AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "DeserializeBuildingState"));
+            harmony.Patch(state, prefix: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(CollectStates)));
             harmony.Patch(AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), nameof(ActionModifyBuildings.ApplySerializedState)),
                 prefix: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(HasStateToRestore)));
+        }
 
         Type graph = typeof(SimulationGraph);
         MethodInfo find = AccessTools.DeclaredMethod(graph, "FindConnectableNodes")
@@ -135,6 +143,8 @@ internal static class PlatformBuildingBatches
     {
         _active?.Flush();
         ActionModifyBuildings.ApplySerializedState(map, payload);
+        if (_fastRestore && _active is { } batch && ReferenceEquals(batch.Action.Map, map))
+            batch.RestoreStates();
     }
 
     private static bool HasStateToRestore(IReadOnlyCollection<PlaceBuildingPayload> __1)
@@ -150,23 +160,27 @@ internal static class PlatformBuildingBatches
     private static bool CollectStates(ActionModifyIsland __instance, IEnumerable<PlaceBuildingPayload> __0, IslandId __1,
         ref List<PlaceBuildingPayload> __result)
     {
-        if (_active is not { } batch || !ReferenceEquals(batch.Action, __instance))
+        if (_active is not { } batch || !ReferenceEquals(batch.Action, __instance) ||
+            __instance.Map.GetType() != typeof(MapModel) || __0 is not IReadOnlyList<PlaceBuildingPayload> blueprint)
             return true;
 
-        var states = new List<PlaceBuildingPayload>();
-        foreach (PlaceBuildingPayload building in __0)
+        // The original payload is still owned by the action. Delay rebinding it until simulations are registered.
+        foreach (var building in blueprint)
         {
-            if (building.SerializedState != null)
-                states.Add(new PlaceBuildingPayload(__1, building.Definition, building.Configuration, in building.Transform_I,
-                    building.SerializedState, building.AdditionalDataSavegameVersion, building.ForceAllowPlace));
+            if (building.SerializedState == null)
+                continue;
+            batch.States.Add((__1, blueprint));
+            break;
         }
-        __result = states;
+        __result = batch.NoStates;
         return false;
     }
 
     private sealed class BuildingBatch
     {
         internal readonly ActionModifyIsland Action;
+        internal readonly List<(IslandId Island, IReadOnlyList<PlaceBuildingPayload> Buildings)> States = new();
+        internal readonly List<PlaceBuildingPayload> NoStates = new();
         private BunchEditScope _scope;
         private int _platforms;
         private readonly HashSet<SimulationNode> _neighbors = new();
@@ -180,6 +194,26 @@ internal static class PlatformBuildingBatches
             if (_platforms == 0)
                 _scope = ((IBunchEditor)Action.Map).StartBunchEdit();
             _platforms++;
+        }
+
+        internal void RestoreStates()
+        {
+            foreach (var (islandId, payload) in States)
+            {
+                if (!Action.Map.TryGetIsland(islandId, out var island))
+                    continue;
+                foreach (var item in payload)
+                {
+                    if (item.SerializedState == null || !island.TryGetBuilding(in item.Transform_I.Position, out var building) ||
+                        building.Definition != item.Definition || !building.Transform_I.Equals(item.Transform_I))
+                        continue;
+                    if (BuildingEditOverhead.IsEmptyUndoState(item.SerializedState) && building.State.As<ISimulationState>() == null)
+                        continue;
+                    _deserializeState(building, new PlaceBuildingPayload(islandId, item.Definition, item.Configuration, in item.Transform_I,
+                        item.SerializedState, item.AdditionalDataSavegameVersion, item.ForceAllowPlace));
+                }
+            }
+            States.Clear();
         }
 
         internal void Flush()

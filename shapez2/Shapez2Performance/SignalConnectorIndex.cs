@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
+using Game.Content.Features.Signals.Conductor;
 using Game.Core.Coordinates;
 using Game.Core.Signals;
 using HarmonyLib;
@@ -19,7 +20,9 @@ internal static class SignalConnectorIndex
     private static ChangePort _remove = null!;
     private static AccessTools.FieldRef<ConnectableSignalNetwork, List<SignalNetworkConnector>> _connectors = null!;
     private static AccessTools.FieldRef<ConnectableSignalNetwork, SignalNetworkSimulation> _simulation = null!;
-    private static readonly ConditionalWeakTable<ConnectableSignalNetwork, HashSet<GlobalTilePivot>> Ports = new();
+    private static AccessTools.FieldRef<SignalNetworkSimulation, List<SignalConductorInput>> _receivers = null!;
+    private static AccessTools.FieldRef<SignalNetworkSimulation, List<SignalConductorOutput>> _providers = null!;
+    private static readonly ConditionalWeakTable<ConnectableSignalNetwork, Dictionary<GlobalTilePivot, int>> Ports = new();
 
     internal static void Install(Harmony harmony)
     {
@@ -29,6 +32,8 @@ internal static class SignalConnectorIndex
         _remove = AccessTools.MethodDelegate<ChangePort>(AccessTools.DeclaredMethod(network, "RemoveConnectionPivot"));
         _connectors = AccessTools.FieldRefAccess<ConnectableSignalNetwork, List<SignalNetworkConnector>>("Connectors");
         _simulation = AccessTools.FieldRefAccess<ConnectableSignalNetwork, SignalNetworkSimulation>("NetworkSimulation");
+        _receivers = AccessTools.FieldRefAccess<SignalNetworkSimulation, List<SignalConductorInput>>("ReceiverConductors");
+        _providers = AccessTools.FieldRefAccess<SignalNetworkSimulation, List<SignalConductorOutput>>("ProviderConductors");
         var add = AccessTools.DeclaredMethod(network, nameof(ConnectableSignalNetwork.AddJunction));
         var remove = AccessTools.DeclaredMethod(network, nameof(ConnectableSignalNetwork.RemoveJunction));
         var clear = AccessTools.DeclaredMethod(network, nameof(ConnectableSignalNetwork.Clear));
@@ -70,39 +75,71 @@ internal static class SignalConnectorIndex
     private static void Add(ConnectableSignalNetwork network, in GlobalTilePivot pivot)
     {
         var counterpart = pivot.CounterpartConnector();
-        if (!AppendIfMissing(network, counterpart, pivot))
+        if (!UpdatePort(network, counterpart, pivot))
             _add(network, in pivot);
     }
 
     private static void Remove(ConnectableSignalNetwork network, in GlobalTilePivot pivot)
     {
-        if (!AppendIfMissing(network, pivot, pivot.CounterpartConnector()))
+        if (!UpdatePort(network, pivot, pivot.CounterpartConnector()))
             _remove(network, in pivot);
     }
 
-    private static bool AppendIfMissing(ConnectableSignalNetwork network, GlobalTilePivot target, GlobalTilePivot appended)
+    private static bool UpdatePort(ConnectableSignalNetwork network, GlobalTilePivot target, GlobalTilePivot appended)
     {
         var connectors = _connectors(network);
         if (!Ports.TryGetValue(network, out var index))
         {
             if (connectors.Count < MinimumPorts)
                 return false;
-            index = Ports.GetValue(network, static owner => new HashSet<GlobalTilePivot>(_connectors(owner).Select(port => port.Pivot)));
+            index = new Dictionary<GlobalTilePivot, int>(connectors.Count);
+            for (int i = 0; i < connectors.Count; i++)
+                if (!index.TryAdd(connectors[i].Pivot, i))
+                    return false;
+            Ports.Add(network, index);
         }
-        if (index.Count != connectors.Count || (index.Contains(appended) && appended != target))
+        if (index.Count != connectors.Count)
         {
             Ports.Remove(network);
             return false;
         }
-        if (index.Remove(target))
-            return false;
 
-        // Keep the native conductor order for matching ports, which also defines signal evaluation order.
         var simulation = _simulation(network);
+        if (index.TryGetValue(target, out int position))
+        {
+            int last = connectors.Count - 1;
+            if ((uint)position > (uint)last || connectors[position].Pivot != target ||
+                simulation.NumSignalReceivers != connectors.Count || simulation.NumSignalProviders != connectors.Count)
+            {
+                Ports.Remove(network);
+                return false;
+            }
+
+            // Keep each connector paired with its own conductors. Signal merging is order independent.
+            index.Remove(target);
+            if (position != last)
+            {
+                var receivers = _receivers(simulation);
+                var providers = _providers(simulation);
+                connectors[position] = connectors[last];
+                receivers[position] = receivers[last];
+                providers[position] = providers[last];
+                index[connectors[position].Pivot] = position;
+            }
+            connectors.RemoveAt(last);
+            simulation.RemoveConductor(last);
+            return true;
+        }
+        if (index.ContainsKey(appended))
+        {
+            Ports.Remove(network);
+            return false;
+        }
+
+        int next = connectors.Count;
         simulation.AddConductor();
-        connectors.Add(new SignalNetworkConnector(simulation.GetSignalReceiver(connectors.Count),
-            simulation.GetSignalProvider(connectors.Count), in appended));
-        index.Add(appended);
+        connectors.Add(new SignalNetworkConnector(simulation.GetSignalReceiver(next), simulation.GetSignalProvider(next), in appended));
+        index.Add(appended, next);
         return true;
     }
 }

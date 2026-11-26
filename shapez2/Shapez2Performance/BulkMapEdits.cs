@@ -27,7 +27,7 @@ internal static class BulkMapEdits
         int count = 0;
         foreach (var platform in data.Place)
         {
-            count += platform.PlaceBuildings.Count;
+            count += platform.PlaceBuildings?.Count ?? 0;
             if (count >= MinimumBuildings)
                 return true;
         }
