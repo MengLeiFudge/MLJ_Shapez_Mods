@@ -21,6 +21,7 @@
 | 大批量建筑编辑 | `BulkMapEdits.cs`、`BuildingEditOverhead.cs`、`BuildingCountNotifications.cs`、`IslandBuildingRemoval.cs` | 动作范围、放置检查、通知与局部拆除 |
 | 裁剪和模拟调度 | `CullingIslandIndex.cs`、`PlatformClusterSplit.cs`、`ClusterUpdateSnapshots.cs` | 裁剪顺序、模拟图连通分量和区块枚举 |
 | 信号、管网和传送带索引 | `SignalConnectorIndex.cs`、`FluidConnectorIndex.cs`、`NetworkOccupancy.cs` | 端口、收发对象和占地缓存 |
+| 模拟端口和网络建筑通知 | `FreeConnectorRegistration.cs`、`NetworkBuildingObservers.cs` | 拆除时省掉短暂端口登记，按建筑定义筛选网络观察器 |
 | 传送带建造和拆除 | `ConveyorPathPlacement.cs`、`ConveyorPathRemoval.cs` | 独立链一次建成、整路径注销及货物恢复 |
 | 原版对照开关与日志 | [插件说明](README.md#优化选项) | 默认条件、启动参数与采样操作 |
 
@@ -37,6 +38,7 @@
 - 模拟和预测渲染从 `SimulationsDrawer`、`PredictionsDrawer` 分发，按实际渲染器绑定独立委托。Mono 会共享部分闭泛型方法的机器码。
 - 平台动作会逐个调用建筑子动作。渲染失效和计数通知共享外层批次，由创建批次的动作收尾。
 - 裁剪列表和地图区块在批量拆除后保留幸存对象的原始顺序。
+- 批量拆除的空闲端口按原顺序回填。在模拟图读端口索引前刷新，节点被拆除时撤销待登记项。
 - 对照采样使用存档副本，保持游戏版本、模组、样本与相机条件一致。入口与各场景步骤见 [对照采样](README.md#对照采样)。
 
 ## 禁止事项

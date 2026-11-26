@@ -37,6 +37,7 @@ shapez2/
 
 ## 约定
 
+- 收到优化或审核清单后，逐项处理并验证后再交付。证据不支持某项改法时，记录采用的方案与理由。提交后用 `deliver-qq` 发群，推送和商店发布按当轮要求执行。
 - Thunderstore 包供 BepInEx 使用，版本取自项目配置。`pack-thunderstore` 生成 ZIP，`publish-thunderstore` 随后上传。
 - Workshop 由 `pack-workshop` 生成游戏原生模组目录，清单声明游戏加载所需的前置。创建条目时还需登记 Steam 页面上的必需物品，订阅时 Steam 据此提示安装。
 - 更新已有条目时保留网站侧标题、描述与可见性。发布成功要核对 `item.vdf` 中的条目 ID。

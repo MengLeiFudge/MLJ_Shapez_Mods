@@ -167,6 +167,9 @@ internal sealed class PerformanceRuntime : IDisposable
                     Logger.LogError($"蓝图拆除优化未能启用。{e.GetBaseException().Message}");
                 }
             }
+            if (!args.Contains(BlueprintRemoval.DisableArgument, StringComparer.Ordinal) &&
+                !args.Contains(FreeConnectorRegistration.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(FreeConnectorRegistration.Install, "批量拆除空闲端口登记");
             if (!args.Contains(ConveyorPathRemoval.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(ConveyorPathRemoval.Install, "整条传送带批量拆除");
             if (!args.Contains(ConveyorPathPlacement.DisableArgument, StringComparer.Ordinal))
@@ -209,6 +212,8 @@ internal sealed class PerformanceRuntime : IDisposable
             }
             if (!args.Contains(SignalBuildingChanges.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(SignalBuildingChanges.Install, "信号网络建筑过滤");
+            if (!args.Contains(NetworkBuildingObservers.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(NetworkBuildingObservers.Install, "信号与管网建筑通知预筛选");
             if (!args.Contains(SignalNetworkRemoval.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(SignalNetworkRemoval.Install, "整网信号线路拆除");
             if (!args.Contains(SignalNetworkPlacement.DisableArgument, StringComparer.Ordinal))

@@ -50,7 +50,7 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 - `--mlj-perf-async-blueprint-preview` 用至少 256 KiB 的样本测从蓝图库点选到预览。
 - `--mlj-perf-check-conveyor-delete` 核对跨平台传送带及撤销时的货物。`--mlj-perf-check-signal-delete` 核对断线、整拆和撤销。它与 `--mlj-perf-verify-blueprint-edits` 一起使用时，可测单平台纯十字电线样本的「选中相连建筑」。
 - `--mlj-perf-check-blueprint-codec` 核对平台蓝图与纯建筑蓝图的导出、重读，以及原版序列化器生成的 JSON 能否直接解析。
-- `--mlj-perf-check-bulk-building-delete` 测保留平台的建筑拆除与撤销。再加 `--mlj-perf-check-partial-building-delete`，核对一个区块内留下的三座建筑及其顺序。
+- `--mlj-perf-check-bulk-building-delete` 测保留平台的建筑拆除与撤销。加 `--mlj-perf-check-partial-building-delete` 可核对保留建筑的顺序，并检查选区只移除已拆建筑。
 - 手动对照时按网络结构挑样本，分别测大型连通网、许多小网、跨平台连接和局部拆除。纯建筑和平台蓝图也分别测。控制台命令 `debug.performance-chart` 可切换原版性能图。
 
 </details>
@@ -81,6 +81,8 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | 信号和管网端口、管网与传送带占地 | `--mlj-perf-original-signal-connector-index`、`--mlj-perf-original-fluid-connector-index`、`--mlj-perf-original-network-occupancy` |
 | 管网合批与单端口模拟 | `--mlj-perf-original-fluid-networks`、`--mlj-perf-original-fluid-tick-allocation` |
 | 模拟分簇、可见区块模拟准备 | `--mlj-perf-original-platform-cluster-split`、`--mlj-perf-original-cluster-update-snapshots` |
+| 模拟节点断开时的空闲端口登记 | `--mlj-perf-original-free-connector-registration` |
+| 信号和管网的建筑通知筛选 | `--mlj-perf-original-network-building-observers` |
 
 </details>
 
@@ -95,8 +97,8 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | 沙盒进档。蓝图库改为按需读取 | 首次游戏更新 **19.81–19.95 → 2.57–2.73 秒** |
 | 旧档 `v215`。415 个平台、296,902 座建筑 | 首次游戏更新原版 **20.37–20.76 秒**，启用模组约 **14–15 秒**。两种保存快照均通过重读 |
 | 同一旧档保存 | 手动落盘 **1.43–1.81 秒**，同步保存 **0.95–1.22 秒** |
-| 7,735 个平台、439,539 座建筑的蓝图 | 放置 **12.49–12.63 秒**，只拆建筑 **7.64–7.86 秒**，整平台拆除 **8.61–9.70 秒** |
-| 同一大蓝图首次粘贴 | 粘贴调用约 **1 毫秒**返回，首个可用预览 **2.57–2.72 秒**。等待期间游戏继续更新 |
+| 7,735 个平台、439,539 座建筑的蓝图 | 一轮完整回放中，放置 **12.05 秒**，只拆建筑 **7.56 秒**，整平台拆除 **7.38 秒** |
+| 同一大蓝图首次粘贴 | 粘贴调用约 **1 毫秒**返回，首个可用预览 **2.40 秒**。等待期间游戏继续更新 |
 | 同一大蓝图导出 | 由上一轮 **3.64 秒**降至 **0.56 秒**，通过原版解码和重读校验 |
 | 同一大蓝图的近景移动 | 原版最长一帧 **2.03 秒**，占地预览三轮峰值 **30–39 毫秒** |
 | `0020 Wire Remove Test`。单平台 8,748 段十字电线 | 放置 **8.05 → 0.36–0.40 秒**，主动拆除 **65.45 秒 → 94–96 毫秒**。单测最大的相连电线网，选中 2,916 段耗时 **438 → 11.5 毫秒** |

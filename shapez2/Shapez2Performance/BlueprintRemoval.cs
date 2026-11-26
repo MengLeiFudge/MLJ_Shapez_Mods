@@ -89,8 +89,18 @@ internal static class BlueprintRemoval
             _deletingLayout = (MapLayout)__instance.Map.Layout;
     }
 
-    private static void End((Dictionary<SimulationCluster, int>? Cursors, MapLayout? Layout) __state) =>
-        (_firstLiveNodes, _deletingLayout) = __state;
+    private static void End((Dictionary<SimulationCluster, int>? Cursors, MapLayout? Layout) __state)
+    {
+        try
+        {
+            if (!ReferenceEquals(_firstLiveNodes, __state.Cursors))
+                FreeConnectorRegistration.Flush();
+        }
+        finally
+        {
+            (_firstLiveNodes, _deletingLayout) = __state;
+        }
+    }
 
     private static void BeginIsland(Map __instance, out MapLayout? __state)
     {

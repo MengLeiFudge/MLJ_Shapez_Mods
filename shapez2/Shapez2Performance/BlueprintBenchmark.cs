@@ -52,6 +52,7 @@ internal sealed class BlueprintBenchmark
     private int _previousBatchedPaths;
     private int _previousBatchedBelts;
     private int _previousIndexedSimulations;
+    private int _previousCancelledConnectors;
     private IBlueprintStarter? _starter;
     private MapModel _map = null!;
     private PlayerActionManager _actions = null!;
@@ -255,16 +256,21 @@ internal sealed class BlueprintBenchmark
                 _previousBatchedPaths = ConveyorPathRemoval.BatchedPaths;
                 _previousBatchedBelts = ConveyorPathRemoval.BatchedBuildings;
                 _previousIndexedSimulations = RenderRemovalIndex.IndexedSimulations;
+                _previousCancelledConnectors = FreeConnectorRegistration.Cancelled;
                 Enter(Phase.Delete);
                 break;
             case Phase.DeleteBuildings when _map.IslandCount == _placedIslands && _map.BuildingCount == _placedBuildings - _bulkBuildingCount:
                 TimingProbe.ReportTick("纯建筑批量拆除");
                 _log.LogInfo($"[blueprint benchmark] 已拆除 {_bulkBuildingCount} 座建筑并保留平台，用时 {ElapsedMilliseconds()} 毫秒。");
+                ReportCancelledConnectors();
                 if (_survivingBuildings is { } survivors)
                 {
                     if (!_map.GetChunkBuildings(survivors.Chunk).SequenceEqual(survivors.Ids))
                         throw new InvalidOperationException("局部拆除改变了区块内保留建筑的顺序或内容。");
-                    _log.LogInfo("[blueprint benchmark] 已核对剩余建筑的顺序和内容。");
+                    var selection = ReadField<Player>(_actions, "Player").InteractionState.BuildingSelection;
+                    if (selection.Count != 1 || selection.Single().Id != survivors.Ids[0])
+                        throw new InvalidOperationException("局部拆除后，选区没有只留下保留的那座建筑。");
+                    _log.LogInfo("[blueprint benchmark] 已核对剩余建筑的顺序、内容和选区。");
                 }
                 if (!_actions.CanUndo())
                     throw new InvalidOperationException("纯建筑拆除缺少撤销记录。");
@@ -282,6 +288,7 @@ internal sealed class BlueprintBenchmark
                 _log.LogInfo($"[blueprint benchmark] 主动拆除后平台和建筑数量已恢复，用时 {ElapsedMilliseconds()} 毫秒。");
                 _log.LogInfo($"[blueprint benchmark] 批量注销了 {ConveyorPathRemoval.BatchedPaths - _previousBatchedPaths} 条传送带路径，共 {ConveyorPathRemoval.BatchedBuildings - _previousBatchedBelts} 格。");
                 _log.LogInfo($"[blueprint benchmark] 通过区块索引移除了 {RenderRemovalIndex.IndexedSimulations - _previousIndexedSimulations} 项模拟渲染记录。");
+                ReportCancelledConnectors();
                 Enter(Phase.Removed);
                 break;
             case Phase.Redo or Phase.Delete or Phase.DeleteBuildings or Phase.RestoreBuildings when _frames >= SettleFrames:
@@ -318,14 +325,25 @@ internal sealed class BlueprintBenchmark
             var survivors = new[] { ids[0], ids[ids.Length / 2], ids[^1] };
             _survivingBuildings = (chunk, survivors);
             buildings.RemoveAll(building => survivors.Contains(building.Id));
+            if (!_map.TryGetBuilding(in survivors[0], out var kept))
+                throw new InvalidOperationException("找不到局部拆除校验的保留建筑。");
+            ReadField<Player>(_actions, "Player").InteractionState.BuildingSelection.Set(new[] { kept, buildings[0] });
         }
 
         var targets = buildings.Select(building => new DeleteBuildingPayload(building.Id, forceAllowDelete: true)).ToArray();
         _bulkBuildingCount = targets.Length;
         var player = ReadField<Player>(_actions, "Player");
+        _previousCancelledConnectors = FreeConnectorRegistration.Cancelled;
         if (targets.Length < BulkMapEdits.MinimumBuildings ||
             !_actions.TryScheduleAction(new ActionModifyBuildings(_map, player, new ModifyBuildingsPayload(targets), useBunchEditMode: true)))
             throw new InvalidOperationException("无法提交纯建筑批量拆除动作。");
+    }
+
+    private void ReportCancelledConnectors()
+    {
+        int cancelled = FreeConnectorRegistration.Cancelled - _previousCancelledConnectors;
+        if (cancelled != 0)
+            _log.LogInfo($"[blueprint benchmark] 批量拆除跳过了 {cancelled} 次短暂的空闲端口登记。");
     }
 
     private void CheckFluid(GameSessionOrchestrator session)

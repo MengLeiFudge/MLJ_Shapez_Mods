@@ -65,10 +65,20 @@ internal static class ConveyorRemovalBenchmark
             throw new InvalidOperationException("跨平台传送带的被拆除端未走正常的部分拆除。");
         RequirePath(retainedTile, 3);
         RequireCargo(retainedTile);
+        // The fixture crosses platform-edge tiles placed directly through the map API.
+        var rebuilt = CreatePlatform(partialIsland.Position);
+        using (map.StartBunchEdit())
+        {
+            for (int i = 0; i < 3; i++)
+                PlaceBelt(partial + new TileVector(i, 0, 0));
+        }
+        RequirePath(partial, 6);
+        RequireCargo(retainedTile);
+        map.DeleteIsland(rebuilt.Id);
         map.DeleteIsland(retained.Id);
         if (map.IslandCount != initialIslands || map.BuildingCount != initialBuildings)
             throw new InvalidOperationException("传送带拆除样本没有恢复地图的原有数量。");
-        log.LogInfo($"[blueprint benchmark] 整条路径批量注销 {batched} 条，跨平台保留端及其货物、整条拆除撤销后的路径及货物均通过核对。");
+        log.LogInfo($"[blueprint benchmark] 整条路径批量注销 {batched} 条。跨平台传送带的保留端、重新接回与货物均通过核对。");
 
         List<ActionModifyIsland.DeletePayload> DeleteGroup(IslandId island)
         {

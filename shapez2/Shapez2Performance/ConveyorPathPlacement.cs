@@ -23,10 +23,10 @@ internal static class ConveyorPathPlacement
         Type simulator = typeof(Simulator);
         Type patch = typeof(ConveyorPathPlacement);
         var initialize = Method(simulator, "InitializeSystemsWithLayoutContent");
+        var start = Method(simulator, "StartBunchEdit");
         var targets = new[]
         {
             (Method(simulator, "OfferBuilding"), nameof(CollectOffers), true),
-            (Method(simulator, "StartBunchEdit"), nameof(Begin), false),
             (Method(simulator, "FinishBunchEdit"), nameof(Finish), false),
             (Method(simulator, nameof(Simulator.TryFindTileSimulation)), nameof(FlushBeforeLookup), false),
             (Method(simulator, "TerminateBuildingOffer"), nameof(FlushBeforeRemove), false),
@@ -39,12 +39,15 @@ internal static class ConveyorPathPlacement
                 var hook = new HarmonyMethod(patch, name);
                 harmony.Patch(target, prefix: transpile ? null : hook, transpiler: transpile ? hook : null);
             }
+            harmony.Patch(start, prefix: new HarmonyMethod(patch, nameof(Begin)), finalizer: new HarmonyMethod(patch, nameof(AbortStart)));
             harmony.Patch(initialize, finalizer: new HarmonyMethod(patch, nameof(AbortInitialization)));
         }
         catch
         {
             foreach (var (target, name, _) in targets)
                 harmony.Unpatch(target, Method(patch, name));
+            harmony.Unpatch(start, Method(patch, nameof(Begin)));
+            harmony.Unpatch(start, Method(patch, nameof(AbortStart)));
             harmony.Unpatch(initialize, Method(patch, nameof(AbortInitialization)));
             throw;
         }
@@ -53,11 +56,17 @@ internal static class ConveyorPathPlacement
     private static MethodInfo Method(Type type, string name) => AccessTools.DeclaredMethod(type, name)
         ?? throw new MissingMethodException(type.FullName, name);
 
-    private static void Begin(Simulator __instance)
+    private static void Begin(Simulator __instance, out Edit? __state)
     {
-        if (_edit?.Simulator == __instance)
-            return;
-        _edit = new Edit(__instance, _edit);
+        __state = _edit;
+        if (_edit?.Simulator != __instance)
+            _edit = new Edit(__instance, _edit);
+    }
+
+    private static void AbortStart(Edit? __state, Exception? __exception)
+    {
+        if (__exception != null)
+            _edit = __state;
     }
 
     private static void Finish(Simulator __instance)

@@ -76,9 +76,7 @@ internal static class SignalBuildingChanges
         return body;
     }
 
-    private static bool HasJunctions(in BuildingInstance __0) =>
-        __0.Definition is not BuildingDefinition definition ||
-        definition.ConnectorData.BuildingConnectorsOfType<BuildingSignalJunction>().Count != 0;
+    private static bool HasJunctions(in BuildingInstance __0) => NetworkBuildingObservers.HasSignalJunction(in __0);
 
     private static void KeepOccupiedChunks(ref bool ___HasValidChunks) => ___HasValidChunks = true;
 

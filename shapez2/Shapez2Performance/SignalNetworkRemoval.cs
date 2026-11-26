@@ -86,20 +86,9 @@ internal static class SignalNetworkRemoval
         _active?.Flush();
         var map = _map((MapModel)__instance.Map);
         var states = new HashSet<SimulationStateContainer>();
-        var junctions = new Dictionary<BuildingDefinition, bool>();
         foreach (DeleteBuildingPayload payload in data.Delete)
-        {
-            if (!map.TryGetBuilding(in payload.BuildingId, out var building))
-                continue;
-            if (building.Definition is BuildingDefinition definition)
-            {
-                if (!junctions.TryGetValue(definition, out bool hasJunctions))
-                    junctions.Add(definition, hasJunctions = definition.ConnectorData.BuildingConnectorsOfType<BuildingSignalJunction>().Count != 0);
-                if (!hasJunctions)
-                    continue;
-            }
-            states.Add(building.State);
-        }
+            if (map.TryGetBuilding(in payload.BuildingId, out var building) && NetworkBuildingObservers.HasSignalJunction(in building))
+                states.Add(building.State);
         _active = states.Count == 0 ? null : new Removal(map.Layout, null, states);
     }
 
@@ -118,6 +107,8 @@ internal static class SignalNetworkRemoval
 
     private static bool DeferSplit(SignalNetworkSystem __instance, in SignalNetworkJunction __0) =>
         _active == null || !_active.TryDefer(__instance, in __0);
+
+    internal static bool HasPending => _active is { HasPending: true };
 
     private static void BeforeAdd() => _active?.Flush();
 

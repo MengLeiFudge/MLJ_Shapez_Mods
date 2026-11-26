@@ -6,6 +6,7 @@ using System.Reflection.Emit;
 using Unity.Core.Logging;
 using System.Reflection;
 using Core.Collections;
+using Core.Collections.Scoped;
 using Game.Core;
 using Game.Core.Serialization;
 using Game.Core.Simulation;
@@ -21,6 +22,7 @@ internal static class BuildingEditOverhead
     private const int MaximumQueuedAnimations = 301;
     private const int MinimumBulkDeletion = 128;
     private static readonly byte[] EmptyStateBlob = { 255, 255 };
+    private static AccessTools.FieldRef<MapModel, Map> _map = null!;
     [ThreadStatic] private static UnityLogger? _undoLogger;
     [ThreadStatic] private static PlacementChecks? _placement;
 
@@ -28,16 +30,18 @@ internal static class BuildingEditOverhead
     {
         Type player = typeof(BuildingPlacementAnimationPlayer);
         Type patch = typeof(BuildingEditOverhead);
+        _map = AccessTools.FieldRefAccess<MapModel, Map>("Map");
         harmony.Patch(AccessTools.DeclaredMethod(player, "BuildingPlaced"), prefix: new HarmonyMethod(patch, nameof(QueuePlacement)));
         harmony.Patch(AccessTools.DeclaredMethod(player, "BuildingRemoved"), prefix: new HarmonyMethod(patch, nameof(QueueRemoval)));
         var check = AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), nameof(ActionModifyBuildings.CheckPlace));
         harmony.Patch(check, transpiler: new HarmonyMethod(patch, nameof(SkipEmptyRequirements)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), nameof(ActionModifyBuildings.IsPossible)),
-            prefix: new HarmonyMethod(patch, nameof(BeginPlacement)), finalizer: new HarmonyMethod(patch, nameof(EndPlacement)));
+            prefix: new HarmonyMethod(patch, nameof(BeginPlacement)), transpiler: new HarmonyMethod(patch, nameof(SkipPlacementValidation)),
+            finalizer: new HarmonyMethod(patch, nameof(EndPlacement)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "CheckDelete"),
-            transpiler: new HarmonyMethod(patch, nameof(ReuseDeletePermission)));
+            prefix: new HarmonyMethod(patch, nameof(CheckForcedDeletion)), transpiler: new HarmonyMethod(patch, nameof(ReuseDeletePermission)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "ExecuteInternal"),
-            transpiler: new HarmonyMethod(patch, nameof(SkipEmptySelection)));
+            transpiler: new HarmonyMethod(patch, nameof(DeleteBulkById)));
         var restore = AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "DeserializeBuildingState");
         harmony.Patch(restore, prefix: new HarmonyMethod(patch, nameof(RestoreNonEmptyState)),
             transpiler: new HarmonyMethod(patch, nameof(ReuseUndoLogger)));
@@ -100,12 +104,76 @@ internal static class BuildingEditOverhead
 
     private static void EndPlacement(PlacementChecks? __state) => _placement = __state;
 
+    private static IEnumerable<CodeInstruction> SkipPlacementValidation(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
+    {
+        var body = instructions.ToList();
+        var scratch = AccessTools.DeclaredMethod(typeof(ScopedHashSet<GlobalTileCoordinate>), nameof(ScopedHashSet<GlobalTileCoordinate>.Get), Type.EmptyTypes);
+        int placement = body.FindIndex(op => op.Calls(scratch));
+        if (placement < 1 || body[placement].blocks.Count != 0 ||
+            (body[placement - 1].opcode != OpCodes.Blt && body[placement - 1].opcode != OpCodes.Blt_S))
+            throw new InvalidOperationException("找不到建筑拆除检查后开始验证放置的位置。");
+        var begin = body[placement];
+        var hasPlacement = generator.DefineLabel();
+        var loadAction = new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(begin);
+        begin.labels.Add(hasPlacement);
+        body.InsertRange(placement, new[]
+        {
+            loadAction,
+            new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(BuildingEditOverhead), nameof(HasPlacements))),
+            new CodeInstruction(OpCodes.Brtrue, hasPlacement),
+            new CodeInstruction(OpCodes.Ldc_I4_1),
+            new CodeInstruction(OpCodes.Ret),
+        });
+        return body;
+    }
+
+    private static bool HasPlacements(ActionModifyBuildings action) => action.Data.Place.Count != 0;
+
+    private static bool CheckForcedDeletion(ActionModifyBuildings __instance, DeleteBuildingPayload __0, ref bool __result)
+    {
+        if (!__0.ForceAllowDelete || _placement == null || __instance.Data.Place.Count != 0 ||
+            __instance.Map is not MapModel map || map.GetType() != typeof(MapModel) || map.Layout.GetType() != typeof(MapLayout))
+            return true;
+        __result = _map(map).TryGetBuilding(in __0.BuildingId, out _);
+        return false;
+    }
+
     private static IEnumerable<CodeInstruction> ReuseDeletePermission(IEnumerable<CodeInstruction> instructions) =>
         ReplaceCall(instructions, AccessTools.DeclaredMethod(typeof(BaseMapInteractionMode), nameof(BaseMapInteractionMode.AllowBuildingDelete)), nameof(AllowDelete));
 
-    private static IEnumerable<CodeInstruction> SkipEmptySelection(IEnumerable<CodeInstruction> instructions) =>
-        ReplaceCall(instructions, AccessTools.DeclaredMethod(typeof(ISelection<BuildingModel>), nameof(ISelection<BuildingModel>.Remove),
-            new[] { typeof(IEnumerable<BuildingModel>) }), nameof(RemoveSelected));
+    private static IEnumerable<CodeInstruction> DeleteBulkById(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
+    {
+        var body = instructions.ToList();
+        var action = typeof(ActionModifyBuildings);
+        var reverse = AccessTools.DeclaredMethod(action, "CreateReversePlacement");
+        var list = AccessTools.Constructor(typeof(List<DeleteBuildingPayload>));
+        var selection = AccessTools.DeclaredMethod(typeof(ISelection<BuildingModel>), nameof(ISelection<BuildingModel>.Remove),
+            new[] { typeof(IEnumerable<BuildingModel>) });
+        int afterUndo = body.FindIndex(op => op.Calls(reverse)) + 2;
+        int afterDelete = body.FindIndex(op => op.opcode == OpCodes.Newobj && Equals(op.operand, list));
+        int remove = body.FindIndex(op => op.Calls(selection));
+        if (afterUndo < 2 || afterDelete <= afterUndo || remove <= afterDelete || body[afterUndo - 1].opcode != OpCodes.Stloc_2 ||
+            body[afterUndo].opcode != OpCodes.Ldarg_0 || body[afterUndo].labels.Count != 0 || body[afterUndo].blocks.Count != 0 ||
+            body[afterDelete].blocks.Count != 0 || !body[remove - 1].IsLdloc() || body.Count(op => op.Calls(selection)) != 1)
+            throw new InvalidOperationException("找不到建筑拆除循环或更新选区的调用。");
+
+        var bulk = generator.DeclareLocal(typeof(bool));
+        var removed = generator.DefineLabel();
+        body[afterDelete].labels.Add(removed);
+        var removeSelection = body[remove];
+        body.InsertRange(remove, new[] { new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(removeSelection), new CodeInstruction(OpCodes.Ldloc, bulk) });
+        removeSelection.opcode = OpCodes.Call;
+        removeSelection.operand = AccessTools.DeclaredMethod(typeof(BuildingEditOverhead), nameof(RemoveSelected));
+        body.InsertRange(afterUndo, new[]
+        {
+            new CodeInstruction(OpCodes.Ldarg_0),
+            new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(BuildingEditOverhead), nameof(TryDeleteBulk))),
+            new CodeInstruction(OpCodes.Dup),
+            new CodeInstruction(OpCodes.Stloc, bulk),
+            new CodeInstruction(OpCodes.Brtrue, removed),
+        });
+        return body;
+    }
 
     private static IEnumerable<CodeInstruction> ReplaceCall(IEnumerable<CodeInstruction> instructions, MethodInfo original, string replacement)
     {
@@ -118,8 +186,61 @@ internal static class BuildingEditOverhead
         return body;
     }
 
-    private static int RemoveSelected(ISelection<BuildingModel> selection, IEnumerable<BuildingModel> removed) =>
-        selection.Count == 0 && selection.GetType() == typeof(Selection<BuildingModel>) ? 0 : selection.Remove(removed);
+    private static bool TryDeleteBulk(ActionModifyBuildings action)
+    {
+        if (action.Data.Delete.Count < MinimumBulkDeletion || action.Data.Place.Count != 0 ||
+            action.GetType() != typeof(ActionModifyBuildings) || action.Map.GetType() != typeof(MapModel) ||
+            action.Map.Layout.GetType() != typeof(MapLayout))
+            return false;
+
+#pragma warning disable CS0618
+        var interaction = StaticGameCoreAccessor.G.LocalPlayer.InteractionState;
+#pragma warning restore CS0618
+        if (interaction.GetType() != typeof(PlayerInteractionStateManager) ||
+            interaction.BuildingSelection.GetType() != typeof(Selection<BuildingModel>))
+            return false;
+
+        foreach (var item in action.Data.Delete)
+        {
+            try
+            {
+                action.Map.DeleteBuilding(in item.BuildingId);
+            }
+            catch (ArgumentException error) when (error.ParamName == "buildingId")
+            {
+                throw new InvalidOperationException($"Could not find building {item.BuildingId} for deletion.", error);
+            }
+        }
+        return true;
+    }
+
+    private static int RemoveSelected(ISelection<BuildingModel> selection, ScopedList<BuildingModel> removed, ActionModifyBuildings action, bool bulk)
+    {
+        if (selection.GetType() != typeof(Selection<BuildingModel>))
+            return selection.Remove(removed);
+        if (selection.Count == 0)
+            return 0;
+        if (bulk)
+        {
+            if (selection.Count <= action.Data.Delete.Count)
+            {
+                var selected = new Dictionary<BuildingId, BuildingModel>(selection.Count);
+                foreach (var building in selection)
+                    selected.Add(building.Id, building);
+                foreach (var item in action.Data.Delete)
+                    if (selected.TryGetValue(item.BuildingId, out var building))
+                        removed.Add(building);
+            }
+            else
+            {
+                var deleted = new HashSet<BuildingId>(action.Data.Delete.Select(item => item.BuildingId));
+                foreach (var building in selection)
+                    if (deleted.Contains(building.Id))
+                        removed.Add(building);
+            }
+        }
+        return removed.Count == 0 ? 0 : selection.Remove(removed);
+    }
 
     private static bool AllowDelete(BaseMapInteractionMode mode, Player player, BuildingDefinitionGroupId group, IslandDefinitionId island)
     {
