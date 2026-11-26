@@ -12,7 +12,6 @@ namespace Shapez2Performance;
 internal static class PlatformBuildingBatches
 {
     internal const string DisableArgument = "--mlj-perf-original-platform-batches";
-    private const string OriginalClusterSplitArgument = "--mlj-perf-original-platform-cluster-split";
     internal const string OriginalBuildingRestoreArgument = "--mlj-perf-original-building-restore";
     private const int PlatformsPerBatch = 16;
     [ThreadStatic] private static BuildingBatch? _active;
@@ -26,9 +25,7 @@ internal static class PlatformBuildingBatches
 
     internal static void Install(Harmony harmony)
     {
-        _splitClusters = !Environment.GetCommandLineArgs().Contains(OriginalClusterSplitArgument, StringComparer.Ordinal);
-        if (_splitClusters)
-            PlatformClusterSplit.Bind();
+        _splitClusters = PlatformClusterSplit.Enabled;
         Type action = typeof(ActionModifyIsland);
         MethodInfo place = AccessTools.DeclaredMethod(action, "ExecutePlace",
             new[] { typeof(IInteractionMode), typeof(List<ActionModifyIsland.DeletePayload>) })

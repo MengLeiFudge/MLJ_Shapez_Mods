@@ -1,6 +1,6 @@
 # Shapez 2 性能计时
 
-BepInEx 插件优化 Shapez 2 的读档、保存、大蓝图操作和拆除，并记录各阶段耗时。安装后从 r2modman 启动游戏，在当前 profile 的 `BepInEx/LogOutput.log` 中查找 `Shapez 2 Performance` 和 `[perf`。插件启动时会输出游戏版本、命中方法和程序集 MVID。遇到 `跳过` 或 `接入失败` 时，保留该行和对应程序集版本，核对测点是否适用于当前游戏版本。
+BepInEx 插件优化 Shapez 2 的读档、保存、大蓝图操作和拆除。安装后从 r2modman 启动游戏。启用计时后，在当前 profile 的 `BepInEx/LogOutput.log` 中查找 `Shapez 2 Performance` 和 `[perf`。遇到 `跳过` 或 `接入失败` 时，保留该行和对应的游戏版本、程序集 MVID，核对测点是否适用于当前版本。
 
 ## 构建和安装
 
@@ -15,6 +15,8 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release '-p
 将 `shapez2/Shapez2Performance/bin/Release/netstandard2.1/Shapez2Performance.dll` 放入该 profile 的 `BepInEx/plugins/`。结束采样后可从 profile 移除该 DLL。
 
 ## 读日志
+
+日常启动默认关闭分段计时。手动排查时加 `--mlj-perf-profile`，现有的 `--mlj-perf-save=...` 对照采样也会自动开启。只测操作完成时间，不接入分段测点时，加 `--mlj-perf-no-profile`。
 
 | 记录 | 包含的测点 |
 |---|---|

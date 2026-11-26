@@ -11,37 +11,61 @@ namespace Shapez2Performance;
 internal static class PlatformRenderInvalidation
 {
     internal const string DisableArgument = "--mlj-perf-original-platform-render-cache";
-    private const int MinimumPlatforms = 32;
+    [ThreadStatic] private static IMapModel? _initializing;
     [ThreadStatic] private static HashSet<IslandChunkStaticBuildingsDrawer>? _cleared;
 
     internal static void Install(Harmony harmony)
     {
         Type patch = typeof(PlatformRenderInvalidation);
         MethodInfo action = Method(typeof(ActionModifyIsland), "ExecuteInternal");
+        MethodInfo buildings = Method(typeof(ActionModifyBuildings), "ExecuteInternal");
+        var initialize = AccessTools.DeclaredConstructor(typeof(MapDrawer), new[]
+        {
+            typeof(IMapModel), typeof(IEnumerable<Game.Core.Rendering.IMapSubDrawer>),
+            typeof(Game.Core.Rendering.Culling.IMapCuller), typeof(Core.Logging.ILogger),
+        }) ?? throw new MissingMethodException(nameof(MapDrawer), ".ctor");
         MethodInfo nearby = Method(typeof(IslandStaticBuildingsDrawer), "ClearRendererCache");
         MethodInfo cache = Method(typeof(IslandChunkStaticBuildingsDrawer), nameof(IslandChunkStaticBuildingsDrawer.ClearCache));
         harmony.Patch(nearby, prefix: new HarmonyMethod(patch, nameof(ClearNearbyChunks)));
         harmony.Patch(cache, prefix: new HarmonyMethod(patch, nameof(ClearChunkOnce)));
         harmony.Patch(action, prefix: new HarmonyMethod(patch, nameof(Begin)), finalizer: new HarmonyMethod(patch, nameof(End)));
+        harmony.Patch(buildings, prefix: new HarmonyMethod(patch, nameof(BeginBuildings)), finalizer: new HarmonyMethod(patch, nameof(End)));
+        harmony.Patch(initialize, prefix: new HarmonyMethod(patch, nameof(BeginInitialization)),
+            finalizer: new HarmonyMethod(patch, nameof(EndInitialization)));
     }
 
     private static MethodInfo Method(Type type, string name) => AccessTools.DeclaredMethod(type, name)
         ?? throw new MissingMethodException(type.FullName, name);
 
-    private static void Begin(ActionModifyIsland.Payload ___Data, out HashSet<IslandChunkStaticBuildingsDrawer>? __state)
+    private static void Begin(ActionModifyIsland __instance, ActionModifyIsland.Payload ___Data, out HashSet<IslandChunkStaticBuildingsDrawer>? __state)
     {
         __state = _cleared;
-        _cleared = ___Data.Place.Count >= MinimumPlatforms || ___Data.Delete.Count >= MinimumPlatforms
-            ? new HashSet<IslandChunkStaticBuildingsDrawer>() : null;
+        _cleared = BulkMapEdits.IsLargePlacement(___Data) || BulkMapEdits.IsLargeDeletion(__instance.Map, ___Data) ? new() : null;
     }
+
+    private static void BeginBuildings(ModifyBuildingsPayload ___Data, out HashSet<IslandChunkStaticBuildingsDrawer>? __state)
+    {
+        __state = _cleared;
+        _cleared = (long)___Data.Place.Count + ___Data.Delete.Count >= BulkMapEdits.MinimumBuildings ? new() : null;
+    }
+
+    private static void BeginInitialization(IMapModel __0, out IMapModel? __state)
+    {
+        __state = _initializing;
+        _initializing = __0;
+    }
+
+    private static void EndInitialization(IMapModel? __state) => _initializing = __state;
 
     private static void End(HashSet<IslandChunkStaticBuildingsDrawer>? __state) => _cleared = __state;
 
     private static bool ClearChunkOnce(IslandChunkStaticBuildingsDrawer __instance) => _cleared == null || _cleared.Add(__instance);
 
-    private static bool ClearNearbyChunks(BuildingModel __0,
+    private static bool ClearNearbyChunks(BuildingModel __0, IMapModel ___Map,
         DisposableDictionary<GlobalChunkCoordinate, IslandChunkStaticBuildingsDrawer> ___Cache)
     {
+        if (ReferenceEquals(_initializing, ___Map))
+            return false;
         if (_cleared == null)
             return true;
 

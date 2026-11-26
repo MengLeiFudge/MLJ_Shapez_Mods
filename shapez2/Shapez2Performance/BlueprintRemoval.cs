@@ -15,7 +15,6 @@ namespace Shapez2Performance;
 internal static class BlueprintRemoval
 {
     internal const string DisableArgument = "--mlj-perf-original-blueprint-removal";
-    private const int MinimumPlatforms = 32;
     private const int MinimumClusterSize = 128;
     private static readonly AccessTools.FieldRef<SimulationCluster, List<SimulationNode>> UpdateOrder =
         AccessTools.FieldRefAccess<SimulationCluster, List<SimulationNode>>("UpdateOrder");
@@ -33,12 +32,15 @@ internal static class BlueprintRemoval
         var remove = Method(graph, "ExecuteRemove");
         var remember = Method(patch, nameof(UseRemovalCursor));
         var delete = Method(typeof(ActionModifyIsland), "ExecuteDelete");
+        var deleteBuildings = Method(typeof(ActionModifyBuildings), "ExecuteInternal");
         var deleteIsland = Method(typeof(Map), nameof(Map.DeleteIsland));
         var removeBuilding = Method(typeof(MapLayout), nameof(MapLayout.RemoveBuilding));
         harmony.Patch(remove, transpiler: new HarmonyMethod(remember));
         try
         {
             harmony.Patch(delete, prefix: new HarmonyMethod(patch, nameof(Begin)),
+                finalizer: new HarmonyMethod(patch, nameof(End)));
+            harmony.Patch(deleteBuildings, prefix: new HarmonyMethod(patch, nameof(BeginBuildings)),
                 finalizer: new HarmonyMethod(patch, nameof(End)));
             if (Environment.GetCommandLineArgs().Contains("--mlj-perf-original-platform-layout-delete", StringComparer.Ordinal))
                 return;
@@ -51,6 +53,8 @@ internal static class BlueprintRemoval
             harmony.Unpatch(remove, remember);
             harmony.Unpatch(delete, Method(patch, nameof(Begin)));
             harmony.Unpatch(delete, Method(patch, nameof(End)));
+            harmony.Unpatch(deleteBuildings, Method(patch, nameof(BeginBuildings)));
+            harmony.Unpatch(deleteBuildings, Method(patch, nameof(End)));
             harmony.Unpatch(deleteIsland, Method(patch, nameof(BeginIsland)));
             harmony.Unpatch(deleteIsland, Method(patch, nameof(EndIsland)));
             harmony.Unpatch(removeBuilding, Method(patch, nameof(RemoveFromIsland)));
@@ -61,10 +65,19 @@ internal static class BlueprintRemoval
     private static MethodInfo Method(Type type, string name) => AccessTools.DeclaredMethod(type, name)
         ?? throw new MissingMethodException(type.FullName, name);
 
-    private static void Begin(ActionModifyIsland.Payload ___Data, out Dictionary<SimulationCluster, int>? __state)
+    private static void Begin(ActionModifyIsland __instance, ActionModifyIsland.Payload ___Data,
+        out Dictionary<SimulationCluster, int>? __state)
     {
         __state = _firstLiveNodes;
-        _firstLiveNodes = ___Data.Delete.Count >= MinimumPlatforms ? new Dictionary<SimulationCluster, int>() : null;
+        _firstLiveNodes = BulkMapEdits.IsLargeDeletion(__instance.Map, ___Data) ? new() : null;
+    }
+
+    private static void BeginBuildings(ModifyBuildingsPayload ___Data, bool ___UseBunchEditMode,
+        out Dictionary<SimulationCluster, int>? __state)
+    {
+        __state = _firstLiveNodes;
+        _firstLiveNodes = ___UseBunchEditMode && ___Data.Place.Count == 0 && ___Data.Delete.Count >= BulkMapEdits.MinimumBuildings
+            ? new() : null;
     }
 
     private static void End(Dictionary<SimulationCluster, int>? __state) => _firstLiveNodes = __state;

@@ -13,6 +13,7 @@
     <Reference Include="UnityEngine.UI" HintPath="$(Shapez2ManagedDir)/UnityEngine.UI.dll" Private="false" />
     <Reference Include="UnityEngine.IMGUIModule" HintPath="$(Shapez2ManagedDir)/UnityEngine.IMGUIModule.dll" Private="false" />
     <Reference Include="UnityEngine.CoreModule" HintPath="$(Shapez2ManagedDir)/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="Unity.Core" HintPath="$(Shapez2ManagedDir)/Unity.Core.dll" Private="false" />
     <Reference Include="SPZGameAssembly" HintPath="$(Shapez2ManagedDir)/SPZGameAssembly.dll" Private="false" />
     <Reference Include="Core" HintPath="$(Shapez2ManagedDir)/Core.dll" Private="false" />
     <Reference Include="Game.Core" HintPath="$(Shapez2ManagedDir)/Game.Core.dll" Private="false" />
@@ -24,6 +25,8 @@
     <Reference Include="Game.Core.Blueprint" HintPath="$(Shapez2ManagedDir)/Game.Core.Blueprint.dll" Private="false" />
     <Reference Include="Game.Core.Blueprint.Exporter" HintPath="$(Shapez2ManagedDir)/Game.Core.Blueprint.Exporter.dll" Private="false" />
     <Reference Include="Game.Core.Blueprint.Importer" HintPath="$(Shapez2ManagedDir)/Game.Core.Blueprint.Importer.dll" Private="false" />
+    <Reference Include="Game.Core.Blueprint.Serialization" HintPath="$(Shapez2ManagedDir)/Game.Core.Blueprint.Serialization.dll" Private="false" />
+    <Reference Include="Newtonsoft.Json" HintPath="$(Shapez2ManagedDir)/Newtonsoft.Json.dll" Private="false" />
     <Reference Include="Game.Content" HintPath="$(Shapez2ManagedDir)/Game.Content.dll" Private="false" />
     <Reference Include="Game.Content.Features" HintPath="$(Shapez2ManagedDir)/Game.Content.Features.dll" Private="false" />
     <Reference Include="Game.Logic" HintPath="$(Shapez2ManagedDir)/Game.Logic.dll" Private="false" />
@@ -33,6 +36,7 @@
     <Reference Include="Game.Core.Map.Layout.Model" HintPath="$(Shapez2ManagedDir)/Game.Core.Map.Layout.Model.dll" Private="false" />
     <Reference Include="Game.Core.Map.Model" HintPath="$(Shapez2ManagedDir)/Game.Core.Map.Model.dll" Private="false" />
     <Reference Include="Game.Core.Simulation" HintPath="$(Shapez2ManagedDir)/Game.Core.Simulation.dll" Private="false" />
+    <Reference Include="Game.Core.Serialization" HintPath="$(Shapez2ManagedDir)/Game.Core.Serialization.dll" Private="false" />
     <Reference Include="Game.Core.Map.Simulation" HintPath="$(Shapez2ManagedDir)/Game.Core.Map.Simulation.dll" Private="false" />
     <Reference Include="Game.Interaction" HintPath="$(Shapez2ManagedDir)/Game.Interaction.dll" Private="false" />
   </ItemGroup>

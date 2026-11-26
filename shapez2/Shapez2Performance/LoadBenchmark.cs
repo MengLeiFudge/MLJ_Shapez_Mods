@@ -12,7 +12,7 @@ namespace Shapez2Performance;
 
 internal sealed class LoadBenchmark : IDisposable
 {
-    private const string SaveArgument = "--mlj-perf-save=";
+    internal const string SaveArgument = "--mlj-perf-save=";
     private const string BlueprintArgument = "--mlj-perf-blueprint=";
     private const string LibraryArgument = "--mlj-perf-blueprint-library=";
     private const string StayArgument = "--mlj-perf-stay";

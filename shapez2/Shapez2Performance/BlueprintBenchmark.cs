@@ -30,6 +30,7 @@ internal sealed class BlueprintBenchmark
     private readonly bool _checkConveyorRemoval = Environment.GetCommandLineArgs().Contains("--mlj-perf-check-conveyor-delete", StringComparer.Ordinal);
     private readonly bool _checkSignalRemoval = Environment.GetCommandLineArgs().Contains("--mlj-perf-check-signal-delete", StringComparer.Ordinal);
     private readonly bool _checkFluid = Environment.GetCommandLineArgs().Contains("--mlj-perf-check-fluid", StringComparer.Ordinal);
+    private readonly bool _checkBulkBuildingRemoval = Environment.GetCommandLineArgs().Contains("--mlj-perf-check-bulk-building-delete", StringComparer.Ordinal);
     private readonly ManualLogSource _log;
     private readonly string _blueprintPath;
     private readonly ScriptedCursor _cursor = new();
@@ -52,7 +53,8 @@ internal sealed class BlueprintBenchmark
     private bool _reportedFirstPreview;
 
     private int _expectedDetails;
-    private enum Phase { Start, RemovalChecked, WaitingForPreview, Preview, PreviewDetails, PreviewRefreshed, PreviewResumed, PreviewDone, Place, Placed, Remove, Redo, Redone, Delete, Removed }
+    private bool _checkedBulkBuildingRemoval;
+    private enum Phase { Start, RemovalChecked, WaitingForPreview, Preview, PreviewDetails, PreviewRefreshed, PreviewResumed, PreviewDone, Place, Placed, Remove, Redo, Redone, DeleteBuildings, RestoreBuildings, Delete, Removed }
 
     internal BlueprintBenchmark(ManualLogSource log, string blueprintPath)
     {
@@ -95,7 +97,7 @@ internal sealed class BlueprintBenchmark
             case Phase.RemovalChecked:
                 _initialIslands = _map.IslandCount;
                 _initialBuildings = _map.BuildingCount;
-                if (_verifyEdits || _checkFluid)
+                if (_verifyEdits || _checkFluid || _checkBulkBuildingRemoval)
                     _originalIslands = _map.Islands.Select(island => island.Id).ToHashSet();
                 TimingProbe.ReportTick("放置前");
                 _log.LogInfo($"[blueprint benchmark] 开始采样 {Path.GetFileName(_blueprintPath)}。");
@@ -209,7 +211,7 @@ internal sealed class BlueprintBenchmark
             case Phase.Remove when _map.IslandCount == _initialIslands && _map.BuildingCount == _initialBuildings:
                 TimingProbe.ReportTick("撤销放置");
                 _log.LogInfo($"[blueprint benchmark] 平台和建筑数量已恢复，撤销耗时 {ElapsedMilliseconds()} 毫秒。");
-                if (_verifyEdits)
+                if (_verifyEdits || _checkBulkBuildingRemoval)
                 {
                     if (!_actions.CanRedo())
                         throw new InvalidOperationException("游戏没有记录可重做的放置动作。");
@@ -229,6 +231,12 @@ internal sealed class BlueprintBenchmark
             case Phase.Redone when _frames >= SettleFrames:
                 if (_checkFluid)
                     CheckFluid(session);
+                if (_checkBulkBuildingRemoval && !_checkedBulkBuildingRemoval)
+                {
+                    StartBulkBuildingRemoval();
+                    Enter(Phase.DeleteBuildings);
+                    break;
+                }
                 var targets = _map.Islands.Where(island => !_originalIslands!.Contains(island.Id))
                     .Select(island => new ActionModifyIsland.DeletePayload(island.Id)).ToArray();
                 var player = ReadField<Player>(_actions, "Player");
@@ -239,14 +247,28 @@ internal sealed class BlueprintBenchmark
                 _previousBatchedBelts = ConveyorPathRemoval.BatchedBuildings;
                 Enter(Phase.Delete);
                 break;
+            case Phase.DeleteBuildings when _map.IslandCount == _placedIslands && _map.BuildingCount == _initialBuildings:
+                TimingProbe.ReportTick("纯建筑批量拆除");
+                _log.LogInfo($"[blueprint benchmark] 已拆除蓝图内建筑并保留平台，用时 {ElapsedMilliseconds()} 毫秒。");
+                if (!_actions.CanUndo())
+                    throw new InvalidOperationException("纯建筑拆除缺少撤销记录。");
+                _actions.ScheduleUndo();
+                Enter(Phase.RestoreBuildings);
+                break;
+            case Phase.RestoreBuildings when _map.IslandCount == _placedIslands && _map.BuildingCount == _placedBuildings:
+                TimingProbe.ReportTick("撤销纯建筑批量拆除");
+                _log.LogInfo($"[blueprint benchmark] 纯建筑拆除撤销后数量已恢复，用时 {ElapsedMilliseconds()} 毫秒。");
+                _checkedBulkBuildingRemoval = true;
+                Enter(Phase.Redone);
+                break;
             case Phase.Delete when _map.IslandCount == _initialIslands && _map.BuildingCount == _initialBuildings:
                 TimingProbe.ReportTick("主动拆除");
                 _log.LogInfo($"[blueprint benchmark] 主动拆除后平台和建筑数量已恢复，用时 {ElapsedMilliseconds()} 毫秒。");
                 _log.LogInfo($"[blueprint benchmark] 批量注销了 {ConveyorPathRemoval.BatchedPaths - _previousBatchedPaths} 条传送带路径，共 {ConveyorPathRemoval.BatchedBuildings - _previousBatchedBelts} 格。");
                 Enter(Phase.Removed);
                 break;
-            case Phase.Redo or Phase.Delete when _frames >= SettleFrames:
-                throw new InvalidOperationException("重做或主动拆除后，平台与建筑数量不符合预期。");
+            case Phase.Redo or Phase.Delete or Phase.DeleteBuildings or Phase.RestoreBuildings when _frames >= SettleFrames:
+                throw new InvalidOperationException("重做、拆除或撤销后，平台与建筑数量不符合预期。");
             case Phase.Removed when _frames >= SettleFrames:
                 TimingProbe.ReportTick("撤销后");
                 _timer.Restart();
@@ -259,6 +281,19 @@ internal sealed class BlueprintBenchmark
                 return path;
         }
         return null;
+    }
+
+    private void StartBulkBuildingRemoval()
+    {
+        var buildings = new List<BuildingModel>();
+        foreach (var island in _map.Islands.Where(island => !_originalIslands!.Contains(island.Id)))
+            _map.GetIslandBuildings(island.Id, buildings);
+
+        var targets = buildings.Select(building => new DeleteBuildingPayload(building.Id, forceAllowDelete: true)).ToArray();
+        var player = ReadField<Player>(_actions, "Player");
+        if (targets.Length < BulkMapEdits.MinimumBuildings || targets.Length != _placedBuildings - _initialBuildings ||
+            !_actions.TryScheduleAction(new ActionModifyBuildings(_map, player, new ModifyBuildingsPayload(targets), useBunchEditMode: true)))
+            throw new InvalidOperationException("无法提交纯建筑批量拆除动作。");
     }
 
     private void CheckFluid(GameSessionOrchestrator session)

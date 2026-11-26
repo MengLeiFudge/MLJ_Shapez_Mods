@@ -91,43 +91,12 @@ public sealed class PerformancePlugin : BaseUnityPlugin
     {
         _harmony = new Harmony(PluginId);
         TimingProbe.Log = Logger;
-        Logger.LogInfo($"Shapez 2 {Application.version}. 开始接入性能测点。");
+        Logger.LogInfo($"Shapez 2 {Application.version}.");
         string[] args = Environment.GetCommandLineArgs();
-        bool editDetails = args.Contains("--mlj-perf-edit-details", StringComparer.Ordinal);
-        var assemblies = new HashSet<Assembly>();
-        foreach (var target in Targets)
-        {
-            string label = $"{target.Type}.{target.Method}/{target.Parameters}";
-            if (target.Stage >= Stage.RemoveMapIsland && !editDetails)
-                continue;
-            try
-            {
-                MethodInfo[]? matches = Type.GetType(target.Type, throwOnError: false)?.GetMethods(DeclaredMethods)
-                    .Where(method => method.Name == target.Method && !method.IsGenericMethod &&
-                        method.GetParameters().Length == target.Parameters)
-                    .ToArray();
-                if (matches is not { Length: 1 })
-                {
-                    Logger.LogWarning($"跳过 {target.Stage}。未找到唯一方法 {label}。");
-                    continue;
-                }
-
-                MethodInfo original = matches[0];
-                string prefix = target.Stage == Stage.Tick ? nameof(TimingProbe.StartTick) : nameof(TimingProbe.Start);
-                _harmony.Patch(original, prefix: new HarmonyMethod(typeof(TimingProbe), prefix),
-                    finalizer: new HarmonyMethod(typeof(TimingProbe), nameof(TimingProbe.Finish)));
-                TimingProbe.Stages.Add(original, target.Stage);
-                assemblies.Add(original.Module.Assembly);
-                Logger.LogInfo($"{target.Stage} 已接入 {original.DeclaringType?.FullName}.{original}");
-            }
-            catch (Exception exception)
-            {
-                Logger.LogWarning($"接入 {target.Stage} 失败。{label}。{exception.Message}");
-            }
-        }
-
-        foreach (Assembly assembly in assemblies)
-            Logger.LogInfo($"{assembly.GetName()} MVID={assembly.ManifestModule.ModuleVersionId}");
+        if (!args.Contains("--mlj-perf-no-profile", StringComparer.Ordinal) &&
+            args.Any(arg => arg is "--mlj-perf-profile" or "--mlj-perf-edit-details" ||
+                arg.StartsWith(LoadBenchmark.SaveArgument, StringComparison.Ordinal)))
+            InstallTimingProbes(_harmony, args);
 
         if (args.Contains(LargeBlueprintPreview.Argument, StringComparer.Ordinal))
         {
@@ -230,14 +199,79 @@ public sealed class PerformancePlugin : BaseUnityPlugin
                 InstallPatch(SignalNetworkRemoval.Install, "整网信号线路拆除");
             if (!args.Contains(SignalNetworkPlacement.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(SignalNetworkPlacement.Install, "新信号线路合并");
+            if (!args.Contains(SignalConnectorIndex.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(SignalConnectorIndex.Install, "大型信号网端口索引");
             if (!args.Contains(SignalNetworkTiles.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(SignalNetworkTiles.Install, "信号线路占地索引");
             if (!args.Contains(FluidNetworkBatchEdits.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(FluidNetworkBatchEdits.Install, "管网批量放置和拆除");
+            if (!args.Contains(FluidConnectorIndex.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(FluidConnectorIndex.Install, "大型管网端口索引");
+            if (!args.Contains(NetworkOccupancy.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(NetworkOccupancy.Install, "管网和传送带占地索引");
+            if (!args.Contains(CullingIslandIndex.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(CullingIslandIndex.Install, "平台裁剪索引");
+            if (!args.Contains(IslandBuildingRemoval.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(IslandBuildingRemoval.Install, "整平台拆除的区块建筑索引");
+            if (!args.Contains(BuildingEditOverhead.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(BuildingEditOverhead.Install, "建筑动画队列和放置条件");
+            if (!args.Contains(BuildingCountNotifications.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(BuildingCountNotifications.Install, "批量建筑计数通知");
+            if (!args.Contains(FluidTickAllocation.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(FluidTickAllocation.Install, "单端口管网模拟");
+            if (!args.Contains(ClusterUpdateSnapshots.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(ClusterUpdateSnapshots.Install, "模拟区块快照");
+            if (!args.Contains(SaveArchiveBuffers.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(SaveArchiveBuffers.Install, "存档分段缓冲");
+            if (!args.Contains(BlueprintCodec.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(BlueprintCodec.Install, "蓝图流式读取和快速导出");
+            if (!args.Contains(BlueprintBuildingChecks.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(BlueprintBuildingChecks.Install, "蓝图建筑占地检查缓存");
+            if (!args.Contains(PlatformClusterSplit.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(PlatformClusterSplit.Install, "模拟图连通分量拆分");
             if (!args.Contains(PlatformBuildingBatches.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(PlatformBuildingBatches.Install, "平台建筑合批");
         }
         _benchmark = LoadBenchmark.TryStart(_harmony, Logger);
+    }
+
+    private void InstallTimingProbes(Harmony harmony, string[] args)
+    {
+        bool editDetails = args.Contains("--mlj-perf-edit-details", StringComparer.Ordinal);
+        var assemblies = new HashSet<Assembly>();
+        foreach (var target in Targets)
+        {
+            string label = $"{target.Type}.{target.Method}/{target.Parameters}";
+            if (target.Stage >= Stage.RemoveMapIsland && !editDetails)
+                continue;
+            try
+            {
+                MethodInfo[]? matches = Type.GetType(target.Type, throwOnError: false)?.GetMethods(DeclaredMethods)
+                    .Where(method => method.Name == target.Method && !method.IsGenericMethod &&
+                        method.GetParameters().Length == target.Parameters)
+                    .ToArray();
+                if (matches is not { Length: 1 })
+                {
+                    Logger.LogWarning($"跳过 {target.Stage}。未找到唯一方法 {label}。");
+                    continue;
+                }
+
+                MethodInfo original = matches[0];
+                string prefix = target.Stage == Stage.Tick ? nameof(TimingProbe.StartTick) : nameof(TimingProbe.Start);
+                harmony.Patch(original, prefix: new HarmonyMethod(typeof(TimingProbe), prefix),
+                    finalizer: new HarmonyMethod(typeof(TimingProbe), nameof(TimingProbe.Finish)));
+                TimingProbe.Stages.Add(original, target.Stage);
+                assemblies.Add(original.Module.Assembly);
+                Logger.LogInfo($"{target.Stage} 已接入 {original.DeclaringType?.FullName}.{original}");
+            }
+            catch (Exception exception)
+            {
+                Logger.LogWarning($"接入 {target.Stage} 失败。{label}。{exception.Message}");
+            }
+        }
+
+        foreach (Assembly assembly in assemblies)
+            Logger.LogInfo($"{assembly.GetName()} MVID={assembly.ManifestModule.ModuleVersionId}");
     }
 
     private void InstallPatch(Action<Harmony> install, string name)

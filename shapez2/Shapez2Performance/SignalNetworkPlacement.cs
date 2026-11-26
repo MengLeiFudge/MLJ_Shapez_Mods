@@ -29,6 +29,7 @@ internal static class SignalNetworkPlacement
         Type patch = typeof(SignalNetworkPlacement);
         Type system = typeof(SignalNetworkSystem);
         var action = AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "ExecuteInternal");
+        var restore = AccessTools.DeclaredMethod(typeof(MapSerializer), "<Deserialize_NEW>b__19_0");
         var building = AccessTools.DeclaredMethod(system, nameof(SignalNetworkSystem.BuildingWasAdded));
         _create = AccessTools.MethodDelegate<Create>(AccessTools.DeclaredMethod(system, "CreateNetwork", new[] { typeof(SignalNetworkJunction).MakeByRefType() }));
         _add = AccessTools.MethodDelegate<Add>(AccessTools.DeclaredMethod(system, "AddToNetwork"));
@@ -42,11 +43,17 @@ internal static class SignalNetworkPlacement
         try
         {
             harmony.Patch(building, transpiler: new HarmonyMethod(merge));
+            harmony.Patch(restore, prefix: new HarmonyMethod(patch, nameof(BeginRestore)), finalizer: new HarmonyMethod(end));
         }
         catch
         {
             harmony.Unpatch(action, begin);
             harmony.Unpatch(action, end);
+            if (restore != null)
+            {
+                harmony.Unpatch(restore, AccessTools.DeclaredMethod(patch, nameof(BeginRestore)));
+                harmony.Unpatch(restore, end);
+            }
             harmony.Unpatch(building, merge);
             throw;
         }
@@ -72,6 +79,12 @@ internal static class SignalNetworkPlacement
                 return;
             }
         }
+    }
+
+    private static void BeginRestore(out HashSet<ConnectableSignalNetwork>? __state)
+    {
+        __state = _fresh;
+        _fresh = new();
     }
 
     private static void End(HashSet<ConnectableSignalNetwork>? __state) => _fresh = __state;
