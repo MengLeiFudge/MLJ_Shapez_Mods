@@ -2,14 +2,13 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using BepInEx.Logging;
 using Game.Core.Coordinates;
 
 namespace Shapez2Performance;
 
 internal static class SignalRemovalBenchmark
 {
-    internal static void Check(MapModel map, PlayerActionManager actions, Player player, Simulator simulator, GameMode mode, ManualLogSource log)
+    internal static void Check(MapModel map, PlayerActionManager actions, Player player, Simulator simulator, GameMode mode, PerformanceLog log)
     {
         int initialIslands = map.IslandCount;
         int initialBuildings = map.BuildingCount;
@@ -79,7 +78,7 @@ internal static class SignalRemovalBenchmark
         }
     }
 
-    internal static void MeasureConnectedSelection(MapModel map, IslandId island, ManualLogSource log)
+    internal static void MeasureConnectedSelection(MapModel map, IslandId island, PerformanceLog log)
     {
         var buildings = new List<BuildingModel>();
         map.GetIslandBuildings(island, buildings);

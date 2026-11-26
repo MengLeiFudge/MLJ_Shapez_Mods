@@ -5,7 +5,6 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using BepInEx.Logging;
 using HarmonyLib;
 
 namespace Shapez2Performance;
@@ -24,7 +23,7 @@ internal sealed class LoadBenchmark : IDisposable
 
     private enum Phase { Menu, Loading, Sampling, Blueprint, Saving, Returning, Complete }
 
-    private readonly ManualLogSource _log;
+    private readonly PerformanceLog _log;
     private readonly List<string> _savePaths;
     private readonly Queue<string> _blueprintPaths;
     private BlueprintBenchmark? _blueprint;
@@ -40,7 +39,7 @@ internal sealed class LoadBenchmark : IDisposable
     private int _index;
     private string? _sessionUid;
 
-    private LoadBenchmark(ManualLogSource log, string[] savePaths, string[] blueprintPaths, bool stayInLastSession)
+    private LoadBenchmark(PerformanceLog log, string[] savePaths, string[] blueprintPaths, bool stayInLastSession)
     {
         _stayInLastSession = stayInLastSession;
         _log = log;
@@ -50,7 +49,7 @@ internal sealed class LoadBenchmark : IDisposable
             _blueprint = new BlueprintBenchmark(log, blueprintPath);
     }
 
-    internal static LoadBenchmark? TryStart(Harmony harmony, ManualLogSource log)
+    internal static LoadBenchmark? TryStart(Harmony harmony, PerformanceLog log)
     {
         string[] arguments = Environment.GetCommandLineArgs()
             .Where(arg => arg.StartsWith(SaveArgument, StringComparison.Ordinal))

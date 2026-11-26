@@ -1,6 +1,5 @@
 using System;
 using System.Reflection;
-using BepInEx.Logging;
 using Game.Core.Blueprint;
 using Game.Core.Coordinates;
 using Game.Placement.Data;
@@ -14,7 +13,7 @@ internal static class LargeBlueprintPreview
     private const int LargeBlueprintBuildingCount = 10000;
     private static IEntityPlacer? _largePlacer;
 
-    internal static void Install(Harmony harmony, ManualLogSource log)
+    internal static void Install(Harmony harmony, PerformanceLog log)
     {
         Type starter = typeof(GameSessionOrchestrator).Assembly.GetType("BlueprintStarter")
             ?? throw new TypeLoadException("BlueprintStarter");

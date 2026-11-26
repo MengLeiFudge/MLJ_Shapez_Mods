@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using BepInEx.Logging;
 using Core.Events;
 using Game.Core.Blueprint;
 using Game.Core.Blueprint.Importer;
@@ -33,9 +32,9 @@ internal static class OnDemandBlueprintLibrary
     private static Action<BlueprintLibrary> _restoreToolbar = null!;
     private static Action<HUDBlueprintLibrary> _rerender = null!;
     private static Action<BlueprintsToolbarBuilder, IParentToolbarElement, IEnumerable<IBlueprintLibraryEntry>, bool, bool> _buildToolbar = null!;
-    private static ManualLogSource _log = null!;
+    private static PerformanceLog _log = null!;
 
-    internal static void Install(Harmony harmony, ManualLogSource log)
+    internal static void Install(Harmony harmony, PerformanceLog log)
     {
         _log = log;
         Type library = typeof(BlueprintLibrary);

@@ -2,14 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using BepInEx;
 using HarmonyLib;
 using UnityEngine;
 
 namespace Shapez2Performance;
 
-[BepInPlugin(PluginId, "Shapez 2 Performance", "0.2.1")]
-public sealed class PerformancePlugin : BaseUnityPlugin
+internal sealed class PerformanceRuntime : IDisposable
 {
     private const string PluginId = "mlj.shapez2.performance";
     private const string Session = "GameSessionOrchestrator, Game.Orchestration";
@@ -84,12 +82,22 @@ public sealed class PerformancePlugin : BaseUnityPlugin
         (Stage.CommitSimulationEdits, "Simulator, Game.Core.Map.Simulation", "FinishBunchEdit", 0),
     };
 
+    private readonly PerformanceLog Logger;
     private Harmony? _harmony;
     private LoadBenchmark? _benchmark;
 
-    private void Awake()
+    internal PerformanceRuntime(PerformanceLog log) => Logger = log;
+
+    internal void Start()
     {
+        if (AppDomain.CurrentDomain.GetData(PluginId) != null)
+        {
+            Logger.LogWarning("Shapez 2 Performance 已由另一个入口加载。");
+            return;
+        }
+
         _harmony = new Harmony(PluginId);
+        AppDomain.CurrentDomain.SetData(PluginId, this);
         TimingProbe.Log = Logger;
         Logger.LogInfo($"Shapez 2 {Application.version}.");
         string[] args = Environment.GetCommandLineArgs();
@@ -289,21 +297,37 @@ public sealed class PerformancePlugin : BaseUnityPlugin
         }
     }
 
-    private void Update()
+    internal void Update()
     {
+        if (_harmony == null)
+            return;
+
         _benchmark?.CheckDeadline();
         BlueprintAutoCopy.Update();
         BlueprintSelectionLoad.Update();
         ClipboardBlueprintLoad.Update();
     }
 
-    private void OnDestroy()
+    public void Dispose()
     {
-        ClipboardBlueprintLoad.Release();
-        PendingSaveOnExit.Uninstall();
-        _harmony?.UnpatchSelf();
-        _benchmark?.Dispose();
-        TimingProbe.Log = null;
-        TimingProbe.Stages.Clear();
+        if (_harmony == null)
+            return;
+
+        try
+        {
+            BlueprintAutoCopy.Cancel();
+            BlueprintSelectionLoad.Cancel();
+            ClipboardBlueprintLoad.Release();
+            PendingSaveOnExit.Uninstall();
+            _harmony.UnpatchSelf();
+            _benchmark?.Dispose();
+        }
+        finally
+        {
+            _harmony = null;
+            TimingProbe.Log = null;
+            TimingProbe.Stages.Clear();
+            AppDomain.CurrentDomain.SetData(PluginId, null);
+        }
     }
 }

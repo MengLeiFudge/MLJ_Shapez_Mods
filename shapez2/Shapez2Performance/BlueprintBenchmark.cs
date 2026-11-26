@@ -4,7 +4,6 @@ using System.Globalization;
 using System.IO;
 using System.Collections.Generic;
 using System.Linq;
-using BepInEx.Logging;
 using Game.Core.Blueprint;
 using Game.Core.Blueprint.Exporter;
 using Game.Core.Blueprint.Importer;
@@ -35,7 +34,7 @@ internal sealed class BlueprintBenchmark
     private readonly bool _checkBulkBuildingRemoval = Environment.GetCommandLineArgs().Contains("--mlj-perf-check-bulk-building-delete", StringComparer.Ordinal);
     private readonly bool _checkPartialRemoval = Environment.GetCommandLineArgs().Contains("--mlj-perf-check-partial-building-delete", StringComparer.Ordinal);
     private readonly bool _checkCodec = Environment.GetCommandLineArgs().Contains("--mlj-perf-check-blueprint-codec", StringComparer.Ordinal);
-    private readonly ManualLogSource _log;
+    private readonly PerformanceLog _log;
     private readonly string _blueprintPath;
     private readonly ScriptedCursor _cursor = new();
     private readonly Stopwatch _timer = new();
@@ -62,7 +61,7 @@ internal sealed class BlueprintBenchmark
     private int _bulkBuildingCount;
     private enum Phase { Start, RemovalChecked, WaitingForPreview, Preview, PreviewDetails, PreviewRefreshed, PreviewResumed, PreviewDone, Place, Placed, Remove, Redo, Redone, DeleteBuildings, RestoreBuildings, Delete, Removed }
 
-    internal BlueprintBenchmark(ManualLogSource log, string blueprintPath)
+    internal BlueprintBenchmark(PerformanceLog log, string blueprintPath)
     {
         _log = log;
         _blueprintPath = blueprintPath;

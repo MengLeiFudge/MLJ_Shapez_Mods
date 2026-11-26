@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
 using System.Threading.Tasks;
-using BepInEx.Logging;
 using Game.Core.Blueprint;
 using Game.Core.Blueprint.Importer;
 using Game.Core.Coordinates;
@@ -18,7 +17,7 @@ internal static class BlueprintSelectionLoad
 
     internal static bool IsPending => _current != null || _queued != null;
 
-    internal static void RequestPreview(LibraryBlueprintFile file, IBlueprintStarter starter, GridRotation? rotation, ManualLogSource log)
+    internal static void RequestPreview(LibraryBlueprintFile file, IBlueprintStarter starter, GridRotation? rotation, PerformanceLog log)
     {
         Cancel();
         _queued = new Request(file, starter, rotation, log);
@@ -79,10 +78,10 @@ internal static class BlueprintSelectionLoad
         internal readonly LibraryBlueprintFile File;
         internal readonly IBlueprintStarter Starter;
         internal readonly GridRotation? Rotation;
-        internal readonly ManualLogSource Log;
+        internal readonly PerformanceLog Log;
         internal readonly Stopwatch Timer = Stopwatch.StartNew();
 
-        internal Request(LibraryBlueprintFile file, IBlueprintStarter starter, GridRotation? rotation, ManualLogSource log)
+        internal Request(LibraryBlueprintFile file, IBlueprintStarter starter, GridRotation? rotation, PerformanceLog log)
         {
             File = file;
             Starter = starter;

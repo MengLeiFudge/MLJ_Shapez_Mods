@@ -10,6 +10,7 @@ const project = path.join(workspace, "shapez2", "Shapez2Performance");
 const usage = `Shapez 2 发布工具（从仓库根目录执行）
   node shapez2/publish.mjs pack-thunderstore --team <团队名> [--icon <PNG>]
   node shapez2/publish.mjs publish-thunderstore --team <团队名> [--icon <PNG>]
+  node shapez2/publish.mjs pack-workshop
   node shapez2/publish.mjs publish-workshop --content <官方模组目录> --item <条目ID> [--preview <预览图>] [--notes <更新说明>]
   首次创建 Workshop 条目时用 --item 0 并指定 --preview。`;
 
@@ -81,13 +82,39 @@ shapez-2 = ["mods"]
     if (command === "publish-thunderstore") run("tcli", ["publish", "--config-path", config, "--file", zip]);
 }
 
+async function packWorkshop() {
+    if (!process.env.Shapez2ManagedDir?.trim()) throw new Error("请设置 Shapez2ManagedDir，指向 Shapez 2 的 Managed 目录");
+    const harmony = process.env.Shapez2HarmonyXPath?.trim();
+    if (!harmony || path.basename(harmony) !== "0Harmony.dll")
+        throw new Error("请用 Shapez2HarmonyXPath 指定创意工坊 HarmonyX 条目中的 0Harmony.dll");
+
+    const stage = await releaseDirectory("workshop-build");
+    const artifacts = path.join(stage, "artifacts");
+    const content = path.join(stage, "content");
+    const csproj = path.join(project, "Shapez2Performance.csproj");
+    const buildProperties = ["-p:Shapez2Workshop=true", `-p:ArtifactsPath=${artifacts}`];
+    run("dotnet", ["build", csproj, "-c", "Release", ...buildProperties]);
+    const metadata = execFileSync("dotnet", ["msbuild", csproj, "-nologo", "-p:Configuration=Release", ...buildProperties,
+        "-getProperty:Version,TargetPath"], { encoding: "utf8", timeout: 10_000 });
+    const { Version: version, TargetPath: dll } = JSON.parse(metadata).Properties;
+    const manifest = JSON.parse(await readFile(path.join(project, "workshop-manifest.json"), "utf8"));
+    if (!/^\d+\.\d+\.\d+$/.test(version) || path.basename(dll) !== manifest.Assemblies[0])
+        throw new Error("Workshop 版本或 DLL 路径无效，请核对项目和 Workshop 清单");
+
+    await mkdir(content);
+    await copyFile(dll, path.join(content, path.basename(dll)));
+    await writeFile(path.join(content, "manifest.json"), JSON.stringify({ Version: version, ...manifest }, null, 2) + "\n");
+    console.log(`Workshop 打包完成：${content}`);
+}
+
 function vdfString(value) {
     return `"${value.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replace(/\r?\n/g, "\\n")}"`;
 }
 
 function runWorkshop(user, vdf) {
     return new Promise((resolve, reject) => {
-        const child = spawn("steamcmd", ["+login", user, "+workshop_build_item", vdf, "+quit"], { stdio: ["inherit", "pipe", "pipe"] });
+        const steamcmd = process.env.SHAPEZ2_STEAMCMD?.trim() || "steamcmd";
+        const child = spawn(steamcmd, ["+login", user, "+workshop_build_item", vdf, "+quit"], { stdio: ["inherit", "pipe", "pipe"] });
         let output = "";
         for (const [source, destination] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) {
             source.on("data", chunk => {
@@ -95,7 +122,7 @@ function runWorkshop(user, vdf) {
                 output = (output + chunk.toString()).slice(-16_384);
             });
         }
-        child.once("error", error => reject(new Error("无法运行 SteamCMD。请确认 steamcmd 已安装且位于 PATH 中", { cause: error })));
+        child.once("error", error => reject(new Error(`无法运行 ${steamcmd}。请核对 SHAPEZ2_STEAMCMD 或 PATH 中的 SteamCMD`, { cause: error })));
         child.once("close", (code, signal) => {
             if (code !== 0 || !/Success\.\s+(?:Uploaded|Published|Updated)\s+item/i.test(output))
                 reject(new Error(`SteamCMD 未确认上传（${signal ?? code}）。请核对创意工坊记录和 ${vdf} 后再重试`));
@@ -149,7 +176,10 @@ try {
     const [command, ...args] = process.argv.slice(2);
     if (!command || command === "--help" || args.includes("--help")) console.log(usage);
     else if (command === "pack-thunderstore" || command === "publish-thunderstore") await thunderstore(command, args);
-    else if (command === "publish-workshop") await workshop(args);
+    else if (command === "pack-workshop") {
+        parseArgs({ args });
+        await packWorkshop();
+    } else if (command === "publish-workshop") await workshop(args);
     else throw new Error(usage);
 } catch (error) {
     console.error(error.message);

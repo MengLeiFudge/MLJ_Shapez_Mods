@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection.Emit;
 using System.Threading.Tasks;
-using BepInEx.Logging;
 using Game.Core.Blueprint;
 using Game.Core.Blueprint.Exporter;
 using Game.HUD.BlueprintPlacement;
@@ -18,9 +17,9 @@ internal static class BlueprintAutoCopy
     private static Task<string>? _working;
     private static Request? _current;
     private static Request? _queued;
-    private static ManualLogSource? _log;
+    private static PerformanceLog? _log;
 
-    internal static void Install(Harmony harmony, ManualLogSource log)
+    internal static void Install(Harmony harmony, PerformanceLog log)
     {
         var history = AccessTools.DeclaredMethod(typeof(HUDBlueprintHistory), "OnPlacementChange")
             ?? throw new MissingMethodException(nameof(HUDBlueprintHistory), "OnPlacementChange");
@@ -46,7 +45,7 @@ internal static class BlueprintAutoCopy
         return body;
     }
 
-    private static void Cancel()
+    internal static void Cancel()
     {
         _queued = null;
         _current = null;

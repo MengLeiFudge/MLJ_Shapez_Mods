@@ -1,13 +1,14 @@
 # Shapez2Performance 插件开发
 
-性能补丁、读档和蓝图采样共用一个 BepInEx 插件。
+性能补丁、读档和蓝图采样由 BepInEx 和游戏原生入口共用。
 
 ## 去哪里找
 
 | 任务 | 位置 | 说明 |
 | --- | --- | --- |
-| 补丁目标、开关和适配版本 | `PerformancePlugin.cs` 的 `Targets`、`Awake` | 测点按声明类型、方法名与参数个数唯一匹配 |
-| 游戏程序集引用与编译 | `Shapez2Performance.csproj` 的 `Shapez2ManagedDir`、`CheckGamePath` | 游戏引用就地解析，BepInEx 引用从 NuGet 取得 |
+| 补丁目标、开关和适配版本 | `PerformancePlugin.cs` 的 `Targets`、`PerformanceRuntime.Start` | 测点按声明类型、方法名与参数个数唯一匹配 |
+| 加载与卸载 | `PerformanceEntrypoints.cs` | 分别接 BepInEx 和游戏 `IMod` 生命周期 |
+| 游戏程序集引用与编译 | `Shapez2Performance.csproj`、[Workshop 构建](../README.md#发布到-steam-创意工坊) | 两套构建分别引用各渠道的 HarmonyX |
 | 读档和对照采样 | `LoadBenchmark.cs`、`BlueprintBenchmark.cs` | 会话调度与放置、撤销、重做及拆除阶段 |
 | 蓝图库打开与快捷栏 | `OnDemandBlueprintLibrary.cs` | 延迟列目录，按需读取条目或展开绑定路径 |
 | 蓝图文件与后台点选 | `LibraryBlueprintFile.cs`、`BlueprintSelectionLoad.cs`、`PlatformBlueprintWriter.cs` | 列表图标、解析候选、生成游戏对象 |

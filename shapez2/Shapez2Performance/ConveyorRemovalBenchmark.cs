@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using BepInEx.Logging;
 using Game.Content.BuildingPath.Simulation;
 using Game.Core.Coordinates;
 
@@ -10,7 +9,7 @@ namespace Shapez2Performance;
 internal static class ConveyorRemovalBenchmark
 {
     internal static void Check(MapModel map, PlayerActionManager actions, Player player, Simulator simulator,
-        GameMode mode, ShapeItem item, ManualLogSource log)
+        GameMode mode, ShapeItem item, PerformanceLog log)
     {
         int initialIslands = map.IslandCount;
         int initialBuildings = map.BuildingCount;

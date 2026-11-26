@@ -6,8 +6,16 @@
     <Version>0.2.1</Version>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Shapez2Workshop)' == 'true'">
+    <AssemblyName>Shapez2Performance.Workshop</AssemblyName>
+    <DefineConstants>$(DefineConstants);SHAPEZ2_WORKSHOP</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Shapez2Workshop)' == 'true'">
+    <Reference Include="Game.Core.Modding" HintPath="$(Shapez2ManagedDir)/Game.Core.Modding.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(Shapez2HarmonyXPath)" Private="false" />
+  </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="BepInEx.Core" Version="5.4.21" PrivateAssets="all" />
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" PrivateAssets="all" Condition="'$(Shapez2Workshop)' != 'true'" />
     <Reference Include="Unity.Mathematics" HintPath="$(Shapez2ManagedDir)/Unity.Mathematics.dll" Private="false" />
     <Reference Include="UnityEngine" HintPath="$(Shapez2ManagedDir)/UnityEngine.dll" Private="false" />
     <Reference Include="UnityEngine.UI" HintPath="$(Shapez2ManagedDir)/UnityEngine.UI.dll" Private="false" />
@@ -43,5 +51,8 @@
   </ItemGroup>
   <Target Name="CheckGamePath" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(Shapez2ManagedDir)/UnityEngine.dll') Or !Exists('$(Shapez2ManagedDir)/UnityEngine.CoreModule.dll') Or !Exists('$(Shapez2ManagedDir)/SPZGameAssembly.dll')">
     <Error Text="请用 Shapez2ManagedDir 指定完整的 Shapez 2 Managed 目录。" />
+  </Target>
+  <Target Name="CheckWorkshopHarmony" BeforeTargets="ResolveAssemblyReferences" Condition="'$(Shapez2Workshop)' == 'true' And !Exists('$(Shapez2HarmonyXPath)')">
+    <Error Text="请用 Shapez2HarmonyXPath 指定创意工坊 HarmonyX 条目中的 0Harmony.dll。" />
   </Target>
 </Project>

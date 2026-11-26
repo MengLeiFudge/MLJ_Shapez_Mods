@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
-using BepInEx.Logging;
 using Game.Core.Map.Simulation.Clustering;
 using HarmonyLib;
 
@@ -15,7 +14,7 @@ internal static class ClearTraversalSet
     private const int SparseCount = 32;
     private static readonly Predicate<SimulationNode> RemoveAll = static _ => true;
 
-    internal static void Install(Harmony harmony, ManualLogSource log)
+    internal static void Install(Harmony harmony, PerformanceLog log)
     {
         Type cluster = typeof(SimulationCluster);
         MethodInfo? reorder = AccessTools.DeclaredMethod(cluster, "RecomputeUpdateOrder");

@@ -5,7 +5,6 @@ using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
-using BepInEx.Logging;
 
 namespace Shapez2Performance;
 
@@ -40,7 +39,7 @@ internal static class TimingProbe
     [ThreadStatic] private static Report? _active;
     [ThreadStatic] private static long _directChildTicks;
 
-    internal static ManualLogSource? Log { get; set; }
+    internal static PerformanceLog? Log { get; set; }
     internal static readonly Dictionary<MethodBase, Stage> Stages = new();
 
     internal static void Start(MethodBase __originalMethod, out Sample __state)

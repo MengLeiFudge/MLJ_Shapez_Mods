@@ -5,7 +5,6 @@ using System.Threading.Tasks;
 using System.Globalization;
 using System.IO;
 using System.Text;
-using BepInEx.Logging;
 using Game.Core.Blueprint;
 using Game.Core.Blueprint.Importer;
 using Game.Core.Blueprint.Importer.Deserialization;
@@ -20,7 +19,7 @@ internal sealed class LibraryBlueprintFile : IAnnotatedBlueprint, IBlueprint
     private static readonly BlueprintIcon GenericIcon = BlueprintIcon.DefaultBuildingBlueprintIcon;
 
     private readonly IBlueprintImporter _importer;
-    private readonly ManualLogSource _log;
+    private readonly PerformanceLog _log;
     private readonly IBlueprintMetadata _metadata;
     private IAnnotatedBlueprint? _loaded;
     private bool _readHeader;
@@ -29,7 +28,7 @@ internal sealed class LibraryBlueprintFile : IAnnotatedBlueprint, IBlueprint
     IBlueprint IAnnotatedBlueprint.Blueprint => this;
     IBlueprintMetadata IAnnotatedBlueprint.BlueprintMetadata => _metadata;
 
-    internal LibraryBlueprintFile(string path, IBlueprintImporter importer, ManualLogSource log)
+    internal LibraryBlueprintFile(string path, IBlueprintImporter importer, PerformanceLog log)
     {
         _importer = importer;
         _log = log;

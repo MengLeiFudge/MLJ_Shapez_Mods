@@ -5,7 +5,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
-using BepInEx.Logging;
 using Game.Core.Blueprint;
 using Game.Core.Blueprint.Importer;
 using Game.Core.Blueprint.Importer.Deserialization;
@@ -20,7 +19,7 @@ internal static class ParallelBlueprintParsing
     private const long MinFileBytes = 16 * 1024;
     private const int MaxWorkers = 4;
     [ThreadStatic] private static PreparedDirectory? _prepared;
-    private static ManualLogSource? _log;
+    private static PerformanceLog? _log;
 
     private sealed class PreparedDirectory
     {
@@ -30,7 +29,7 @@ internal static class ParallelBlueprintParsing
         internal PreparedDirectory(BlueprintDeserializer deserializer) => Deserializer = deserializer;
     }
 
-    internal static void Install(Harmony harmony, ManualLogSource log)
+    internal static void Install(Harmony harmony, PerformanceLog log)
     {
         MethodInfo scan = AccessTools.DeclaredMethod(typeof(BlueprintLibrary), "TryScanDirectory",
             new[] { typeof(string), typeof(int), typeof(BlueprintLibraryFolder).MakeByRefType() })

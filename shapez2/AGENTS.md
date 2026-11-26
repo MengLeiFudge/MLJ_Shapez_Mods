@@ -2,7 +2,7 @@
 
 ## 概览
 
-C# 性能插件由 BepInEx 加载，通过 Harmony 记录读档和大蓝图耗时，并安装按版本启用的优化。Node.js 脚本负责发行包。
+C# 性能模组共用 Harmony 补丁和采样逻辑，由 BepInEx 或游戏原生加载器启动。Node.js 脚本负责发行包。
 
 ## 结构
 
@@ -19,24 +19,24 @@ shapez2/
 | --- | --- | --- |
 | 插件补丁与性能测点 | [性能插件指引](Shapez2Performance/AGENTS.md) | 蓝图库、平台编辑、采样 |
 | Thunderstore 打包与发布 | `publish.mjs` 的 `thunderstore` | Release 编译，MSBuild 读取 `Version` 与 `TargetPath`，TCLI 生成安装包 |
-| Steam 创意工坊发布 | `publish.mjs` 的 `workshop` | 核对官方 `manifest.json` 与目录内程序集，生成 `item.vdf` |
+| Steam 创意工坊打包与发布 | `publish.mjs` 的 `packWorkshop`、`workshop` | 构建原生入口，生成游戏清单和 SteamCMD VDF |
 | 渠道命令与环境变量 | [发布说明](README.md#发布到-thunderstore) | 从仓库根运行，按渠道准备相应工具 |
 
 ## 代码地图
 
 | 符号 | 类型 | 位置 | 引用 | 作用 |
 | --- | --- | --- | --- | --- |
-| `PerformancePlugin` | 插件类 | `Shapez2Performance/PerformancePlugin.cs` | BepInEx 的 `BepInPlugin` 注册 | 安装并卸载补丁 |
-| `TimingProbe` | 计时类 | `Shapez2Performance/TimingProbe.cs` | `PerformancePlugin.Awake` | 记录阶段耗时 |
-| `LoadBenchmark` | 采样类 | `Shapez2Performance/LoadBenchmark.cs` | `PerformancePlugin.Awake` | 驱动读档和蓝图对照流程 |
-| `PlatformFootprintPreview` | 补丁类 | `Shapez2Performance/PlatformFootprintPreview.cs` | `PerformancePlugin.Awake`、`PlatformDetailPreview` | 管理占地预览与确认边界 |
-| `BlueprintSelectionLoad` | 调度类 | `Shapez2Performance/BlueprintSelectionLoad.cs` | `OnDemandBlueprintLibrary`、`PerformancePlugin.Update` | 接回后台解析完成的蓝图 |
+| `PerformanceRuntime` | 生命周期 | `Shapez2Performance/PerformancePlugin.cs` | `PerformancePlugin`、`WorkshopMod` | 安装补丁，推进主线程工作并释放资源 |
+| `TimingProbe` | 计时类 | `Shapez2Performance/TimingProbe.cs` | `PerformanceRuntime.Start` | 记录阶段耗时 |
+| `LoadBenchmark` | 采样类 | `Shapez2Performance/LoadBenchmark.cs` | `PerformanceRuntime.Start` | 驱动读档和蓝图对照流程 |
+| `PlatformFootprintPreview` | 补丁类 | `Shapez2Performance/PlatformFootprintPreview.cs` | `PerformanceRuntime.Start`、`PlatformDetailPreview` | 管理占地预览与确认边界 |
+| `BlueprintSelectionLoad` | 调度类 | `Shapez2Performance/BlueprintSelectionLoad.cs` | `OnDemandBlueprintLibrary`、`PerformanceRuntime.Update` | 接回后台解析完成的蓝图 |
 | `thunderstore`、`workshop` | 函数 | `publish.mjs` | 同文件命令分发 | 处理两个渠道的产物格式 |
 
 ## 约定
 
 - Thunderstore 包供 BepInEx 使用，版本取自项目配置。`pack-thunderstore` 生成 ZIP，`publish-thunderstore` 随后上传。
-- Workshop 上传已构建的官方加载器模组目录。新增条目使用 `--item 0` 和预览图，更新使用 SteamCMD 回写的条目 ID。
+- Workshop 由 `pack-workshop` 生成游戏原生模组目录，清单声明游戏加载所需的前置。创建条目时还需登记 Steam 页面上的必需物品，订阅时 Steam 据此提示安装。
 - 更新已有条目时保留网站侧标题、描述与可见性。发布成功要核对 `item.vdf` 中的条目 ID。
 
 ## 禁止事项
@@ -47,7 +47,7 @@ shapez2/
 ## 独特风格
 
 - 游戏程序集通过 `Shapez2ManagedDir` 作为编译引用，插件包只带需要安装的插件及说明等发行文件。
-- 插件生命周期与优化开关集中在 `PerformancePlugin.Awake`。项目版本从 `Shapez2Performance/Shapez2Performance.csproj` 读取。
+- 优化开关集中在 `PerformanceRuntime.Start`。项目版本从 `Shapez2Performance/Shapez2Performance.csproj` 读取。
 
 ## 命令
 

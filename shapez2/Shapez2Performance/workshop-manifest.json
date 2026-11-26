@@ -1,0 +1,16 @@
+{
+  "Title": "Shapez 2 Performance",
+  "Description": "Performance optimizations for large factories, blueprints and saves. Most optimizations target Shapez 2 1.2.0-rc3. Subscribe to HarmonyX and its required items before starting the game.",
+  "Author": "MengLei",
+  "GameVersionSupportRange": "=1.2.0",
+  "AffectsSaveGames": false,
+  "DisablesAchievements": false,
+  "Assemblies": ["Shapez2Performance.Workshop.dll"],
+  "Dependencies": [
+    {
+      "ModId": "steam:3720742050",
+      "ModTitle": "HarmonyX",
+      "Version": "^2.16.1"
+    }
+  ]
+}
