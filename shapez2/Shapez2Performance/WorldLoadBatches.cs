@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Reflection.Emit;
 using Game.Core.BunchEditing;
 using Game.Core.Coordinates;
+using Game.Core.Serialization;
 using Game.Interaction.EntitiesPlacement;
 using HarmonyLib;
 
@@ -30,6 +31,10 @@ internal static class WorldLoadBatches
         _finish = AccessTools.MethodDelegate<Action<Simulator>>(Method(simulator, "FinishBunchEdit"));
         MethodInfo restoreLayout = Method(typeof(MapSerializer), "<Deserialize_NEW>b__19_0");
         MethodInfo restoreBuildings = Method(typeof(IslandLayoutSerializer), "DeserializeBuildings");
+        var revealing = simulator.GetNestedType("StepByStepRevealingMapLayout", BindingFlags.NonPublic)
+            ?? throw new MissingMemberException(simulator.FullName, "StepByStepRevealingMapLayout");
+        harmony.Patch(AccessTools.DeclaredConstructor(revealing, new[] { typeof(IReadOnlyMapLayout) }),
+            transpiler: new HarmonyMethod(patch, nameof(ReusePredictionBuildings)));
         harmony.Patch(initialize, prefix: new HarmonyMethod(patch, nameof(BeginPrediction)),
             transpiler: new HarmonyMethod(patch, nameof(GroupPredictionChunks)),
             finalizer: new HarmonyMethod(patch, nameof(EndPrediction)));
@@ -43,6 +48,8 @@ internal static class WorldLoadBatches
         _map = AccessTools.FieldRefAccess<MapModel, Map>("Map");
         var deserialize = Method(typeof(IslandLayoutSerializer), "DeserializeBuilding");
         harmony.Patch(deserialize, transpiler: new HarmonyMethod(typeof(WorldLoadBatches), nameof(OmitUnusedBuildingModel)));
+        harmony.Patch(Method(typeof(MapSerializer), "<Deserialize_NEW>b__19_1"),
+            transpiler: new HarmonyMethod(typeof(WorldLoadBatches), nameof(RestoreStateWithoutBuildingModel)));
     }
 
     private static IEnumerable<CodeInstruction> OmitUnusedBuildingModel(IEnumerable<CodeInstruction> instructions)
@@ -72,6 +79,53 @@ internal static class WorldLoadBatches
             model.CreateBuilding(definition, in transform, configuration);
     }
 
+    private static IEnumerable<CodeInstruction> RestoreStateWithoutBuildingModel(IEnumerable<CodeInstruction> instructions)
+    {
+        var body = instructions.ToList();
+        var lookup = AccessTools.DeclaredMethod(typeof(IBuildingModelAccessor), nameof(IBuildingModelAccessor.TryGetBuilding),
+            new[] { typeof(GlobalTileCoordinate), typeof(BuildingModel).MakeByRefType() });
+        int at = body.FindIndex(op => op.Calls(lookup));
+        var read = AccessTools.DeclaredMethod(typeof(BinarySerializationVisitor), nameof(BinarySerializationVisitor.ReadBlob),
+            new[] { typeof(Action<ISerializationVisitor>) });
+        int end = at < 0 ? -1 : body.FindIndex(at, op => op.Calls(read));
+        // Keep the loop and the two deserialized locals. Replace just the building lookup and blob read/skip.
+        if (at < 5 || end != at + 28 || body.FindLastIndex(op => op.Calls(lookup)) != at ||
+            body[at - 4].opcode != OpCodes.Ldarg_0 || body[at - 3].operand is not FieldInfo field ||
+            field.DeclaringType != typeof(MapSerializer) || field.Name != "Map" ||
+            !body[at - 2].IsLdloc() || (body[at - 1].opcode != OpCodes.Ldloca && body[at - 1].opcode != OpCodes.Ldloca_S) ||
+            !body[at + 8].IsLdloc() || !body[at + 17].IsLdloc() ||
+            !Equals(body[at + 17].operand, body[at - 2].operand))
+            throw new InvalidOperationException("存档建筑状态的读取步骤已改变。");
+
+        var definition = new CodeInstruction(body[at + 8].opcode, body[at + 8].operand);
+        body.RemoveRange(at - 1, end - at + 2);
+        body.InsertRange(at - 1, new[]
+        {
+            definition, new CodeInstruction(OpCodes.Ldarg_1),
+            new CodeInstruction(OpCodes.Call, Method(typeof(WorldLoadBatches), nameof(RestoreBuildingState))),
+        });
+        return body;
+    }
+
+    private static void RestoreBuildingState(IMapModel model, GlobalTileCoordinate position, BuildingDefinitionId definition,
+        BinaryStringLUTSerializationVisitor visitor)
+    {
+        if (model.GetType() == typeof(MapModel) && _map((MapModel)model).Layout is { } layout && layout.GetType() == typeof(MapLayout))
+        {
+            if (layout.TryGetBuilding(in position, out var instance) && instance.Definition.Id == definition && instance.Transform.Position == position)
+            {
+                visitor.ReadBlob(instance.State.Sync);
+                return;
+            }
+        }
+        else if (model.TryGetBuilding(position, out var building) && building.Definition.Id == definition && building.Transform.Position == position)
+        {
+            visitor.ReadBlob(building.State.Sync);
+            return;
+        }
+        visitor.SkipBlob();
+    }
+
     private static MethodInfo Method(Type type, string name) => AccessTools.DeclaredMethod(type, name)
         ?? throw new MissingMethodException(type.FullName, name);
 
@@ -97,7 +151,7 @@ internal static class WorldLoadBatches
     private static void BeginPrediction(Simulator __instance, IReadOnlyMapLayout __0, out PredictionBatch? __state)
     {
         __state = _prediction;
-        _prediction = __0 is LazyEventMapLayout ? new PredictionBatch(__instance) : null;
+        _prediction = __0.GetType() == typeof(LazyEventMapLayout) ? new PredictionBatch(__instance, __0) : null;
     }
 
     private static void EndPrediction(PredictionBatch? __state, Exception? __exception)
@@ -119,7 +173,36 @@ internal static class WorldLoadBatches
         starts[1].operand = Method(typeof(WorldLoadBatches), nameof(BeginChunk));
         finishes[1].opcode = OpCodes.Call;
         finishes[1].operand = Method(typeof(WorldLoadBatches), nameof(EndChunk));
+        return ReusePredictionBuildings(body);
+    }
+
+    private static IEnumerable<CodeInstruction> ReusePredictionBuildings(IEnumerable<CodeInstruction> instructions)
+    {
+        var body = instructions.ToList();
+        var getter = AccessTools.PropertyGetter(typeof(IReadOnlyMapLayout), nameof(IReadOnlyMapLayout.Buildings));
+        var sites = body.Where(op => op.Calls(getter)).ToArray();
+        if (sites.Length != 1)
+            throw new InvalidOperationException("找不到预测初始化的建筑列表。");
+        sites[0].opcode = OpCodes.Call;
+        sites[0].operand = Method(typeof(WorldLoadBatches), nameof(GetPredictionBuildings));
         return body;
+    }
+
+    private static IEnumerable<BuildingInstance> GetPredictionBuildings(IReadOnlyMapLayout layout)
+    {
+        if (_prediction is not { } batch || !ReferenceEquals(batch.Layout, layout))
+            return layout.Buildings;
+
+        // Both consumers need the existing order; only drop a second full-map Distinct pass.
+        if (batch.Buildings == null || batch.Buildings.Count != layout.BuildingCount)
+        {
+            var snapshot = new List<BuildingInstance>(layout.BuildingCount);
+            snapshot.AddRange(layout.Buildings);
+            return batch.Buildings = snapshot;
+        }
+        var buildings = batch.Buildings;
+        batch.Buildings = null;
+        return buildings;
     }
 
     private static void BeginChunk(Simulator simulator)
@@ -142,9 +225,15 @@ internal static class WorldLoadBatches
     private sealed class PredictionBatch
     {
         internal readonly Simulator Simulator;
+        internal readonly IReadOnlyMapLayout Layout;
+        internal List<BuildingInstance>? Buildings;
         internal int Chunks;
 
-        internal PredictionBatch(Simulator simulator) => Simulator = simulator;
+        internal PredictionBatch(Simulator simulator, IReadOnlyMapLayout layout)
+        {
+            Simulator = simulator;
+            Layout = layout;
+        }
     }
 
     private sealed class RestoreBatch

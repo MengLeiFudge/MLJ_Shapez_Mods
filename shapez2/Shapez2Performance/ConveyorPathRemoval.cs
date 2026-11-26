@@ -18,6 +18,7 @@ internal static class ConveyorPathRemoval
     private static Action<ConveyorSimulationSystem, ConnectableConveyorSimulation> _deletePath = null!;
     private static Action<ConveyorSimulationSystem, BuildingInstance> _removeTile = null!;
     private static Func<ConveyorSimulationSystem, Dictionary<GlobalTileCoordinate, ConnectableConveyorSimulation>> _getPaths = null!;
+    private static AccessTools.FieldRef<MapModel, Map> _map = null!;
 
     internal static int BatchedPaths { get; private set; }
     internal static int BatchedBuildings { get; private set; }
@@ -29,12 +30,15 @@ internal static class ConveyorPathRemoval
         _removeTile = AccessTools.MethodDelegate<Action<ConveyorSimulationSystem, BuildingInstance>>(Method(pathSystem, "RemoveBuildingFromPath"));
         var paths = AccessTools.FieldRefAccess<ConveyorSimulationSystem, Dictionary<GlobalTileCoordinate, ConnectableConveyorSimulation>>("PathByPosition");
         _getPaths = system => paths(system);
+        _map = AccessTools.FieldRefAccess<MapModel, Map>("Map");
 
         Type patch = typeof(ConveyorPathRemoval);
         var targets = new (MethodInfo Original, string? Prefix, string? Transpiler, string? Finalizer)[]
         {
             (Method(typeof(Simulator), "TerminateBuildingOffer"), null, nameof(UsePathRemoval), null),
             (Method(typeof(Map), nameof(Map.DeleteIsland)), nameof(Begin), nameof(FinishBeforeIslandEvent), nameof(End)),
+            (Method(typeof(ActionModifyIsland), "ExecuteDelete"), nameof(BeginIslandAction), null, nameof(End)),
+            (Method(typeof(ActionModifyBuildings), "ExecuteInternal"), nameof(BeginBuildingAction), null, nameof(End)),
             (Method(typeof(Simulator), nameof(Simulator.TryFindTileSimulation)), nameof(FlushBeforeLookup), null, null),
             (Method(typeof(MapLayout), nameof(MapLayout.AddBuilding)), nameof(FlushBeforeAdd), null, null),
         };
@@ -61,9 +65,47 @@ internal static class ConveyorPathRemoval
     private static MethodInfo Method(Type type, string name) => AccessTools.DeclaredMethod(type, name)
         ?? throw new MissingMethodException(type.FullName, name);
 
+    private static void BeginIslandAction(ActionModifyIsland __instance, ActionModifyIsland.Payload ___Data, out PlatformRemoval? __state)
+    {
+        __state = _platform;
+        if (__state != null || ___Data.Delete.Count < 2 || !BulkMapEdits.IsLargeDeletion(__instance.Map, ___Data) ||
+            __instance.Map.GetType() != typeof(MapModel))
+            return;
+
+        var layout = __instance.Map.Layout;
+        var states = new HashSet<SimulationStateContainer>();
+        foreach (var target in ___Data.Delete)
+            if (__instance.Map.TryGetIsland(target.IslandId, out var island))
+                states.Add(island.State);
+        _platform = new PlatformRemoval(layout, states);
+    }
+
+    private static void BeginBuildingAction(ActionModifyBuildings __instance, bool ___UseBunchEditMode, out PlatformRemoval? __state)
+    {
+        __state = _platform;
+        var data = __instance.Data;
+        if (__state != null || !___UseBunchEditMode || data.Place.Count != 0 || data.Delete.Count < 128 ||
+            __instance.Map.GetType() != typeof(MapModel))
+            return;
+
+        var map = _map((MapModel)__instance.Map);
+        var positions = new HashSet<GlobalTileCoordinate>();
+        foreach (var target in data.Delete)
+        {
+            if (!map.TryGetBuilding(in target.BuildingId, out var building))
+                return;
+            if (building.State.Is<ConveyorSimulationState>() && !positions.Add(building.Transform.Position))
+                return;
+        }
+        if (positions.Count >= MinimumPathLength)
+            _platform = new PlatformRemoval(map.Layout, positions);
+    }
+
     private static void Begin(Map __instance, in IslandId __0, out PlatformRemoval? __state)
     {
         __state = _platform;
+        if (__state is { SpansAction: true })
+            return;
         _platform?.Flush();
         _platform = BlueprintRemoval.IsBulkRemoval && __instance.TryGetIsland(in __0, out var island)
             ? new PlatformRemoval(__instance.Layout, island) : null;
@@ -71,6 +113,8 @@ internal static class ConveyorPathRemoval
 
     private static void End(PlatformRemoval? __state, Exception? __exception)
     {
+        if (ReferenceEquals(__state, _platform))
+            return;
         try
         {
             _platform?.Flush(recovering: __exception != null);
@@ -119,7 +163,11 @@ internal static class ConveyorPathRemoval
         return body;
     }
 
-    private static void FinishPlatform() => _platform?.Flush();
+    private static void FinishPlatform()
+    {
+        if (_platform is { SpansAction: false } platform)
+            platform.Flush();
+    }
 
     private static bool TerminateOffer(IBuildingTenantSimulationSystem system, in BuildingInstance building,
         IReadOnlyMapLayout layout, in SimulationSystemPropagationHandle propagation)
@@ -134,6 +182,10 @@ internal static class ConveyorPathRemoval
     {
         internal readonly IReadOnlyMapLayout Layout;
         private readonly IslandInstance _island;
+        private readonly HashSet<SimulationStateContainer>? _islandStates;
+        private readonly HashSet<GlobalTileCoordinate>? _positions;
+        private readonly HashSet<ConnectableConveyorSimulation> _excluded = new();
+        internal bool SpansAction => _islandStates != null || _positions != null;
         private Dictionary<ConnectableConveyorSimulation, DeferredPath>? _paths;
         private List<(DeferredPath Path, BuildingInstance Building)>? _deferred;
         private bool _flushing;
@@ -145,19 +197,42 @@ internal static class ConveyorPathRemoval
             _island = island;
         }
 
+        internal PlatformRemoval(IReadOnlyMapLayout layout, HashSet<SimulationStateContainer> islandStates)
+        {
+            Layout = layout;
+            _islandStates = islandStates;
+        }
+
+        internal PlatformRemoval(IReadOnlyMapLayout layout, HashSet<GlobalTileCoordinate> positions)
+        {
+            Layout = layout;
+            _positions = positions;
+        }
+
+        private bool Includes(GlobalTileCoordinate position)
+        {
+            if (_positions != null)
+                return _positions.Contains(position);
+            GlobalChunkCoordinate chunk = position.ToChunkCoordinate();
+            return Layout.TryGetIsland(in chunk, out var owner) &&
+                (_islandStates?.Contains(owner.State) ?? ReferenceEquals(owner.State, _island.State));
+        }
+
         internal bool Defer(ConveyorSimulationSystem system, in BuildingInstance building)
         {
             if (_flushing || !_getPaths(system).TryGetValue(building.Transform.Position, out var path) ||
-                path.Buildings.Count < MinimumPathLength)
+                path.Buildings.Count < MinimumPathLength || _excluded.Contains(path))
                 return false;
             _paths ??= new();
             if (!_paths.TryGetValue(path, out var pending))
             {
                 foreach (BuildingInstance member in path.Buildings)
                 {
-                    GlobalChunkCoordinate chunk = member.Transform.Position.ToChunkCoordinate();
-                    if (!Layout.TryGetIsland(in chunk, out var owner) || !ReferenceEquals(owner.State, _island.State))
+                    if (!Includes(member.Transform.Position))
+                    {
+                        _excluded.Add(path);
                         return false;
+                    }
                 }
                 pending = new DeferredPath(system, path);
                 _paths.Add(path, pending);
@@ -207,6 +282,7 @@ internal static class ConveyorPathRemoval
             {
                 _deferred.Clear();
                 _paths!.Clear();
+                _excluded.Clear();
                 _system = null;
                 _flushing = false;
             }

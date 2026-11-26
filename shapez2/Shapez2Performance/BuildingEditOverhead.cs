@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection.Emit;
 using Unity.Core.Logging;
+using System.Reflection;
 using Game.Core.Simulation;
 using Game.Core.Content.Buildings;
 using Game.Core.Coordinates;
@@ -44,7 +45,7 @@ internal static class BuildingEditOverhead
     private static bool QueueRemoval(Core.Collections.Queue<QueuedBuildingAnimation> ___QueuedDeletionAnimations) =>
         ___QueuedDeletionAnimations.Count < MaximumQueuedAnimations;
 
-    private static IEnumerable<CodeInstruction> SkipEmptyRequirements(IEnumerable<CodeInstruction> instructions)
+    private static IEnumerable<CodeInstruction> SkipEmptyRequirements(IEnumerable<CodeInstruction> instructions, System.Reflection.MethodBase __originalMethod)
     {
         var body = instructions.ToList();
         var requirements = AccessTools.PropertyGetter(typeof(IBuildingDefinitionGroup), "PlacementRequirements");
@@ -57,8 +58,11 @@ internal static class BuildingEditOverhead
             throw new InvalidOperationException("建筑放置条件的检查结构已改变。");
 
         var group = body[loop - 1];
-        var groupLocal = group.operand as LocalBuilder;
-        if (groupLocal != null && groupLocal.LocalType != typeof(IBuildingDefinitionGroup))
+        int index = group.opcode == OpCodes.Ldloc_0 ? 0 : group.opcode == OpCodes.Ldloc_1 ? 1 :
+            group.opcode == OpCodes.Ldloc_2 ? 2 : group.opcode == OpCodes.Ldloc_3 ? 3 :
+            group.operand is LocalVariableInfo local ? local.LocalIndex : -1;
+        var locals = __originalMethod.GetMethodBody()?.LocalVariables;
+        if (locals == null || (uint)index >= (uint)locals.Count || locals[index].LocalType != typeof(IBuildingDefinitionGroup))
             throw new InvalidOperationException("找不到建筑放置条件所在的定义组局部变量。");
         body[allocation].opcode = group.opcode;
         body[allocation].operand = group.operand;

@@ -198,16 +198,28 @@ internal static class PlatformBuildingBatches
 
         internal void RestoreStates()
         {
+            var layout = Action.Map.Layout;
+            bool stockLayout = layout.GetType() == typeof(MapLayout);
             foreach (var (islandId, payload) in States)
             {
                 if (!Action.Map.TryGetIsland(islandId, out var island))
                     continue;
+                var origin = island.Position;
                 foreach (var item in payload)
                 {
-                    if (item.SerializedState == null || !island.TryGetBuilding(in item.Transform_I.Position, out var building) ||
+                    if (item.SerializedState == null)
+                        continue;
+                    bool empty = BuildingEditOverhead.IsEmptyUndoState(item.SerializedState);
+                    if (empty && stockLayout)
+                    {
+                        var position = item.Transform_I.Position.ToGlobal(in origin);
+                        if (!layout.TryGetBuilding(in position, out var instance) || instance.State.As<ISimulationState>() == null)
+                            continue;
+                    }
+                    if (!island.TryGetBuilding(in item.Transform_I.Position, out var building) ||
                         building.Definition != item.Definition || !building.Transform_I.Equals(item.Transform_I))
                         continue;
-                    if (BuildingEditOverhead.IsEmptyUndoState(item.SerializedState) && building.State.As<ISimulationState>() == null)
+                    if (empty && building.State.As<ISimulationState>() == null)
                         continue;
                     _deserializeState(building, new PlaceBuildingPayload(islandId, item.Definition, item.Configuration, in item.Transform_I,
                         item.SerializedState, item.AdditionalDataSavegameVersion, item.ForceAllowPlace));

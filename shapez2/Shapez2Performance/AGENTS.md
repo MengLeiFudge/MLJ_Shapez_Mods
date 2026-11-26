@@ -12,13 +12,15 @@
 | 读档和对照采样 | `LoadBenchmark.cs`、`BlueprintBenchmark.cs` | 会话调度与放置、撤销、重做及拆除阶段 |
 | 蓝图库打开与快捷栏 | `OnDemandBlueprintLibrary.cs` | 延迟列目录，按需读取条目或展开绑定路径 |
 | 蓝图文件与后台点选 | `LibraryBlueprintFile.cs`、`BlueprintSelectionLoad.cs`、`PlatformBlueprintWriter.cs` | 列表图标、解析候选、生成游戏对象 |
-| 蓝图和存档编码 | `BlueprintCodec.cs`、`SaveCompression.cs`、`SaveArchiveBuffers.cs` | 保持游戏原有的蓝图版本、元数据和 ZIP 分段格式 |
+| 蓝图编码 | `BlueprintCodec.cs`、`BlueprintEntryJson.cs` | 流式 GZip、蓝图条目与原版格式回退 |
+| 存档编码 | `SaveCompression.cs`、`SaveArchiveBuffers.cs` | ZIP 压缩、解压和分段缓冲 |
 | 平台预览与停稳细节 | `PlatformFootprintPreview.cs`、`PlatformDetailPreview.cs`、`PlatformPreviewResearch.cs` | 占地、绘制细节、科技可用性缓存 |
 | 编辑、读档与预测合批 | `PlatformBuildingBatches.cs`、`WorldLoadBatches.cs` | 模拟图批次提交和状态恢复 |
-| 整拆与渲染缓存 | `BlueprintRemoval.cs`、`PlatformRenderInvalidation.cs` | 批量占用格删除与区块缓存清理 |
+| 整拆与渲染缓存 | `BlueprintRemoval.cs`、`PlatformRenderInvalidation.cs`、`RenderRemovalIndex.cs` | 占用格删除、渲染失效与密集区块注销 |
 | 大批量建筑编辑 | `BulkMapEdits.cs`、`BuildingEditOverhead.cs`、`BuildingCountNotifications.cs`、`IslandBuildingRemoval.cs` | 动作范围、放置检查、通知与局部拆除 |
 | 裁剪和模拟调度 | `CullingIslandIndex.cs`、`PlatformClusterSplit.cs`、`ClusterUpdateSnapshots.cs` | 裁剪顺序、模拟图连通分量和区块枚举 |
 | 信号、管网和传送带索引 | `SignalConnectorIndex.cs`、`FluidConnectorIndex.cs`、`NetworkOccupancy.cs` | 端口、收发对象和占地缓存 |
+| 传送带建造和拆除 | `ConveyorPathPlacement.cs`、`ConveyorPathRemoval.cs` | 独立链一次建成、整路径注销及货物恢复 |
 | 原版对照开关与日志 | [插件说明](README.md#优化选项) | 默认条件、启动参数与采样操作 |
 
 ## 约定
@@ -30,6 +32,8 @@
 - `BlueprintAutoCopy` 允许后台编码，主线程只写入仍有效且剪贴板未变化的结果。
 - 平台预览区分占地、停稳细节和确认放置。显示警告与实际校验分别保留，确认前须有可见预览及新点击。强制覆盖保留预览阶段的接驳与替换规则。
 - 新平台建筑在恢复序列化状态前提交批次。整平台拆除应保留建筑移除通知与撤销数据。
+- 传送带待建路径在读货物状态、查询待建格或结束批次时提交。环路与接入旧带的路径沿用原版逐段处理。
+- 模拟渲染注销从 `SimulationsDrawer` 分发，按实际渲染器绑定独立委托。Mono 会共享部分闭泛型方法的机器码。
 - 平台动作会逐个调用建筑子动作。渲染失效和计数通知共享外层批次，由创建批次的动作收尾。
 - 裁剪列表和地图区块在批量拆除后保留幸存对象的原始顺序。
 - 对照采样使用存档副本，保持游戏版本、模组、样本与相机条件一致。入口与各场景步骤见 [对照采样](README.md#对照采样)。
@@ -38,4 +42,4 @@
 
 - 签名或 IL 模式变化时停止对应补丁，核对目标程序集后再调整。
 - 后台解析不直接写 Unity 剪贴板、HUD 或放置状态。游戏对象写入在主线程接续。
-- 移动时省略的建筑展开和接驳仍须在确认时执行。纯建筑蓝图保持原版路径。
+- 移动时省略的建筑展开和接驳仍须在确认时执行。纯建筑蓝图的预览保持原版路径。

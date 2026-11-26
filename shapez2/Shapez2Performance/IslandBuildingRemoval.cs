@@ -43,7 +43,7 @@ internal static class IslandBuildingRemoval
         __state = _removal;
         _removal = null;
         var data = __instance.Data;
-        if (data.Place.Count != 0 || data.Delete.Count < BulkMapEdits.MinimumBuildings ||
+        if (data.Place.Count != 0 || data.Delete.Count < MinimumChunkBuildings ||
             __instance.Map.GetType() != typeof(MapModel))
             return;
 

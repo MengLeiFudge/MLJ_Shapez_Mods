@@ -8,6 +8,7 @@ using Game.Core.Blueprint;
 using Game.Core.Blueprint.Exporter;
 using Game.Core.Blueprint.Importer;
 using Game.Core.Blueprint.Importer.Deserialization;
+using Game.Core.Blueprint.Serialization;
 using Game.Core.Coordinates;
 using Game.HUD.BlueprintPlacement;
 using Game.Interaction.EntitiesPlacement;
@@ -15,6 +16,7 @@ using Game.Interaction.EntitiesPlacement.BlueprintPlacement;
 using Game.Placement.Data;
 using Game.Placement.Processing;
 using HarmonyLib;
+using Newtonsoft.Json;
 
 namespace Shapez2Performance;
 
@@ -48,6 +50,7 @@ internal sealed class BlueprintBenchmark
     private int _placedBuildings;
     private int _previousBatchedPaths;
     private int _previousBatchedBelts;
+    private int _previousIndexedSimulations;
     private IBlueprintStarter? _starter;
     private MapModel _map = null!;
     private PlayerActionManager _actions = null!;
@@ -250,6 +253,7 @@ internal sealed class BlueprintBenchmark
                     throw new InvalidOperationException("无法提交平台拆除动作。");
                 _previousBatchedPaths = ConveyorPathRemoval.BatchedPaths;
                 _previousBatchedBelts = ConveyorPathRemoval.BatchedBuildings;
+                _previousIndexedSimulations = RenderRemovalIndex.IndexedSimulations;
                 Enter(Phase.Delete);
                 break;
             case Phase.DeleteBuildings when _map.IslandCount == _placedIslands && _map.BuildingCount == _placedBuildings - _bulkBuildingCount:
@@ -276,6 +280,7 @@ internal sealed class BlueprintBenchmark
                 TimingProbe.ReportTick("主动拆除");
                 _log.LogInfo($"[blueprint benchmark] 主动拆除后平台和建筑数量已恢复，用时 {ElapsedMilliseconds()} 毫秒。");
                 _log.LogInfo($"[blueprint benchmark] 批量注销了 {ConveyorPathRemoval.BatchedPaths - _previousBatchedPaths} 条传送带路径，共 {ConveyorPathRemoval.BatchedBuildings - _previousBatchedBelts} 格。");
+                _log.LogInfo($"[blueprint benchmark] 通过区块索引移除了 {RenderRemovalIndex.IndexedSimulations - _previousIndexedSimulations} 项模拟渲染记录。");
                 Enter(Phase.Removed);
                 break;
             case Phase.Redo or Phase.Delete or Phase.DeleteBuildings or Phase.RestoreBuildings when _frames >= SettleFrames:
@@ -419,14 +424,18 @@ internal sealed class BlueprintBenchmark
             double elapsed = timer.Elapsed.TotalMilliseconds;
             if (!importer.Disassembler.TryDisassembleBlueprint(output, out var content, out var metadata, out int version, out var disassembleError))
                 throw new InvalidOperationException($"无法读取导出蓝图的文件结构。{disassembleError.Message}");
-            if (!new GZipBlueprintDecompressor().TryDecompress(content, out var decodeError, out _))
+            if (!new GZipBlueprintDecompressor().TryDecompress(content, out var decodeError, out string decoded))
                 throw new InvalidOperationException($"原版解压器无法读取导出的蓝图。{decodeError.Message}");
+            var stock = JsonConvert.DeserializeObject<SerializableBlueprint>(decoded, BlueprintFormat.JsonConfiguration)?.Blueprint;
+            if ((expected is IslandBlueprint island && (stock as SerializableIslandBlueprint)?.Entries.Length != island.Entries.Length) ||
+                (expected is BuildingBlueprint building && (stock as SerializableBuildingBlueprint)?.Entries.Length != building.Entries.Length))
+                throw new InvalidOperationException("原版 JSON 读取的蓝图类型或条目数量不同。");
             if (!importer.TryImport(output, out var imported, out _, out var importError))
                 throw new InvalidOperationException($"导出的蓝图无法重新导入。{importError.Message}");
             IBlueprint actual = imported switch
             {
-                AnnotatedIslandBlueprint island => island.IslandBlueprint,
-                AnnotatedBuildingBlueprint building => building.BuildingBlueprint,
+                AnnotatedIslandBlueprint importedIsland => importedIsland.IslandBlueprint,
+                AnnotatedBuildingBlueprint importedBuilding => importedBuilding.BuildingBlueprint,
                 _ => throw new InvalidOperationException("导出后重读的蓝图类型发生变化。"),
             };
             bool same = expected is IslandBlueprint before && actual is IslandBlueprint after

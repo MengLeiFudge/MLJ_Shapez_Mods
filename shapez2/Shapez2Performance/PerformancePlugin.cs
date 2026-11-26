@@ -169,6 +169,10 @@ internal sealed class PerformanceRuntime : IDisposable
             }
             if (!args.Contains(ConveyorPathRemoval.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(ConveyorPathRemoval.Install, "整条传送带批量拆除");
+            if (!args.Contains(ConveyorPathPlacement.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(ConveyorPathPlacement.Install, "传送带路径批量建造");
+            if (!args.Contains(RenderRemovalIndex.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(RenderRemovalIndex.Install, "模拟和动画渲染批量注销索引");
             if (!args.Contains(PlatformRenderInvalidation.DisableArgument, StringComparer.Ordinal))
             {
                 try
@@ -325,6 +329,7 @@ internal sealed class PerformanceRuntime : IDisposable
         finally
         {
             _harmony = null;
+            RenderRemovalIndex.Clear();
             TimingProbe.Log = null;
             TimingProbe.Stages.Clear();
             AppDomain.CurrentDomain.SetData(PluginId, null);

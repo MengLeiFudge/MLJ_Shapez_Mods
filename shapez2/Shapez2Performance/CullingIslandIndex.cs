@@ -124,8 +124,14 @@ internal static class CullingIslandIndex
     {
         if (!__state)
             return;
-        FlushSuperChunks();
-        _batch = null;
+        try
+        {
+            FlushSuperChunks();
+        }
+        finally
+        {
+            _batch = null;
+        }
     }
 
     private static bool RemoveFromSuperChunk(List<CachedCullableIsland> islands, CachedCullableIsland island)

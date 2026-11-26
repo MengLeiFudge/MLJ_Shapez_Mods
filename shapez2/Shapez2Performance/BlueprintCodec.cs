@@ -23,11 +23,15 @@ internal static class BlueprintCodec
     private static Func<IslandBlueprint, SerializableIslandBlueprint> _exportIslands = null!;
     private static Func<BuildingBlueprint, SerializableBuildingBlueprint> _exportBuildings = null!;
     private static readonly Encoding Utf8WithoutPreamble = new UTF8Encoding(false);
+    private static JsonSerializerSettings _originalSettings = null!;
+    private static Newtonsoft.Json.Serialization.ISerializationBinder? _originalBinder;
 
     internal static void Install(Harmony harmony)
     {
         Type parser = typeof(BlueprintDeserializer);
         Type patch = typeof(BlueprintCodec);
+        _originalSettings = BlueprintFormat.JsonConfiguration;
+        _originalBinder = _originalSettings.SerializationBinder;
         _convertIslands = AccessTools.MethodDelegate<ConvertBlueprint<SerializableIslandBlueprint>>(AccessTools.DeclaredMethod(parser, "ConvertIslandBlueprint"));
         _convertBuildings = AccessTools.MethodDelegate<ConvertBlueprint<SerializableBuildingBlueprint>>(AccessTools.DeclaredMethod(parser, "ConvertBuildingBlueprint"));
         Type exporter = typeof(BlueprintExporter);
@@ -52,9 +56,17 @@ internal static class BlueprintCodec
         try
         {
             using var compressed = new MemoryStream(Convert.FromBase64String(__0), writable: false);
-            using var gzip = new GZipStream(compressed, CompressionMode.Decompress);
-            using var text = new StreamReader(gzip, SerializationSettings.Encoding, detectEncodingFromByteOrderMarks: false, bufferSize: 16384);
-            using var json = new JsonTextReader(text);
+            if (UseCompactEntries)
+            {
+                using var compact = OpenJson(compressed);
+                if (BlueprintEntryJson.TryRead(compact, GameVersion.Release_1_0_0_feature_freeze, GameVersionEnvironment.CurrentVersion, __1))
+                {
+                    __result = true;
+                    return false;
+                }
+            }
+            compressed.Position = 0;
+            using var json = OpenJson(compressed);
             var serializer = JsonSerializer.CreateDefault(BlueprintFormat.JsonConfiguration);
             serializer.CheckAdditionalContent = true;
             data = serializer.Deserialize<SerializableBlueprint>(json);
@@ -84,19 +96,23 @@ internal static class BlueprintCodec
         return false;
     }
 
+    private static bool UseCompactEntries => JsonConvert.DefaultSettings == null &&
+        ReferenceEquals(BlueprintFormat.JsonConfiguration, _originalSettings) &&
+        ReferenceEquals(_originalSettings.SerializationBinder, _originalBinder) &&
+        _originalSettings.TypeNameHandling == TypeNameHandling.All && _originalSettings.Converters.Count == 0 &&
+        _originalSettings.ContractResolver == null;
+
+    private static JsonTextReader OpenJson(MemoryStream compressed) => new(new StreamReader(
+        new GZipStream(compressed, CompressionMode.Decompress, leaveOpen: true), SerializationSettings.Encoding,
+        detectEncodingFromByteOrderMarks: false, bufferSize: 16384));
+
     private static bool StreamExport(IAnnotatedBlueprint __0, IBlueprintAdditionalDataSerializer<ICustomDataReader> ___CustomDataReader,
         ref string __result)
     {
         if (!ReferenceEquals(SerializationSettings.Encoding, Encoding.UTF8))
             return true;
 
-        ISerializableBlueprint? content = __0 switch
-        {
-            AnnotatedIslandBlueprint islands => _exportIslands(islands.IslandBlueprint),
-            AnnotatedBuildingBlueprint buildings => _exportBuildings(buildings.BuildingBlueprint),
-            _ => null,
-        };
-        if (content == null)
+        if (__0 is not (AnnotatedIslandBlueprint or AnnotatedBuildingBlueprint))
             return true;
 
         using var compressed = new MemoryStream();
@@ -104,11 +120,19 @@ internal static class BlueprintCodec
         using (var text = new StreamWriter(gzip, Utf8WithoutPreamble, 16384, leaveOpen: true))
         using (var json = new JsonTextWriter(text))
         {
-            JsonSerializer.CreateDefault(BlueprintFormat.JsonConfiguration).Serialize(json, new SerializableBlueprint
+            if (UseCompactEntries)
+                BlueprintEntryJson.Write(json, __0, (int)GameVersionEnvironment.CurrentVersion);
+            else
             {
-                Version = (int)GameVersionEnvironment.CurrentVersion,
-                Blueprint = content,
-            });
+                var content = __0 is AnnotatedIslandBlueprint islands
+                    ? (ISerializableBlueprint)_exportIslands(islands.IslandBlueprint)
+                    : _exportBuildings(((AnnotatedBuildingBlueprint)__0).BuildingBlueprint);
+                JsonSerializer.CreateDefault(BlueprintFormat.JsonConfiguration).Serialize(json, new SerializableBlueprint
+                {
+                    Version = (int)GameVersionEnvironment.CurrentVersion,
+                    Blueprint = content,
+                });
+            }
         }
 
         string payload = Convert.ToBase64String(compressed.GetBuffer(), 0, (int)compressed.Length);
