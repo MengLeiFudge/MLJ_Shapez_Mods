@@ -10,6 +10,7 @@ C# 性能模组共用 Harmony 补丁和采样逻辑，由 BepInEx 或游戏原�
 shapez2/
 ├── Shapez2Performance/     同一程序集内的补丁与采样
 ├── publish.mjs
+├── qq-publish.mjs          QQBot 目录查询、请求与回执
 └── thunderstore-icon.png
 ```
 
@@ -18,6 +19,7 @@ shapez2/
 | 任务 | 位置 | 说明 |
 | --- | --- | --- |
 | 插件补丁与性能测点 | [性能插件指引](Shapez2Performance/AGENTS.md) | 蓝图库、平台编辑、采样 |
+| QQ 群交付 | `publish.mjs` 的 `packQq`、`qq-publish.mjs`、[群交付命令](README.md#qq群交付) | Release 包和提交说明发群；从回执确认文件及通知 |
 | Thunderstore 打包与发布 | `publish.mjs` 的 `thunderstore` | Release 编译，MSBuild 读取 `Version` 与 `TargetPath`，TCLI 生成安装包 |
 | Steam 创意工坊打包与发布 | `publish.mjs` 的 `packWorkshop`、`workshop` | 构建原生入口，生成游戏清单和 SteamCMD VDF |
 | 渠道命令与环境变量 | [发布说明](README.md#发布到-thunderstore) | 从仓库根运行，按渠道准备相应工具 |
@@ -57,6 +59,7 @@ shapez2/
 | --- | --- |
 | 编译 | `dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release` |
 | Thunderstore 包 | `node shapez2/publish.mjs pack-thunderstore --team <团队名>` |
+| 本地构建、打包并发 QQ 群 | `node shapez2/publish.mjs deliver-qq` |
 | 发布 | [Thunderstore](README.md#发布到-thunderstore)、[Steam 创意工坊](README.md#发布到-steam-创意工坊) |
 | 安装和启动 | [插件构建和安装](Shapez2Performance/README.md#构建和安装) |
 

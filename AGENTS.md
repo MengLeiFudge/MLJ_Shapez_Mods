@@ -29,6 +29,7 @@
 
 - 从 `shapez1/AGENTS.md`、`shapez2/AGENTS.md` 进入各自的项目，再读取目标目录链上的指引。
 - 文本使用 LF。资源按 `.gitattributes` 保留二进制原始字节。
+- 模组改动验收并提交后，运行对应代际的 QQ 群交付命令，核对回执或同内容跳过；用户明确暂停或跳过时按当轮要求。平时只做本地提交和群交付，Git 推送与商店发布由用户另行指定。
 
 ## 禁止事项
 
@@ -44,6 +45,7 @@
 | --- | --- |
 | 一代依赖、静态检查、构建与打包 | [一代命令](shapez1/AGENTS.md#命令) |
 | 二代编译、安装与发布 | [二代命令](shapez2/AGENTS.md#命令) |
+| QQ 群交付 | [一代](shapez1/AfterBuildEvent/README.md#提交与-qq-发布)、[二代](shapez2/README.md#qq群交付) |
 
 ## 注意
 

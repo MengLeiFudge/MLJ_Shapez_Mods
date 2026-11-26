@@ -3,11 +3,14 @@ import { copyFile, mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/pro
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { committedSource, publishQq, zipContentHash } from "./qq-publish.mjs";
 
 const workspace = fileURLToPath(new URL("../", import.meta.url));
 const output = path.join(workspace, "build", "shapez2-publish");
 const project = path.join(workspace, "shapez2", "Shapez2Performance");
 const usage = `Shapez 2 发布工具（从仓库根目录执行）
+  node shapez2/publish.mjs deliver-qq
+  node shapez2/publish.mjs pack-qq
   node shapez2/publish.mjs pack-thunderstore --team <团队名> [--icon <PNG>]
   node shapez2/publish.mjs publish-thunderstore --team <团队名> [--icon <PNG>]
   node shapez2/publish.mjs pack-workshop
@@ -25,11 +28,40 @@ async function releaseDirectory(prefix) {
     return mkdtemp(path.join(output, `${prefix}-`));
 }
 
+function buildBepInEx(buildProperties = []) {
+    if (!process.env.Shapez2ManagedDir?.trim()) throw new Error("请设置 Shapez2ManagedDir，指向 Shapez 2 的 Managed 目录");
+    const csproj = path.join(project, "Shapez2Performance.csproj");
+    run("dotnet", ["build", csproj, "-c", "Release", ...buildProperties]);
+    const metadata = execFileSync("dotnet", ["msbuild", csproj, "-nologo", "-p:Configuration=Release", ...buildProperties,
+        "-getProperty:Version,TargetPath"], { encoding: "utf8", timeout: 10_000 });
+    const { Version: version, TargetPath: dll } = JSON.parse(metadata).Properties;
+    if (!/^\d+\.\d+\.\d+$/.test(version) || path.basename(dll) !== "Shapez2Performance.dll")
+        throw new Error("Shapez2Performance 的版本或 DLL 路径无效，请核对 .csproj");
+    return { version, dll };
+}
+
+async function packQq() {
+    const stage = await releaseDirectory("qq");
+    const { version, dll } = buildBepInEx([`-p:ArtifactsPath=${path.join(stage, "artifacts")}`,
+        "-p:IncludeSourceRevisionInInformationalVersion=false"]);
+    const content = path.join(stage, "content");
+    const plugin = "BepInEx/plugins/Shapez2Performance/Shapez2Performance.dll";
+    const entries = [plugin, "README.md"];
+    await mkdir(path.dirname(path.join(content, plugin)), { recursive: true });
+    await copyFile(dll, path.join(content, plugin));
+    await copyFile(path.join(project, "README.md"), path.join(content, "README.md"));
+    const zip = path.join(stage, `Shapez2Performance-${version}.zip`);
+    const tar = process.platform === "win32" ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "bsdtar";
+    run(tar, ["-a", "-cf", zip, "-C", content, ...entries]);
+    const contentHash = await zipContentHash(content, entries);
+    console.log(`QQ群安装包：${zip}`);
+    return { zip, contentHash };
+}
+
 async function thunderstore(command, args) {
     const { values: { team, icon } } = parseArgs({ args, options: { team: { type: "string" }, icon: { type: "string" } } });
     if (!team || !/^[A-Za-z0-9_]+$/.test(team)) throw new Error("请用 --team 指定 Thunderstore 团队名");
     if (icon !== undefined && path.extname(icon).toLowerCase() !== ".png") throw new Error("--icon 需要 256×256 PNG 图标");
-    if (!process.env.Shapez2ManagedDir?.trim()) throw new Error("请设置 Shapez2ManagedDir，指向 Shapez 2 的 Managed 目录");
     if (command === "publish-thunderstore" && !process.env.TCLI_AUTH_TOKEN?.trim())
         throw new Error("请设置所选 Thunderstore 团队的 TCLI_AUTH_TOKEN");
 
@@ -37,14 +69,7 @@ async function thunderstore(command, args) {
     const iconPath = icon ? path.resolve(icon) : fileURLToPath(new URL("./thunderstore-icon.png", import.meta.url));
     await copyFile(iconPath, path.join(stage, "icon.png"));
     await copyFile(path.join(project, "README.md"), path.join(stage, "README.md"));
-    const csproj = path.join(project, "Shapez2Performance.csproj");
-    run("dotnet", ["build", csproj, "-c", "Release"]);
-    const metadata = execFileSync("dotnet", ["msbuild", csproj, "-nologo", "-p:Configuration=Release", "-getProperty:Version,TargetPath"], {
-        encoding: "utf8", timeout: 10_000,
-    });
-    const { Version: version, TargetPath: dll } = JSON.parse(metadata).Properties;
-    if (!/^\d+\.\d+\.\d+$/.test(version) || path.basename(dll) !== "Shapez2Performance.dll")
-        throw new Error("Shapez2Performance 的版本或 DLL 路径无效，请核对 .csproj");
+    const { version, dll } = buildBepInEx();
     await copyFile(dll, path.join(stage, "Shapez2Performance.dll"));
 
     const config = path.join(stage, "thunderstore.toml");
@@ -176,7 +201,13 @@ try {
     const [command, ...args] = process.argv.slice(2);
     if (!command || command === "--help" || args.includes("--help")) console.log(usage);
     else if (command === "pack-thunderstore" || command === "publish-thunderstore") await thunderstore(command, args);
-    else if (command === "pack-workshop") {
+    else if (command === "deliver-qq" || command === "pack-qq") {
+        parseArgs({ args });
+        const commit = command === "deliver-qq" ? committedSource(workspace) : null;
+        if (commit?.branch === "") throw new Error("请切换到 Git 分支后再发群");
+        const { zip, contentHash } = await packQq();
+        if (commit) await publishQq(workspace, output, zip, contentHash, commit);
+    } else if (command === "pack-workshop") {
         parseArgs({ args });
         await packWorkshop();
     } else if (command === "publish-workshop") await workshop(args);

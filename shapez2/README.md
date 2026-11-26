@@ -1,6 +1,19 @@
 # Shapez 2 模组
 
-本目录包含 Shapez 2 Performance 的 C# 源码，以及发布到 Thunderstore 和 Steam 创意工坊的脚本。在 r2modman 中使用 BepInEx 安装性能模组。[安装与使用](Shapez2Performance/README.md)
+本目录包含 Shapez 2 Performance 的 C# 源码，以及交付 QQ 群、Thunderstore 和 Steam 创意工坊的脚本。[安装与使用](Shapez2Performance/README.md)
+
+## QQ群交付
+
+在 Windows 上准备 Node.js 22.18.0 或更高版本、.NET SDK 和本机 QQBot。提交改动后，从仓库根执行：
+
+```powershell
+$env:Shapez2ManagedDir = 'D:/Steam/steamapps/common/shapez 2/shapez 2_Data/Managed'
+node shapez2/publish.mjs deliver-qq
+```
+
+命令用 Release 构建 BepInEx 插件，将 `Shapez2Performance-<版本>.zip` 发到 QQ 群 `1163635014` 的 `s2-萌泪开发的模组` 文件夹，并用当前提交的标题和正文发送更新说明。相同内容会跳过重复上传。ZIP 和本次回执留在 `build/shapez2-publish/qq-*/`；交付失败时仍可取用 ZIP。超时先核对群文件和通知，再决定是否重试。
+
+只需要生成 ZIP 时用 `node shapez2/publish.mjs pack-qq`。群包供 BepInEx 用户手动安装；Git 推送、Thunderstore 和创意工坊各走独立流程。
 
 ## 发布到 Thunderstore
 
