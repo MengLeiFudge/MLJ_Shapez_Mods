@@ -81,6 +81,7 @@ public sealed class PerformancePlugin : BaseUnityPlugin
         (Stage.RestoreBuildingActionState, "ActionModifyBuildings, SPZGameAssembly", "ApplySerializedState", 2),
         (Stage.RegisterSignalBuilding, "SignalNetworkSystem, Game.Content", "BuildingWasAdded", 2),
         (Stage.UnregisterSignalBuilding, "SignalNetworkSystem, Game.Content", "BuildingWillBeRemoved", 2),
+        (Stage.CommitSimulationEdits, "Simulator, Game.Core.Map.Simulation", "FinishBunchEdit", 0),
     };
 
     private Harmony? _harmony;
@@ -208,6 +209,8 @@ public sealed class PerformancePlugin : BaseUnityPlugin
             InstallPatch(PendingSaveOnExit.Install, "退出时等待已提交的保存");
             if (!args.Contains(WorldLoadBatches.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(WorldLoadBatches.Install, "读档和预测模拟合批");
+            if (!args.Contains(WorldLoadBatches.RestoreModelDisableArgument, StringComparer.Ordinal))
+                InstallPatch(WorldLoadBatches.InstallRestorePlacement, "存档建筑恢复");
             InstallPatch(TrainBlueprintConfiguration.Install, "蓝图车站默认配置修复");
             if (!args.Contains(PlatformFootprintPreview.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(PlatformFootprintPreview.Install, "平台占地预览");
@@ -229,6 +232,8 @@ public sealed class PerformancePlugin : BaseUnityPlugin
                 InstallPatch(SignalNetworkPlacement.Install, "新信号线路合并");
             if (!args.Contains(SignalNetworkTiles.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(SignalNetworkTiles.Install, "信号线路占地索引");
+            if (!args.Contains(FluidNetworkBatchEdits.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(FluidNetworkBatchEdits.Install, "管网批量放置和拆除");
             if (!args.Contains(PlatformBuildingBatches.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(PlatformBuildingBatches.Install, "平台建筑合批");
         }

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using Game.Core.BunchEditing;
+using Game.Core.Coordinates;
 using Game.Interaction.EntitiesPlacement;
 using HarmonyLib;
 
@@ -12,11 +13,13 @@ namespace Shapez2Performance;
 internal static class WorldLoadBatches
 {
     internal const string DisableArgument = "--mlj-perf-original-load-batches";
+    internal const string RestoreModelDisableArgument = "--mlj-perf-original-restore-building-models";
     private const int GroupSize = 16;
     [ThreadStatic] private static RestoreBatch? _restore;
     [ThreadStatic] private static PredictionBatch? _prediction;
     private static Action<Simulator> _start = null!;
     private static Action<Simulator> _finish = null!;
+    private static AccessTools.FieldRef<MapModel, Map> _map = null!;
 
     internal static void Install(Harmony harmony)
     {
@@ -33,6 +36,40 @@ internal static class WorldLoadBatches
         harmony.Patch(restoreLayout, prefix: new HarmonyMethod(patch, nameof(BeginRestore)),
             finalizer: new HarmonyMethod(patch, nameof(EndRestore)));
         harmony.Patch(restoreBuildings, prefix: new HarmonyMethod(patch, nameof(BeginPlatform)));
+    }
+
+    internal static void InstallRestorePlacement(Harmony harmony)
+    {
+        _map = AccessTools.FieldRefAccess<MapModel, Map>("Map");
+        var deserialize = Method(typeof(IslandLayoutSerializer), "DeserializeBuilding");
+        harmony.Patch(deserialize, transpiler: new HarmonyMethod(typeof(WorldLoadBatches), nameof(OmitUnusedBuildingModel)));
+    }
+
+    private static IEnumerable<CodeInstruction> OmitUnusedBuildingModel(IEnumerable<CodeInstruction> instructions)
+    {
+        var body = instructions.ToList();
+        var create = AccessTools.DeclaredMethod(typeof(IMapModel), nameof(IMapModel.CreateBuilding),
+            new[] { typeof(IBuildingDefinition), typeof(GlobalTileTransform).MakeByRefType(), typeof(IBuildingConfiguration) })
+            ?? throw new MissingMethodException(nameof(IMapModel), nameof(IMapModel.CreateBuilding));
+        int index = body.FindIndex(op => op.Calls(create));
+        if (index < 0 || index + 1 >= body.Count || body[index + 1].opcode != OpCodes.Pop ||
+            body.FindLastIndex(op => op.Calls(create)) != index)
+            throw new InvalidOperationException("存档恢复建筑的创建调用已改变。");
+
+        body[index].opcode = OpCodes.Call;
+        body[index].operand = Method(typeof(WorldLoadBatches), nameof(RestoreBuilding));
+        body[index + 1].opcode = OpCodes.Nop;
+        return body;
+    }
+
+    private static void RestoreBuilding(IMapModel model, IBuildingDefinition definition,
+        in GlobalTileTransform transform, IBuildingConfiguration configuration)
+    {
+        // The loader discards the model returned by CreateBuilding. The underlying map still sends the normal notifications.
+        if (model.GetType() == typeof(MapModel) && _map((MapModel)model) is { } map && map.Layout.GetType() == typeof(MapLayout))
+            map.CreateBuilding(definition, in transform, configuration);
+        else
+            model.CreateBuilding(definition, in transform, configuration);
     }
 
     private static MethodInfo Method(Type type, string name) => AccessTools.DeclaredMethod(type, name)

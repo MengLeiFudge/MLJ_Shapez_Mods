@@ -29,6 +29,7 @@ internal sealed class BlueprintBenchmark
     private readonly bool _checkDetails = Environment.GetCommandLineArgs().Contains("--mlj-perf-preview-details", StringComparer.Ordinal);
     private readonly bool _checkConveyorRemoval = Environment.GetCommandLineArgs().Contains("--mlj-perf-check-conveyor-delete", StringComparer.Ordinal);
     private readonly bool _checkSignalRemoval = Environment.GetCommandLineArgs().Contains("--mlj-perf-check-signal-delete", StringComparer.Ordinal);
+    private readonly bool _checkFluid = Environment.GetCommandLineArgs().Contains("--mlj-perf-check-fluid", StringComparer.Ordinal);
     private readonly ManualLogSource _log;
     private readonly string _blueprintPath;
     private readonly ScriptedCursor _cursor = new();
@@ -94,7 +95,7 @@ internal sealed class BlueprintBenchmark
             case Phase.RemovalChecked:
                 _initialIslands = _map.IslandCount;
                 _initialBuildings = _map.BuildingCount;
-                if (_verifyEdits)
+                if (_verifyEdits || _checkFluid)
                     _originalIslands = _map.Islands.Select(island => island.Id).ToHashSet();
                 TimingProbe.ReportTick("放置前");
                 _log.LogInfo($"[blueprint benchmark] 开始采样 {Path.GetFileName(_blueprintPath)}。");
@@ -197,6 +198,8 @@ internal sealed class BlueprintBenchmark
                     IslandId island = _map.Islands.Single(item => !_originalIslands.Contains(item.Id)).Id;
                     SignalRemovalBenchmark.MeasureConnectedSelection(_map, island, _log);
                 }
+                if (_checkFluid)
+                    CheckFluid(session);
                 if (!_actions.CanUndo())
                     throw new InvalidOperationException("游戏没有记录可撤销的放置动作。");
                 _actions.ScheduleUndo();
@@ -224,6 +227,8 @@ internal sealed class BlueprintBenchmark
                 Enter(Phase.Redone);
                 break;
             case Phase.Redone when _frames >= SettleFrames:
+                if (_checkFluid)
+                    CheckFluid(session);
                 var targets = _map.Islands.Where(island => !_originalIslands!.Contains(island.Id))
                     .Select(island => new ActionModifyIsland.DeletePayload(island.Id)).ToArray();
                 var player = ReadField<Player>(_actions, "Player");
@@ -254,6 +259,33 @@ internal sealed class BlueprintBenchmark
                 return path;
         }
         return null;
+    }
+
+    private void CheckFluid(GameSessionOrchestrator session)
+    {
+        var simulator = ReadField<Simulator>(session, "Simulator");
+        var buildings = new List<BuildingModel>();
+        foreach (var island in _map.Islands.Where(island => !_originalIslands!.Contains(island.Id)))
+            _map.GetIslandBuildings(island.Id, buildings);
+
+        FluidNetworkSimulation? network = null;
+        int pipeCount = 0;
+        foreach (var building in buildings)
+        {
+            if (!building.Definition.Id.ToString().StartsWith("Pipe", StringComparison.Ordinal))
+                continue;
+            if (!simulator.TryFindTileSimulation(building.Tile_G, out var simulation) ||
+                simulation is not ConnectableFluidNetworkSimulation fluid ||
+                fluid.Simulation is not FluidNetworkSimulation current ||
+                (network != null && !ReferenceEquals(network, current)))
+                throw new InvalidOperationException($"管道 {building.Tile_G} 未接进同一张管网。");
+            network = current;
+            pipeCount++;
+        }
+
+        if (network?.Fluid is not { } liquid || !network.Providers.Any())
+            throw new InvalidOperationException("放置后的管网没有接到颜色源。");
+        _log.LogInfo($"[blueprint benchmark] 已核对 {pipeCount} 座管道接入同一张管网，流体 {liquid}。");
     }
 
     internal void Stop()

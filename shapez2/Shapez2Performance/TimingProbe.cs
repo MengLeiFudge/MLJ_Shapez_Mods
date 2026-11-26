@@ -26,7 +26,7 @@ internal enum Stage
     RemoveMapIsland, RemoveMapBuilding, RemoveLayoutBuilding, NotifyRemovedBuilding,
     UnregisterBuildingSimulation, RemoveSimulationNode, SyncEntityState,
     AddMapBuilding, ValidateBuildingAction, RestoreBuildingActionState,
-    RegisterSignalBuilding, UnregisterSignalBuilding,
+    RegisterSignalBuilding, UnregisterSignalBuilding, CommitSimulationEdits,
 }
 
 internal static class TimingProbe
