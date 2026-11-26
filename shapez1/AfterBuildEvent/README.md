@@ -99,7 +99,7 @@ npm run publish -- --mod Twelvefold
 
 ## 发布到 mod.io
 
-先在 [shapez 的 mod.io 页面](https://mod.io/g/shapez) 创建模组条目，准备该条目的数字 ID 和有权限上传文件的 OAuth 访问令牌。把它们分别设置到 `SHAPEZ1_MODIO_MOD_ID` 和 `SHAPEZ1_MODIO_TOKEN` 环境变量中。在 `shapez1/` 执行以下命令。
+首次发布时，在 [shapez 的 mod.io 页面](https://mod.io/g/shapez) 创建模组条目。将条目的数字 ID 设为 `SHAPEZ1_MODIO_MOD_ID`，将有该模组上传权限的个人访问令牌设为 `SHAPEZ1_MODIO_TOKEN`。发布请求发往 `https://u-32147295.modapi.io/v1`。在 `shapez1/` 执行以下命令。
 
 ```bash
 npm run publish -- --mod Twelvefold --target modio
@@ -109,6 +109,8 @@ npm run publish -- --mod Twelvefold --target all
 `modio` 只上传网站，`all` 先完成 QQ 发布，再上传同一个 ZIP。默认目标是 `qq`。上传使用 [mod.io Add Modfile API](https://docs.mod.io/restapi/docs/add-modfile)，以 `mod.json` 的版本发布，提交时请求将新文件设为当前版本。工具支持单个不超过 100 MB 的 ZIP。
 
 已有同版本且内容一致时直接记录回执。同一版本对应不同内容时，提高 `mod.json` 版本或核对网站上的文件。遇到超时或回执无法核对，先检查模组的文件列表。成功时 `build/modio-<模组ID>-<ZIP文件名>.receipt.json` 记录文件 ID、版本和 ZIP 的 SHA-256。
+
+若返回 `HTTP 403 / 11139`，检查个人访问令牌的模组权限。
 
 ## 验证边界
 

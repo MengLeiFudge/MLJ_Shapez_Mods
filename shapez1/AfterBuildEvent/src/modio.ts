@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { sha256, writeAtomic, type Artifact } from "./artifacts.ts";
 
-const gameId = 2978;
+const modsEndpoint = "https://u-32147295.modapi.io/v1/games/2978/mods";
 const maxFileBytes = 100_000_000;
 
 export function prepareModio(): { modId: number; token: string } {
@@ -12,24 +12,31 @@ export function prepareModio(): { modId: number; token: string } {
     if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(modId))
         throw new Error("请将 SHAPEZ1_MODIO_MOD_ID 设为现有 shapez 模组的数字 ID");
     const token = process.env.SHAPEZ1_MODIO_TOKEN?.trim();
-    if (!token) throw new Error("请在环境变量 SHAPEZ1_MODIO_TOKEN 中设置拥有该模组上传权限的 OAuth 访问令牌");
+    if (!token) throw new Error("请在环境变量 SHAPEZ1_MODIO_TOKEN 中设置拥有该模组上传权限的个人访问令牌");
     return { modId, token };
 }
 
 async function request(url: string, token: string, body?: FormData): Promise<Response> {
+    let response: Response;
     try {
-        return await fetch(url, {
+        response = await fetch(url, {
             method: body ? "POST" : "GET", body, redirect: "error", signal: AbortSignal.timeout(30_000),
             headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
         });
     } catch (error) {
         throw Object.assign(new Error(body ? "mod.io 上传结果未确认。请在网站核对该版本后再重试" : "无法查询 mod.io 文件列表"), { cause: error });
     }
+    if (response.status === 403) {
+        const denied = await response.json().catch(() => null) as { error?: { error_ref?: number } } | null;
+        if (denied?.error?.error_ref === 11139)
+            throw new Error("mod.io 拒绝了个人访问令牌（HTTP 403 / 11139）。请检查 SHAPEZ1_MODIO_TOKEN 的模组读写权限");
+    }
+    return response;
 }
 
 export async function publishModio(root: string, artifact: Artifact, version: string, target: ReturnType<typeof prepareModio>): Promise<void> {
     const { modId, token } = target;
-    const endpoint = `https://g-${gameId}.modapi.io/v1/games/${gameId}/mods/${modId}/files`;
+    const endpoint = `${modsEndpoint}/${modId}/files`;
     const context = `mod.io 模组 ${modId}，版本 ${version}`;
     if (artifact.bytes > maxFileBytes) throw new Error(`${context} 的 ZIP 超过此命令支持的 100 MB`);
     const zip = await readFile(artifact.filename);
