@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using BepInEx.Logging;
 using Game.Core.Coordinates;
@@ -78,6 +79,42 @@ internal static class SignalRemovalBenchmark
         }
     }
 
+    internal static void MeasureConnectedSelection(MapModel map, IslandId island, ManualLogSource log)
+    {
+        var buildings = new List<BuildingModel>();
+        map.GetIslandBuildings(island, buildings);
+        if (buildings.Count < 128)
+            return;
+        var cross = new BuildingDefinitionId("WireDefaultCrossInternalVariant");
+        if (buildings.Any(building => !building.Definition.Id.Equals(cross)))
+            return;
+
+        BuildingModel start = default;
+        ConnectableSignalNetwork? largest = null;
+        foreach (BuildingModel wire in buildings)
+        {
+            if (map.Simulator.TryFindTileSimulation(wire.Tile_G, out var simulation) &&
+                simulation is ConnectableSignalNetwork network && network.Junctions.Count > (largest?.Junctions.Count ?? 0))
+            {
+                start = wire;
+                largest = network;
+            }
+        }
+        if (largest == null || largest.Junctions.Count < 128)
+            throw new InvalidOperationException("样本未找到大电线网络。");
+
+        var positions = largest.Junctions.Select(junction => junction.Building.Transform.Position).ToHashSet();
+        var expected = buildings.Where(building => positions.Contains(building.Tile_G) && building.DefinitionGroup().Selectable)
+            .Select(building => building.Id);
+        var timer = Stopwatch.StartNew();
+        var selected = BuildingSelectionUtils.FindConnectedBuildings(new[] { start }, map, map.Simulator,
+            building => building.DefinitionGroup().Selectable).Select(building => building.Id).ToHashSet();
+        timer.Stop();
+        if (!selected.SetEquals(expected))
+            throw new InvalidOperationException("选中相连建筑所得的电线与样本不一致。");
+        log.LogInfo($"[blueprint benchmark] 选中 {selected.Count} 段相连电线，耗时 {timer.Elapsed.TotalMilliseconds:F2} 毫秒。");
+    }
+
     private static void CheckBuildingSelection(MapModel map, PlayerActionManager actions, Player player, Simulator simulator,
         GameMode mode, IIslandDefinition platform, GlobalChunkTransform transform)
     {
@@ -117,6 +154,11 @@ internal static class SignalRemovalBenchmark
             if (!simulator.TryFindTileSimulation(in retained, out var simulation) || simulation is not ConnectableSignalNetwork network ||
                 network.Junctions.Count != expected)
                 throw new InvalidOperationException($"保留端的信号线路应有 {expected} 个节点。");
+            var tiles = new HashSet<GlobalTileCoordinate>();
+            for (int i = 0; i < network.NumOccupiedTiles; i++)
+                tiles.Add(network.GetOccupiedTile(i));
+            if (tiles.Count != expected || !tiles.Contains(retained) || tiles.Contains(origin) != (expected == count))
+                throw new InvalidOperationException("拆线或撤销后的电线占地与样本不一致。");
         }
 
         void Execute(IPlayerAction action, out IPlayerAction reverse)

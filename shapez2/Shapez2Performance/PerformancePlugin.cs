@@ -227,6 +227,8 @@ public sealed class PerformancePlugin : BaseUnityPlugin
                 InstallPatch(SignalNetworkRemoval.Install, "整网信号线路拆除");
             if (!args.Contains(SignalNetworkPlacement.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(SignalNetworkPlacement.Install, "新信号线路合并");
+            if (!args.Contains(SignalNetworkTiles.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(SignalNetworkTiles.Install, "信号线路占地索引");
             if (!args.Contains(PlatformBuildingBatches.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(PlatformBuildingBatches.Install, "平台建筑合批");
         }

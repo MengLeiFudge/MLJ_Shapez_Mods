@@ -192,6 +192,11 @@ internal sealed class BlueprintBenchmark
                 throw new InvalidOperationException("放置后平台数量没有增加。请检查蓝图、坐标和游戏放置限制。");
             case Phase.Placed when _frames >= SettleFrames:
                 TimingProbe.ReportTick("放置后");
+                if (_checkSignalRemoval && _placedIslands == _initialIslands + 1 && _originalIslands != null)
+                {
+                    IslandId island = _map.Islands.Single(item => !_originalIslands.Contains(item.Id)).Id;
+                    SignalRemovalBenchmark.MeasureConnectedSelection(_map, island, _log);
+                }
                 if (!_actions.CanUndo())
                     throw new InvalidOperationException("游戏没有记录可撤销的放置动作。");
                 _actions.ScheduleUndo();
