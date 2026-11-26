@@ -105,9 +105,10 @@ export async function publishQq(root, output, zip, contentHash, commit) {
         throw new Error(`QQ 回执不完整：${receiptPath}`);
     const confirmations = [...receipt.uploaded, ...receipt.skipped];
     const [record] = confirmations;
+    // The API returns ok after the notice is sent. The upload row carries the referenced file message ID.
     if (confirmations.length !== 1 || !isSameContent(record) || record.sha256 !== digest ||
-        (receipt.uploaded.length === 1 && !record.notice_message_id))
-        throw new Error(`QQ 回执未确认群、目录、ZIP 哈希或更新说明：${receiptPath}`);
+        (receipt.uploaded.length === 1 && !record.reply_message_id))
+        throw new Error(`QQ 回执未确认群、目录、ZIP 哈希或文件消息：${receiptPath}`);
 
     await mkdir(stateDir, { recursive: true });
     const pending = `${statePath}.${randomUUID()}.tmp`;
