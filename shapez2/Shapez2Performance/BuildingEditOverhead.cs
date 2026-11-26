@@ -5,6 +5,9 @@ using System.Linq;
 using System.Reflection.Emit;
 using Unity.Core.Logging;
 using System.Reflection;
+using Core.Collections;
+using Game.Core;
+using Game.Core.Serialization;
 using Game.Core.Simulation;
 using Game.Core.Content.Buildings;
 using Game.Core.Coordinates;
@@ -16,6 +19,7 @@ internal static class BuildingEditOverhead
 {
     internal const string DisableArgument = "--mlj-perf-original-building-edit-overhead";
     private const int MaximumQueuedAnimations = 301;
+    private const int MinimumBulkDeletion = 128;
     private static readonly byte[] EmptyStateBlob = { 255, 255 };
     [ThreadStatic] private static UnityLogger? _undoLogger;
     [ThreadStatic] private static PlacementChecks? _placement;
@@ -30,11 +34,15 @@ internal static class BuildingEditOverhead
         harmony.Patch(check, transpiler: new HarmonyMethod(patch, nameof(SkipEmptyRequirements)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), nameof(ActionModifyBuildings.IsPossible)),
             prefix: new HarmonyMethod(patch, nameof(BeginPlacement)), finalizer: new HarmonyMethod(patch, nameof(EndPlacement)));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "CheckDelete"),
+            transpiler: new HarmonyMethod(patch, nameof(ReuseDeletePermission)));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "ExecuteInternal"),
+            transpiler: new HarmonyMethod(patch, nameof(SkipEmptySelection)));
         var restore = AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "DeserializeBuildingState");
         harmony.Patch(restore, prefix: new HarmonyMethod(patch, nameof(RestoreNonEmptyState)),
             transpiler: new HarmonyMethod(patch, nameof(ReuseUndoLogger)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "CreateReversePlacement"),
-            transpiler: new HarmonyMethod(patch, nameof(ShareEmptyState)));
+            prefix: new HarmonyMethod(patch, nameof(PrepareBulkUndo)), transpiler: new HarmonyMethod(patch, nameof(ShareEmptyState)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(ActionModifyIsland), "ExecuteDelete"),
             transpiler: new HarmonyMethod(patch, nameof(ShareEmptyState)));
     }
@@ -87,10 +95,41 @@ internal static class BuildingEditOverhead
     {
         __state = _placement;
         _placement = __0.GetType() == typeof(BaseMapInteractionMode) && __instance.Map.GetType() == typeof(MapModel) &&
-            __instance.Data.Place.Count >= 16 ? new(__instance.Map) : null;
+            (__instance.Data.Place.Count >= 16 || __instance.Data.Delete.Count >= MinimumBulkDeletion) ? new(__instance.Map) : null;
     }
 
     private static void EndPlacement(PlacementChecks? __state) => _placement = __state;
+
+    private static IEnumerable<CodeInstruction> ReuseDeletePermission(IEnumerable<CodeInstruction> instructions) =>
+        ReplaceCall(instructions, AccessTools.DeclaredMethod(typeof(BaseMapInteractionMode), nameof(BaseMapInteractionMode.AllowBuildingDelete)), nameof(AllowDelete));
+
+    private static IEnumerable<CodeInstruction> SkipEmptySelection(IEnumerable<CodeInstruction> instructions) =>
+        ReplaceCall(instructions, AccessTools.DeclaredMethod(typeof(ISelection<BuildingModel>), nameof(ISelection<BuildingModel>.Remove),
+            new[] { typeof(IEnumerable<BuildingModel>) }), nameof(RemoveSelected));
+
+    private static IEnumerable<CodeInstruction> ReplaceCall(IEnumerable<CodeInstruction> instructions, MethodInfo original, string replacement)
+    {
+        var body = instructions.ToList();
+        var calls = body.Where(op => op.Calls(original)).ToArray();
+        if (calls.Length != 1)
+            throw new InvalidOperationException($"找不到建筑操作中的 {original.Name} 调用。");
+        calls[0].opcode = OpCodes.Call;
+        calls[0].operand = AccessTools.DeclaredMethod(typeof(BuildingEditOverhead), replacement);
+        return body;
+    }
+
+    private static int RemoveSelected(ISelection<BuildingModel> selection, IEnumerable<BuildingModel> removed) =>
+        selection.Count == 0 && selection.GetType() == typeof(Selection<BuildingModel>) ? 0 : selection.Remove(removed);
+
+    private static bool AllowDelete(BaseMapInteractionMode mode, Player player, BuildingDefinitionGroupId group, IslandDefinitionId island)
+    {
+        if (_placement is not { } checks || mode.GetType() != typeof(BaseMapInteractionMode))
+            return mode.AllowBuildingDelete(player, group, island);
+        var key = (player, group, island);
+        if (!checks.AllowedDelete.TryGetValue(key, out bool allowed))
+            checks.AllowedDelete.Add(key, allowed = mode.AllowBuildingDelete(player, group, island));
+        return allowed;
+    }
 
     private static bool AllowGroup(IInteractionMode mode, Player player, BuildingDefinitionGroupId group, IslandDefinitionId island)
     {
@@ -128,6 +167,7 @@ internal static class BuildingEditOverhead
     {
         internal readonly IMapModel Map;
         internal readonly Dictionary<(Player, BuildingDefinitionGroupId, IslandDefinitionId), bool> Allowed = new();
+        internal readonly Dictionary<(Player, BuildingDefinitionGroupId, IslandDefinitionId), bool> AllowedDelete = new();
         internal readonly Dictionary<Player, short> MaxLayers = new();
         internal readonly Dictionary<GlobalChunkCoordinate, (bool HasBuildings, IslandModel Island)> Occupancy = new();
 
@@ -135,6 +175,35 @@ internal static class BuildingEditOverhead
     }
 
     internal static bool IsEmptyUndoState(byte[]? state) => ReferenceEquals(state, EmptyStateBlob);
+
+    private static bool PrepareBulkUndo(ActionModifyBuildings __instance, IReadOnlyList<DeleteBuildingPayload> __0, ref List<PlaceBuildingPayload> __result)
+    {
+        if (__0.Count < MinimumBulkDeletion || __instance.GetType() != typeof(ActionModifyBuildings) ||
+            __instance.Map.GetType() != typeof(MapModel))
+            return true;
+
+        var entries = new List<PlaceBuildingPayload>(__0.Count);
+        using var stream = new MemoryStream();
+#pragma warning disable CS0618
+        var visitor = new BinarySerializationVisitor(true, false, GameVersionEnvironment.CurrentVersion, stream,
+            StaticGameCoreAccessor.G.DataSerializers, UndoLogger(null));
+#pragma warning restore CS0618
+        foreach (var item in __0)
+        {
+            if (!__instance.Map.TryGetBuilding(in item.BuildingId, out var building))
+                throw new InvalidOperationException($"Could not find building {item.BuildingId} for deletion.");
+            byte[] state = EmptyStateBlob;
+            if (building.State.As<ISimulationState>() != null)
+            {
+                building.State.Sync(visitor);
+                state = ReadUndoData(stream);
+                stream.SetLength(0);
+            }
+            entries.Add(new PlaceBuildingPayload(building, state, visitor.Version, forceAllowPlace: true));
+        }
+        __result = entries;
+        return false;
+    }
 
     private static bool RestoreNonEmptyState(BuildingModel __0, PlaceBuildingPayload __1) =>
         !ReferenceEquals(__1.SerializedState, EmptyStateBlob) || __0.State.As<ISimulationState>() != null;

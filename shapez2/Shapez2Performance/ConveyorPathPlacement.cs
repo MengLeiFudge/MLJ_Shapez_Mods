@@ -22,6 +22,7 @@ internal static class ConveyorPathPlacement
         PathSystem<ConnectablePathPredictionSimulation>.Bind();
         Type simulator = typeof(Simulator);
         Type patch = typeof(ConveyorPathPlacement);
+        var initialize = Method(simulator, "InitializeSystemsWithLayoutContent");
         var targets = new[]
         {
             (Method(simulator, "OfferBuilding"), nameof(CollectOffers), true),
@@ -38,11 +39,13 @@ internal static class ConveyorPathPlacement
                 var hook = new HarmonyMethod(patch, name);
                 harmony.Patch(target, prefix: transpile ? null : hook, transpiler: transpile ? hook : null);
             }
+            harmony.Patch(initialize, finalizer: new HarmonyMethod(patch, nameof(AbortInitialization)));
         }
         catch
         {
             foreach (var (target, name, _) in targets)
                 harmony.Unpatch(target, Method(patch, name));
+            harmony.Unpatch(initialize, Method(patch, nameof(AbortInitialization)));
             throw;
         }
     }
@@ -63,6 +66,12 @@ internal static class ConveyorPathPlacement
             return;
         _edit = edit.Previous;
         edit.Flush();
+    }
+
+    private static void AbortInitialization(Simulator __instance, Exception? __exception)
+    {
+        if (__exception != null && _edit is { } edit && edit.Simulator == __instance)
+            _edit = edit.Previous;
     }
 
     private static void FlushBeforeLookup(Simulator __instance, in GlobalTileCoordinate __0)

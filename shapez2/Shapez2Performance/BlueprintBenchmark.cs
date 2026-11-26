@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Collections.Generic;
 using System.Linq;
+using Game.Core;
 using Game.Core.Blueprint;
 using Game.Core.Blueprint.Exporter;
 using Game.Core.Blueprint.Importer;
@@ -426,10 +427,19 @@ internal sealed class BlueprintBenchmark
                 throw new InvalidOperationException($"无法读取导出蓝图的文件结构。{disassembleError.Message}");
             if (!new GZipBlueprintDecompressor().TryDecompress(content, out var decodeError, out string decoded))
                 throw new InvalidOperationException($"原版解压器无法读取导出的蓝图。{decodeError.Message}");
-            var stock = JsonConvert.DeserializeObject<SerializableBlueprint>(decoded, BlueprintFormat.JsonConfiguration)?.Blueprint;
+            var stockContainer = JsonConvert.DeserializeObject<SerializableBlueprint>(decoded, BlueprintFormat.JsonConfiguration);
+            var stock = stockContainer?.Blueprint;
             if ((expected is IslandBlueprint island && (stock as SerializableIslandBlueprint)?.Entries.Length != island.Entries.Length) ||
                 (expected is BuildingBlueprint building && (stock as SerializableBuildingBlueprint)?.Entries.Length != building.Entries.Length))
                 throw new InvalidOperationException("原版 JSON 读取的蓝图类型或条目数量不同。");
+            string wrapped = JsonConvert.SerializeObject(stockContainer, BlueprintFormat.JsonConfiguration);
+            using var stockReader = new JsonTextReader(new StringReader(wrapped));
+            var candidate = new BlueprintCandidate(new(), new(), GameVersionEnvironment.CurrentVersion);
+            if (!wrapped.Contains("\"$values\"") ||
+                !BlueprintEntryJson.TryRead(stockReader, GameVersion.Release_1_0_0_feature_freeze, GameVersionEnvironment.CurrentVersion, candidate) ||
+                (expected is IslandBlueprint stockIslands && candidate.CandidateIslands.Count != stockIslands.Entries.Length) ||
+                (expected is BuildingBlueprint stockBuildings && candidate.CandidateBuildings.Count != stockBuildings.Entries.Length))
+                throw new InvalidOperationException("快速读取未识别原版序列化器生成的蓝图条目。");
             if (!importer.TryImport(output, out var imported, out _, out var importError))
                 throw new InvalidOperationException($"导出的蓝图无法重新导入。{importError.Message}");
             IBlueprint actual = imported switch

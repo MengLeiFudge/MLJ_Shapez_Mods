@@ -193,13 +193,9 @@ internal static class WorldLoadBatches
         if (_prediction is not { } batch || !ReferenceEquals(batch.Layout, layout))
             return layout.Buildings;
 
-        // Both consumers need the existing order; only drop a second full-map Distinct pass.
-        if (batch.Buildings == null || batch.Buildings.Count != layout.BuildingCount)
-        {
-            var snapshot = new List<BuildingInstance>(layout.BuildingCount);
-            snapshot.AddRange(layout.Buildings);
-            return batch.Buildings = snapshot;
-        }
+        // BuildingCount also enumerates Distinct on this layout. Retain the first enumeration until the grouping pass.
+        if (batch.Buildings == null)
+            return batch.Buildings = layout.Buildings.ToList();
         var buildings = batch.Buildings;
         batch.Buildings = null;
         return buildings;

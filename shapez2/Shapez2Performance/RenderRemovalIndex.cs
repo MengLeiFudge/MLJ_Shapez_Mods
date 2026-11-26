@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -10,6 +11,7 @@ using Game.Core.Coordinates;
 using Game.Core.Map.Simulation;
 using Game.Core.Rendering.Buildings;
 using Game.Core.Rendering.Simulation;
+using Game.Interaction.EntitiesPlacement;
 using HarmonyLib;
 
 namespace Shapez2Performance;
@@ -20,7 +22,7 @@ internal static class RenderRemovalIndex
     private const int MinimumBucketSize = 24;
     private const int MinimumEditSize = 128;
     [ThreadStatic] private static Batch? _batch;
-    private static readonly Dictionary<Type, Action<ISimulationRenderer, ILocalizedSimulation>?> Removers = new();
+    private static readonly ConcurrentDictionary<Type, Action<ISimulationRenderer, ILocalizedSimulation>> Removers = new();
     internal static int IndexedSimulations { get; private set; }
 
     internal static void Install(Harmony harmony)
@@ -30,11 +32,15 @@ internal static class RenderRemovalIndex
         harmony.Patch(animation, transpiler: new HarmonyMethod(patch, nameof(IndexAnimationRemoval)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(SimulationsDrawer), "RemoveSimulation"),
             transpiler: new HarmonyMethod(patch, nameof(IndexRendererRemoval)));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(PredictionsDrawer), "RemoveSimulation"),
+            transpiler: new HarmonyMethod(patch, nameof(IndexPredictionRemoval)));
         var end = new HarmonyMethod(patch, nameof(End));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(ActionModifyIsland), "ExecuteDelete"),
             prefix: new HarmonyMethod(patch, nameof(BeginPlatforms)), finalizer: end);
         harmony.Patch(AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "ExecuteInternal"),
             prefix: new HarmonyMethod(patch, nameof(BeginBuildings)), finalizer: end);
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(LazyEventMapLayout), "ProcessAdditionsAndDeletions"),
+            prefix: new HarmonyMethod(patch, nameof(BeginPredictions)), finalizer: end);
     }
 
     internal static void Clear()
@@ -54,6 +60,13 @@ internal static class RenderRemovalIndex
     {
         __state = _batch;
         if (_batch == null && ___Data.Place.Count == 0 && ___Data.Delete.Count >= MinimumEditSize)
+            _batch = new();
+    }
+
+    private static void BeginPredictions(LazyEventMapLayout __instance, out Batch? __state)
+    {
+        __state = _batch;
+        if (_batch == null && __instance.EntitiesToProcess() >= MinimumEditSize)
             _batch = new();
     }
 
@@ -84,77 +97,153 @@ internal static class RenderRemovalIndex
         return body;
     }
 
+    private static IEnumerable<CodeInstruction> IndexPredictionRemoval(IEnumerable<CodeInstruction> instructions)
+    {
+        var body = instructions.ToList();
+        var target = AccessTools.DeclaredMethod(typeof(RenderRemovalIndex), nameof(UnregisterSimulation));
+        var matches = body.Where(op => op.opcode == OpCodes.Callvirt && op.operand is MethodInfo method &&
+            method.Name == nameof(ISimulationRenderer.UnregisterSimulation) &&
+            typeof(ISimulationRenderer).IsAssignableFrom(method.DeclaringType)).ToArray();
+        if (matches.Length != 2)
+            throw new InvalidOperationException("找不到预测渲染器的两处注销调用。");
+        foreach (var op in matches)
+        {
+            op.opcode = OpCodes.Call;
+            op.operand = target;
+        }
+        return body;
+    }
+
     private static void UnregisterSimulation(ISimulationRenderer renderer, ILocalizedSimulation simulation)
     {
         if (_batch == null)
-        {
-            renderer.UnregisterSimulation(simulation);
-            return;
-        }
-
-        Type type = renderer.GetType();
-        if (!Removers.TryGetValue(type, out var remove))
-            Removers.Add(type, remove = BindRenderer(type));
-        if (remove == null)
-            renderer.UnregisterSimulation(simulation);
+            OriginalUnregister(renderer, simulation);
         else
-            remove(renderer, simulation);
+            Removers.GetOrAdd(renderer.GetType(), BindRenderer)(renderer, simulation);
     }
 
-    // Mono can share the native generic renderer code across types. Copy the closed method into a separate delegate.
-    private static Action<ISimulationRenderer, ILocalizedSimulation>? BindRenderer(Type type)
+    private static void OriginalUnregister(ISimulationRenderer renderer, ILocalizedSimulation simulation) =>
+        renderer.UnregisterSimulation(simulation);
+
+    // Mono shares some closed generic method bodies. Bind each renderer without detouring its generic methods.
+    private static Action<ISimulationRenderer, ILocalizedSimulation> BindRenderer(Type type)
     {
         var original = AccessTools.Method(type, nameof(ISimulationRenderer.UnregisterSimulation));
         if (type.Assembly != typeof(SimulationsDrawer).Assembly || original?.DeclaringType is not { IsGenericType: true } owner)
-            return null;
+            return OriginalUnregister;
         var family = owner.GetGenericTypeDefinition();
-        if (family != typeof(StatelessBuildingSimulationRenderer<,>) && family != typeof(StatefulBuildingSimulationRenderer<,,,>))
-            return null;
         var declared = AccessTools.DeclaredMethod(owner, original.Name);
         if (Harmony.GetPatchInfo(declared) != null)
-            return null;
+            return OriginalUnregister;
 
         try
         {
-            Type cache = AccessTools.DeclaredField(owner, "DataCache").FieldType;
-            var native = AccessTools.DeclaredMethod(cache, "UnregisterEntity");
-            var indexed = AccessTools.DeclaredMethod(typeof(RenderRemovalIndex), nameof(RemoveSimulationEntity))
-                .MakeGenericMethod(cache.GetGenericArguments()[2]);
-            var copy = new DynamicMethod("UnregisterIndexedSimulation", typeof(void),
-                new[] { typeof(ISimulationRenderer), typeof(ILocalizedSimulation) }, typeof(RenderRemovalIndex), skipVisibility: true);
-            var il = copy.GetILGenerator();
-            var body = PatchProcessor.GetOriginalInstructions(declared, il);
-            if (body.Count(op => op.Calls(native)) != 1 || body.Any(op => op.blocks.Count != 0))
-                return null;
-            foreach (var op in body)
+            var field = AccessTools.DeclaredField(owner, "DataCache");
+            if (field == null)
+                return OriginalUnregister;
+            Type entity = field.FieldType.GetGenericArguments()[2];
+            var types = owner.GetGenericArguments();
+            if (family == typeof(StatelessBuildingSimulationRenderer<,>) || family == typeof(StatefulBuildingSimulationRenderer<,,,>))
             {
-                foreach (var label in op.labels)
-                    il.MarkLabel(label);
-                if (op.Calls(native))
-                {
-                    il.Emit(OpCodes.Call, indexed);
-                    continue;
-                }
-                switch (op.operand)
-                {
-                    case null: il.Emit(op.opcode); break;
-                    case FieldInfo field: il.Emit(op.opcode, field); break;
-                    case MethodInfo method: il.Emit(op.opcode, method); break;
-                    case Type target: il.Emit(op.opcode, target); break;
-                    case LocalBuilder local: il.Emit(op.opcode, local); break;
-                    case Label label: il.Emit(op.opcode, label); break;
-                    default: return null;
-                }
-                if (op.opcode == OpCodes.Ldarg_0)
-                    il.Emit(OpCodes.Castclass, owner);
+                bool stateful = family == typeof(StatefulBuildingSimulationRenderer<,,,>);
+                return stateful
+                    ? Bind(nameof(BindBuildingWithState), new[] { owner, entity, types[3] }, field)
+                    : Bind(nameof(BindBuilding), new[] { owner, entity }, field);
             }
-            return (Action<ISimulationRenderer, ILocalizedSimulation>)copy.CreateDelegate(typeof(Action<ISimulationRenderer, ILocalizedSimulation>));
+            if (family == typeof(StatelessSimulationRenderer<,>))
+                return Bind(nameof(BindChunks), new[] { owner, entity, types[0] }, field);
+            if (family == typeof(StatefulSimulationRenderer<,,>))
+                return Bind(nameof(BindChunksWithState), new[] { owner, entity, types[0], types[1], types[2] }, field);
         }
-        catch (Exception error) when (error is ArgumentException or InvalidOperationException or NotSupportedException or MemberAccessException)
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException or NotSupportedException or MemberAccessException or TargetInvocationException)
         {
-            return null;
+            return OriginalUnregister;
         }
+        return OriginalUnregister;
     }
+
+    private static Action<ISimulationRenderer, ILocalizedSimulation> Bind(string name, Type[] types, FieldInfo cache) =>
+        (Action<ISimulationRenderer, ILocalizedSimulation>)AccessTools.DeclaredMethod(typeof(RenderRemovalIndex), name)
+            .MakeGenericMethod(types).Invoke(null, new object[] { cache });
+
+    private static Action<ISimulationRenderer, ILocalizedSimulation> BindBuilding<TRenderer, T>(FieldInfo field)
+        where TRenderer : class, ISimulationRenderer where T : class, IDataWithSimulation<ILocalizedSimulation>
+    {
+        var cache = CacheField<TRenderer, T>(field);
+        return (renderer, simulation) =>
+        {
+            if (simulation is not ConnectableBuildingSimulation building)
+                OriginalUnregister(renderer, simulation);
+            else
+                RemoveSimulationEntity(cache((TRenderer)renderer), building.GetOccupiedChunk(0), simulation, out _);
+        };
+    }
+
+    private static Action<ISimulationRenderer, ILocalizedSimulation> BindBuildingWithState<TRenderer, T, TState>(FieldInfo field)
+        where TRenderer : class, ISimulationRenderer where T : class, IDataWithSimulation<ILocalizedSimulation> where TState : class
+    {
+        var cache = CacheField<TRenderer, T>(field);
+        var state = AccessTools.FieldRefAccess<T, TState>("Data");
+        return (renderer, simulation) =>
+        {
+            if (simulation is not ConnectableBuildingSimulation building)
+            {
+                OriginalUnregister(renderer, simulation);
+                return;
+            }
+            RemoveSimulationEntity(cache((TRenderer)renderer), building.GetOccupiedChunk(0), simulation, out T entity);
+            (state(entity) as IDisposable)?.Dispose();
+        };
+    }
+
+    private static Action<ISimulationRenderer, ILocalizedSimulation> BindChunks<TRenderer, T, TLocalized>(FieldInfo field)
+        where TRenderer : class, ISimulationRenderer where T : class, IDataWithSimulation<ILocalizedSimulation>
+        where TLocalized : class, ILocalizedSimulation
+    {
+        var cache = CacheField<TRenderer, T>(field);
+        var occupied = OccupiedChunks<TRenderer, TLocalized>();
+        return (renderer, simulation) =>
+        {
+            var owner = (TRenderer)renderer;
+            using var chunks = ScopedHashSet<GlobalChunkCoordinate>.Get();
+            occupied(owner, (TLocalized)simulation, chunks);
+            foreach (var chunk in chunks)
+                RemoveSimulationEntity(cache(owner), chunk, simulation, out _);
+        };
+    }
+
+    private static Action<ISimulationRenderer, ILocalizedSimulation> BindChunksWithState<TRenderer, T, TLocalized, TSimulation, TState>(FieldInfo field)
+        where TRenderer : class, ISimulationRenderer where T : class, IDataWithSimulation<ILocalizedSimulation>
+        where TLocalized : class, ILocalizedSimulation where TState : class
+    {
+        var cache = CacheField<TRenderer, T>(field);
+        var occupied = OccupiedChunks<TRenderer, TLocalized>();
+        var cleanup = AccessTools.MethodDelegate<Action<TRenderer, TLocalized, TSimulation, TState>>(
+            AccessTools.DeclaredMethod(typeof(TRenderer), "CleanupDataForSimulation"));
+        var state = AccessTools.FieldRefAccess<T, TState>("Data");
+        return (renderer, simulation) =>
+        {
+            var owner = (TRenderer)renderer;
+            var localized = (TLocalized)simulation;
+            var value = (TSimulation)simulation.Simulation;
+            using var chunks = ScopedHashSet<GlobalChunkCoordinate>.Get();
+            occupied(owner, localized, chunks);
+            T entity = null!;
+            foreach (var chunk in chunks)
+                RemoveSimulationEntity(cache(owner), chunk, simulation, out entity);
+            var data = state(entity);
+            cleanup(owner, localized, value, data);
+            (data as IDisposable)?.Dispose();
+        };
+    }
+
+    private static Action<TRenderer, TLocalized, ICollection<GlobalChunkCoordinate>> OccupiedChunks<TRenderer, TLocalized>() =>
+        AccessTools.MethodDelegate<Action<TRenderer, TLocalized, ICollection<GlobalChunkCoordinate>>>(
+            AccessTools.DeclaredMethod(typeof(TRenderer), "DetermineOccupiedChunks"));
+
+    private static AccessTools.FieldRef<TRenderer, SimulationDataCache<GlobalChunkCoordinate, ILocalizedSimulation, T>> CacheField<TRenderer, T>(FieldInfo field)
+        where TRenderer : class where T : class, IDataWithSimulation<ILocalizedSimulation> =>
+        AccessTools.FieldRefAccess<TRenderer, SimulationDataCache<GlobalChunkCoordinate, ILocalizedSimulation, T>>(field);
 
     private static void RemoveSimulationEntity<T>(SimulationDataCache<GlobalChunkCoordinate, ILocalizedSimulation, T> cache,
         GlobalChunkCoordinate chunk, ILocalizedSimulation simulation, out T entity) where T : class, IDataWithSimulation<ILocalizedSimulation>

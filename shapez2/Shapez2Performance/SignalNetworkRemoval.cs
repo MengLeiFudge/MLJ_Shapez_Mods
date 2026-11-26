@@ -22,6 +22,7 @@ internal static class SignalNetworkRemoval
     private static AccessTools.FieldRef<SignalNetworkSystem, HashSet<ConnectableSignalNetwork>> _networks = null!;
     private static AccessTools.FieldRef<SignalNetworkSystem, MultiRegisterEvent<IConnectableSimulation>> _destroying = null!;
     private static AccessTools.FieldRef<SignalNetworkSystem, ILogger> _logger = null!;
+    private static AccessTools.FieldRef<MapModel, Map> _map = null!;
 
     internal static void Install(Harmony harmony)
     {
@@ -33,6 +34,7 @@ internal static class SignalNetworkRemoval
         _networks = AccessTools.FieldRefAccess<SignalNetworkSystem, HashSet<ConnectableSignalNetwork>>("_Networks");
         _destroying = AccessTools.FieldRefAccess<SignalNetworkSystem, MultiRegisterEvent<IConnectableSimulation>>("OnBeforeSimulationDestroyed");
         _logger = AccessTools.FieldRefAccess<SignalNetworkSystem, ILogger>("Logger");
+        _map = AccessTools.FieldRefAccess<MapModel, Map>("Map");
         var targets = new (MethodInfo Original, string? Prefix, string? Finalizer)[]
         {
             (split, nameof(DeferSplit), null),
@@ -79,14 +81,26 @@ internal static class SignalNetworkRemoval
     {
         __state = _active;
         var data = __instance.Data;
-        if (data.Place.Count != 0 || data.Delete.Count < MinimumJunctions)
+        if (data.Place.Count != 0 || data.Delete.Count < MinimumJunctions || __instance.Map.GetType() != typeof(MapModel))
             return;
         _active?.Flush();
+        var map = _map((MapModel)__instance.Map);
         var states = new HashSet<SimulationStateContainer>();
+        var junctions = new Dictionary<BuildingDefinition, bool>();
         foreach (DeleteBuildingPayload payload in data.Delete)
-            if (__instance.Map.TryGetBuilding(payload.BuildingId, out var building))
-                states.Add(building.State);
-        _active = new Removal(__instance.Map.Layout, null, states);
+        {
+            if (!map.TryGetBuilding(in payload.BuildingId, out var building))
+                continue;
+            if (building.Definition is BuildingDefinition definition)
+            {
+                if (!junctions.TryGetValue(definition, out bool hasJunctions))
+                    junctions.Add(definition, hasJunctions = definition.ConnectorData.BuildingConnectorsOfType<BuildingSignalJunction>().Count != 0);
+                if (!hasJunctions)
+                    continue;
+            }
+            states.Add(building.State);
+        }
+        _active = states.Count == 0 ? null : new Removal(map.Layout, null, states);
     }
 
     private static void Finish(Removal? __state)

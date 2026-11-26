@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Game.Core.Blueprint;
 using Game.Core.Blueprint.Importer;
+using Game.Core.Blueprint.Serialization;
 using Game.Core.Coordinates;
 using Newtonsoft.Json;
 
@@ -13,6 +14,25 @@ internal static class BlueprintEntryJson
     private const string EntriesProperty = "Entries";
     private const string BuildingsType = "Building";
     private const string IslandsType = "Island";
+    private static readonly WireType BlueprintType = new(typeof(SerializableBlueprint));
+    private static readonly WireType IslandEntry = new(typeof(SerializableIslandEntry));
+    private static readonly WireType BuildingEntry = new(typeof(SerializableBuildingEntry));
+    private static readonly WireType IslandArray = new(typeof(SerializableIslandEntry[]));
+    private static readonly WireType BuildingArray = new(typeof(SerializableBuildingEntry[]));
+
+    private sealed class WireType
+    {
+        private readonly string _simple;
+        private readonly string _qualified;
+
+        internal WireType(Type type)
+        {
+            _simple = $"{type.FullName}, {type.Assembly.GetName().Name}";
+            _qualified = type.AssemblyQualifiedName!;
+        }
+
+        internal bool Matches(string value) => value == _simple || value == _qualified;
+    }
 
     internal static void Write(JsonTextWriter json, IAnnotatedBlueprint blueprint, int version)
     {
@@ -125,7 +145,7 @@ internal static class BlueprintEntryJson
         internal bool Read(GameVersion minimum, GameVersion maximum, out GameVersion version)
         {
             Expect(JsonToken.StartObject);
-            ExpectProperty("V");
+            ReadFirstProperty("V", BlueprintType);
             version = (GameVersion)ReadInt();
             if (version < minimum || version > maximum)
                 return false;
@@ -134,15 +154,15 @@ internal static class BlueprintEntryJson
             ExpectProperty(TypeProperty);
             string type = ReadString();
             ExpectProperty(EntriesProperty);
-            Expect(JsonToken.StartArray);
+            if (type != BuildingsType && type != IslandsType)
+                return false;
+            bool wrapped = ReadEntriesStart(type == IslandsType ? IslandArray : BuildingArray);
             if (type == BuildingsType)
                 ReadBuildings(null);
-            else if (type == IslandsType)
+            else
                 while (NextEntry())
                     ReadEntry(Islands.Count, isIsland: true);
-            else
-                return false;
-            Expect(JsonToken.EndObject);
+            ReadEntriesEnd(wrapped);
             Expect(JsonToken.EndObject);
             return !_json.Read();
         }
@@ -167,9 +187,19 @@ internal static class BlueprintEntryJson
             string? definition = null;
             byte[]? data = null;
             int seen = 0;
+            bool firstProperty = true;
             while (_json.Read() && _json.TokenType == JsonToken.PropertyName)
             {
                 string property = (string)_json.Value!;
+                if (firstProperty)
+                {
+                    firstProperty = false;
+                    if (property == TypeProperty)
+                    {
+                        RequireType(isIsland ? IslandEntry : BuildingEntry);
+                        continue;
+                    }
+                }
                 int field = property switch
                 {
                     "X" => 1, "Y" => 2, "R" => 4, "T" => 8,
@@ -228,9 +258,48 @@ internal static class BlueprintEntryJson
             Check(JsonToken.PropertyName);
             if (!Equals(_json.Value, EntriesProperty))
                 throw Unexpected();
-            Expect(JsonToken.StartArray);
+            bool wrapped = ReadEntriesStart(BuildingArray);
             ReadBuildings(parent);
+            ReadEntriesEnd(wrapped);
+        }
+
+        private bool ReadEntriesStart(WireType type)
+        {
+            if (!_json.Read())
+                throw Unexpected();
+            if (_json.TokenType == JsonToken.StartArray)
+                return false;
+            Check(JsonToken.StartObject);
+            ExpectProperty(TypeProperty);
+            RequireType(type);
+            ExpectProperty("$values");
+            Expect(JsonToken.StartArray);
+            return true;
+        }
+
+        private void ReadEntriesEnd(bool wrapped)
+        {
+            if (wrapped)
+                Expect(JsonToken.EndObject);
             Expect(JsonToken.EndObject);
+        }
+
+        private void ReadFirstProperty(string name, WireType type)
+        {
+            Expect(JsonToken.PropertyName);
+            if (Equals(_json.Value, TypeProperty))
+            {
+                RequireType(type);
+                ExpectProperty(name);
+            }
+            else if (!Equals(_json.Value, name))
+                throw Unexpected();
+        }
+
+        private void RequireType(WireType type)
+        {
+            if (!type.Matches(ReadString()))
+                throw Unexpected();
         }
 
         private int ReadInt()

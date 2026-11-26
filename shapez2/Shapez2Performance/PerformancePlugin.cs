@@ -173,6 +173,8 @@ internal sealed class PerformanceRuntime : IDisposable
                 InstallPatch(ConveyorPathPlacement.Install, "传送带路径批量建造");
             if (!args.Contains(RenderRemovalIndex.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(RenderRemovalIndex.Install, "模拟和动画渲染批量注销索引");
+            if (!args.Contains(MapBuildingModels.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(MapBuildingModels.Install, "地图建筑模型快速包装");
             if (!args.Contains(PlatformRenderInvalidation.DisableArgument, StringComparer.Ordinal))
             {
                 try
@@ -330,6 +332,7 @@ internal sealed class PerformanceRuntime : IDisposable
         {
             _harmony = null;
             RenderRemovalIndex.Clear();
+            MapBuildingModels.Clear();
             TimingProbe.Log = null;
             TimingProbe.Stages.Clear();
             AppDomain.CurrentDomain.SetData(PluginId, null);

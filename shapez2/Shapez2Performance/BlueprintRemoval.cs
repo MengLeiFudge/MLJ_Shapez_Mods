@@ -19,6 +19,9 @@ internal static class BlueprintRemoval
     private static readonly AccessTools.FieldRef<SimulationCluster, List<SimulationNode>> UpdateOrder =
         AccessTools.FieldRefAccess<SimulationCluster, List<SimulationNode>>("UpdateOrder");
     private static Func<SimulationCluster, bool> _hasValidOrder = null!;
+    private static AccessTools.FieldRef<SimulationCluster, bool> _validOrder = null!;
+    private static AccessTools.FieldRef<SimulationCluster, bool> _validChunks = null!;
+    private static bool _fastLayout;
     [ThreadStatic] private static Dictionary<SimulationCluster, int>? _firstLiveNodes;
     [ThreadStatic] private static MapLayout? _deletingLayout;
 
@@ -29,6 +32,9 @@ internal static class BlueprintRemoval
         Type graph = typeof(SimulationGraph);
         Type patch = typeof(BlueprintRemoval);
         _hasValidOrder = AccessTools.MethodDelegate<Func<SimulationCluster, bool>>(Method(typeof(SimulationCluster), "get_HasValidUpdateOrder"));
+        _validOrder = AccessTools.FieldRefAccess<SimulationCluster, bool>("<HasValidUpdateOrder>k__BackingField");
+        _validChunks = AccessTools.FieldRefAccess<SimulationCluster, bool>("<HasValidChunks>k__BackingField");
+        _fastLayout = !Environment.GetCommandLineArgs().Contains("--mlj-perf-original-platform-layout-delete", StringComparer.Ordinal);
         var remove = Method(graph, "ExecuteRemove");
         var remember = Method(patch, nameof(UseRemovalCursor));
         var delete = Method(typeof(ActionModifyIsland), "ExecuteDelete");
@@ -42,7 +48,7 @@ internal static class BlueprintRemoval
                 finalizer: new HarmonyMethod(patch, nameof(End)));
             harmony.Patch(deleteBuildings, prefix: new HarmonyMethod(patch, nameof(BeginBuildings)),
                 finalizer: new HarmonyMethod(patch, nameof(End)));
-            if (Environment.GetCommandLineArgs().Contains("--mlj-perf-original-platform-layout-delete", StringComparer.Ordinal))
+            if (!_fastLayout)
                 return;
             harmony.Patch(deleteIsland, prefix: new HarmonyMethod(patch, nameof(BeginIsland)),
                 finalizer: new HarmonyMethod(patch, nameof(EndIsland)));
@@ -66,21 +72,25 @@ internal static class BlueprintRemoval
         ?? throw new MissingMethodException(type.FullName, name);
 
     private static void Begin(ActionModifyIsland __instance, ActionModifyIsland.Payload ___Data,
-        out Dictionary<SimulationCluster, int>? __state)
+        out (Dictionary<SimulationCluster, int>? Cursors, MapLayout? Layout) __state)
     {
-        __state = _firstLiveNodes;
+        __state = (_firstLiveNodes, _deletingLayout);
         _firstLiveNodes = BulkMapEdits.IsLargeDeletion(__instance.Map, ___Data) ? new() : null;
     }
 
-    private static void BeginBuildings(ModifyBuildingsPayload ___Data, bool ___UseBunchEditMode,
-        out Dictionary<SimulationCluster, int>? __state)
+    private static void BeginBuildings(ActionModifyBuildings __instance, ModifyBuildingsPayload ___Data, bool ___UseBunchEditMode,
+        out (Dictionary<SimulationCluster, int>? Cursors, MapLayout? Layout) __state)
     {
-        __state = _firstLiveNodes;
-        _firstLiveNodes = ___UseBunchEditMode && ___Data.Place.Count == 0 && ___Data.Delete.Count >= BulkMapEdits.MinimumBuildings
-            ? new() : null;
+        __state = (_firstLiveNodes, _deletingLayout);
+        if (!___UseBunchEditMode || ___Data.Place.Count != 0 || ___Data.Delete.Count < BulkMapEdits.MinimumBuildings)
+            return;
+        _firstLiveNodes ??= new();
+        if (_fastLayout && __instance.Map.GetType() == typeof(MapModel) && __instance.Map.Layout.GetType() == typeof(MapLayout))
+            _deletingLayout = (MapLayout)__instance.Map.Layout;
     }
 
-    private static void End(Dictionary<SimulationCluster, int>? __state) => _firstLiveNodes = __state;
+    private static void End((Dictionary<SimulationCluster, int>? Cursors, MapLayout? Layout) __state) =>
+        (_firstLiveNodes, _deletingLayout) = __state;
 
     private static void BeginIsland(Map __instance, out MapLayout? __state)
     {
@@ -97,7 +107,9 @@ internal static class BlueprintRemoval
         if (!ReferenceEquals(_deletingLayout, __instance))
             return true;
 
-        TileVector[] tiles = __0.Definition.CustomData.Get<IBuildingConnectorData>().Tiles;
+        if (__0.Definition is not BuildingDefinition definition)
+            return true;
+        TileVector[] tiles = definition.ConnectorData.Tiles;
         ____OnBuildingRemoved.InvokeSafe(__0, ___Logger);
         GlobalTileTransform transform = __0.Transform;
         foreach (TileVector tile in tiles)
@@ -122,7 +134,32 @@ internal static class BlueprintRemoval
         if (index < 0 || body.Count(op => op.Calls(original)) != 1)
             throw new InvalidOperationException("找不到删除模拟节点后的空簇判断。");
         body[index].operand = Method(typeof(BlueprintRemoval), nameof(IsEmpty));
+        var remove = Method(typeof(SimulationCluster), nameof(SimulationCluster.RemoveNode));
+        var sites = body.Where(op => op.Calls(remove)).ToArray();
+        if (sites.Length != 1)
+            throw new InvalidOperationException("找不到模拟簇删除节点的调用。");
+        sites[0].opcode = OpCodes.Call;
+        sites[0].operand = Method(typeof(BlueprintRemoval), nameof(RemoveClusterNode));
         return body;
+    }
+
+    private static bool RemoveClusterNode(SimulationCluster cluster, SimulationNode node)
+    {
+        if (_firstLiveNodes is not { } cursors || !_validOrder(cluster))
+            return cluster.RemoveNode(node);
+        var nodes = UpdateOrder(cluster);
+        if (nodes.Count < MinimumClusterSize)
+            return cluster.RemoveNode(node);
+
+        // A rebuilt update order can reuse a cluster that was already dirty earlier in this action.
+        cursors.Remove(cluster);
+        if (node.NumConnections != 1 || (uint)node.UpdateIndex >= (uint)nodes.Count || !ReferenceEquals(nodes[node.UpdateIndex], node))
+            return cluster.RemoveNode(node);
+
+        nodes[node.UpdateIndex] = null!;
+        _validOrder(cluster) = false;
+        _validChunks(cluster) = false;
+        return false;
     }
 
     private static bool IsEmpty(SimulationCluster cluster)

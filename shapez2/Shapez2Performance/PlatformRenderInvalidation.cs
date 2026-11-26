@@ -12,7 +12,7 @@ internal static class PlatformRenderInvalidation
 {
     internal const string DisableArgument = "--mlj-perf-original-platform-render-cache";
     [ThreadStatic] private static IMapModel? _initializing;
-    [ThreadStatic] private static HashSet<IslandChunkStaticBuildingsDrawer>? _cleared;
+    [ThreadStatic] private static Invalidation? _cleared;
 
     internal static void Install(Harmony harmony)
     {
@@ -37,14 +37,14 @@ internal static class PlatformRenderInvalidation
     private static MethodInfo Method(Type type, string name) => AccessTools.DeclaredMethod(type, name)
         ?? throw new MissingMethodException(type.FullName, name);
 
-    private static void Begin(ActionModifyIsland __instance, ActionModifyIsland.Payload ___Data, out HashSet<IslandChunkStaticBuildingsDrawer>? __state)
+    private static void Begin(ActionModifyIsland __instance, ActionModifyIsland.Payload ___Data, out Invalidation? __state)
     {
         __state = _cleared;
         if (_cleared == null && (BulkMapEdits.IsLargePlacement(___Data) || BulkMapEdits.IsLargeDeletion(__instance.Map, ___Data)))
             _cleared = new();
     }
 
-    private static void BeginBuildings(ModifyBuildingsPayload ___Data, out HashSet<IslandChunkStaticBuildingsDrawer>? __state)
+    private static void BeginBuildings(ModifyBuildingsPayload ___Data, out Invalidation? __state)
     {
         __state = _cleared;
         if (_cleared == null && (long)___Data.Place.Count + ___Data.Delete.Count >= BulkMapEdits.MinimumBuildings)
@@ -59,21 +59,24 @@ internal static class PlatformRenderInvalidation
 
     private static void EndInitialization(IMapModel? __state) => _initializing = __state;
 
-    private static void End(HashSet<IslandChunkStaticBuildingsDrawer>? __state) => _cleared = __state;
+    private static void End(Invalidation? __state) => _cleared = __state;
 
     private static bool ClearChunkOnce(IslandChunkStaticBuildingsDrawer __instance, IMapModel ___Map) =>
-        !ReferenceEquals(_initializing, ___Map) && (_cleared == null || _cleared.Add(__instance));
+        !ReferenceEquals(_initializing, ___Map) && (_cleared == null || _cleared.Drawers.Add(__instance));
 
     private static bool ClearNearbyChunks(BuildingModel __0, IMapModel ___Map,
         DisposableDictionary<GlobalChunkCoordinate, IslandChunkStaticBuildingsDrawer> ___Cache)
     {
         if (ReferenceEquals(_initializing, ___Map))
             return false;
-        if (_cleared == null)
+        if (_cleared is not { } batch)
             return true;
 
+        if (!batch.Coordinates.TryGetValue(___Cache, out var chunks))
+            batch.Coordinates.Add(___Cache, chunks = new());
         var transform = __0.Transform;
-        foreach (TileVector tile in __0.Definition.CustomData.Get<IBuildingConnectorData>().Tiles)
+        var connectors = __0.Definition is BuildingDefinition definition ? definition.ConnectorData : __0.Definition.CustomData.Get<IBuildingConnectorData>();
+        foreach (TileVector tile in connectors.Tiles)
         {
             GlobalTileCoordinate position = tile.ToGlobal(in transform);
             GlobalChunkCoordinate first = (position + new TileVector(-1, -1, 0)).ToChunkCoordinate();
@@ -83,11 +86,18 @@ internal static class PlatformRenderInvalidation
             {
                 for (int y = first.y; y <= last.y; y++)
                 {
-                    if (___Cache.TryGetValue(new GlobalChunkCoordinate(x, y, first.z), out var drawer))
+                    var chunk = new GlobalChunkCoordinate(x, y, first.z);
+                    if (chunks.Add(chunk) && ___Cache.TryGetValue(chunk, out var drawer))
                         drawer.ClearCache();
                 }
             }
         }
         return false;
+    }
+
+    private sealed class Invalidation
+    {
+        internal readonly HashSet<IslandChunkStaticBuildingsDrawer> Drawers = new();
+        internal readonly Dictionary<DisposableDictionary<GlobalChunkCoordinate, IslandChunkStaticBuildingsDrawer>, HashSet<GlobalChunkCoordinate>> Coordinates = new();
     }
 }
