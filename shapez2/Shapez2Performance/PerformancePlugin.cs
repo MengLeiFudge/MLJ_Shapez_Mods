@@ -223,6 +223,10 @@ public sealed class PerformancePlugin : BaseUnityPlugin
             }
             if (!args.Contains(SignalBuildingChanges.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(SignalBuildingChanges.Install, "信号网络建筑过滤");
+            if (!args.Contains(SignalNetworkRemoval.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(SignalNetworkRemoval.Install, "整网信号线路拆除");
+            if (!args.Contains(SignalNetworkPlacement.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(SignalNetworkPlacement.Install, "新信号线路合并");
             if (!args.Contains(PlatformBuildingBatches.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(PlatformBuildingBatches.Install, "平台建筑合批");
         }

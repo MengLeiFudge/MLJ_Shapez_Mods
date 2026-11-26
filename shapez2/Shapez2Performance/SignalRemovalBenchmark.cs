@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Logging;
 using Game.Core.Coordinates;
@@ -7,7 +8,7 @@ namespace Shapez2Performance;
 
 internal static class SignalRemovalBenchmark
 {
-    internal static void Check(MapModel map, Simulator simulator, GameMode mode, ManualLogSource log)
+    internal static void Check(MapModel map, PlayerActionManager actions, Player player, Simulator simulator, GameMode mode, ManualLogSource log)
     {
         int initialIslands = map.IslandCount;
         int initialBuildings = map.BuildingCount;
@@ -45,6 +46,8 @@ internal static class SignalRemovalBenchmark
             simulator.TryFindTileSimulation(in right, out _))
             throw new InvalidOperationException("整平台删除后仍留有信号节点或世界对象。");
         log.LogInfo("[blueprint benchmark] 已核对信号线路的断开、重新接通与整平台注销。");
+        CheckBuildingSelection(map, actions, player, simulator, mode, platform, transform);
+        log.LogInfo("[blueprint benchmark] 已核对大线路仅拆一部分时保留末端，以及框选拆除和撤销。");
 
         BuildingModel PlaceWire(GlobalTileCoordinate position)
         {
@@ -72,6 +75,54 @@ internal static class SignalRemovalBenchmark
                     return false;
             }
             return true;
+        }
+    }
+
+    private static void CheckBuildingSelection(MapModel map, PlayerActionManager actions, Player player, Simulator simulator,
+        GameMode mode, IIslandDefinition platform, GlobalChunkTransform transform)
+    {
+        const int width = 12;
+        const int count = width * width;
+        var island = map.CreateIsland(platform, transform, null!);
+        var origin = transform.Position.ToOrigin_G() + new TileVector(4, 4, 0);
+        var wire = mode.Buildings.GetDefinition(new BuildingDefinitionId("WireDefaultCrossInternalVariant"));
+        var wires = new List<DeleteBuildingPayload>(count);
+        for (int j = 0; j < width; j++)
+        {
+            for (int i = 0; i < width; i++)
+            {
+                var pose = new GlobalTileTransform(origin + new TileVector(i, j, 0), GridRotation.NoRotate);
+                var building = map.CreateBuilding(wire, in pose, null!);
+                wires.Add(new DeleteBuildingPayload(building, forceAllowDelete: true));
+            }
+        }
+        var retained = origin + new TileVector(width - 1, width - 1, 0);
+        RequireJunctions(count);
+        var partial = wires.GetRange(0, count - 1);
+        Execute(new ActionModifyBuildings(map, player, new ModifyBuildingsPayload(partial), useBunchEditMode: true), out var undo);
+        RequireJunctions(1);
+        if (simulator.TryFindTileSimulation(in origin, out _))
+            throw new InvalidOperationException("框选拆除后仍能找到已删除的信号节点。");
+        Execute(undo, out _);
+        RequireJunctions(count);
+        Execute(new ActionModifyBuildings(map, player, new ModifyBuildingsPayload(wires), useBunchEditMode: true), out undo);
+        if (simulator.TryFindTileSimulation(in origin, out _) || simulator.TryFindTileSimulation(in retained, out _))
+            throw new InvalidOperationException("框选整网拆除后仍留有信号节点。");
+        Execute(undo, out _);
+        RequireJunctions(count);
+        map.DeleteIsland(island.Id);
+
+        void RequireJunctions(int expected)
+        {
+            if (!simulator.TryFindTileSimulation(in retained, out var simulation) || simulation is not ConnectableSignalNetwork network ||
+                network.Junctions.Count != expected)
+                throw new InvalidOperationException($"保留端的信号线路应有 {expected} 个节点。");
+        }
+
+        void Execute(IPlayerAction action, out IPlayerAction reverse)
+        {
+            if (!actions.ExecuteActionImmediately_INTERNAL(action, out reverse))
+                throw new InvalidOperationException("信号线路框选拆除样本的操作失败。");
         }
     }
 }

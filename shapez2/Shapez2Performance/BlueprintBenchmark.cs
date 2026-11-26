@@ -84,7 +84,7 @@ internal sealed class BlueprintBenchmark
                     }
                     if (_checkSignalRemoval)
                     {
-                        SignalRemovalBenchmark.Check(_map, simulator, mode, _log);
+                        SignalRemovalBenchmark.Check(_map, _actions, ReadField<Player>(_actions, "Player"), simulator, mode, _log);
                         TimingProbe.ReportTick("信号线路拆除校验");
                     }
                     Enter(Phase.RemovalChecked);
