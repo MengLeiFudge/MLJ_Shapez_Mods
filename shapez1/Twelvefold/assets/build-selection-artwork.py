@@ -1,7 +1,7 @@
 """整图电路沿用原版外壳与接口，只替换当前建筑的功能标识。"""
 from pathlib import Path
 import sys
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 if len(sys.argv) < 2:
     raise SystemExit('Usage: build-selection-artwork.py <extracted-sprites> [building ...]')
@@ -54,16 +54,22 @@ def glyph(size, symbol, blueprint=False, background=(0, 0, 0, 0)):
         for endpoint in [(cx, cy-r), (cx+r*.87, cy+r*.5), (cx-r*.87, cy+r*.5)]:
             draw.line([(cx, cy), endpoint], fill=ink, width=width)
     elif symbol in ('∩', '∪', '¬'):
-        # 以实际字形边界统一尺寸，避免字体的留白使交、并、补看起来忽大忽小。
+        menu = min(size) >= 100
+        paired_gate = not menu and symbol in ('∩', '∪')
         text = Image.new('RGBA', (128 * SCALE, 128 * SCALE))
         font = ImageFont.truetype(FONT, 64 * SCALE)
-        ImageDraw.Draw(text).text((16 * SCALE, 16 * SCALE), symbol, font=font, fill=fill,
+        ImageDraw.Draw(text).text((16 * SCALE, 16 * SCALE), '∩' if paired_gate else symbol, font=font, fill=fill,
                                   stroke_width=4 * SCALE, stroke_fill=ink)
         text = text.crop(text.getbbox())
-        extent = (min(size) * .8 if min(size) >= 100 else 32) * SCALE
+        extent = (min(size) * .8 if menu else 32) * SCALE
         ratio = extent / max(text.size)
         text = text.resize((round(text.width * ratio), round(text.height * ratio)), Image.Resampling.LANCZOS)
-        image.alpha_composite(text, ((image.width - text.width) // 2, (image.height - text.height) // 2))
+        if paired_gate:
+            # 两台机身的替换区域都从 y=64 开始，符号共用 y=81 的中心。
+            cy = 17 * SCALE
+            if symbol == '∪':
+                text = ImageOps.flip(text)
+        image.alpha_composite(text, ((image.width - text.width) // 2, int(cy - text.height / 2)))
     else:
         font = ImageFont.truetype(FONT, round(min(image.size) * .95))
         draw.text((cx, cy), symbol, font=font, fill=fill, stroke_width=max(1, width//3), stroke_fill=ink, anchor='mm')

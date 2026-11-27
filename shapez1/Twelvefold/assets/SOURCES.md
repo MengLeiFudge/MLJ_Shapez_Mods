@@ -223,3 +223,7 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 `python3 Twelvefold/assets/build-rotation-artwork.py` 读取已入库的 144×144 原版虚拟旋转机身及蓝图，顺时针机型保留原像素，逆时针机型只水平反射箭头所在的 (54,84)–(90,119)。菜单沿用与两个 30° 实体旋转机相同的正反向箭头专用图标。
 
 `tools/usage-scenes.json` 中四个场景分别演示 `geometryTemplate`、`maskContains`、`simulateRotateCW` 和 `simulateRotateCCW`。从原版引擎连接显示器导出输入及结果，输出至 `assets/tutorials/`。复现步骤见[场景导出说明](../tools/README.md)。
+
+## 选区交、并机身符号
+
+`python3 Twelvefold/assets/build-selection-artwork.py <原版sprites目录> maskAnd maskOr` 复用原版与门、或门机身和蓝图。中央符号共用最大边 32 像素的 ∩ 字形，以纵向翻转得到 ∪。两台符号均以原图的 y=81 为中心。对应用途图通过 `?scene=maskAnd` 和 `?scene=maskOr` 重新导出。
