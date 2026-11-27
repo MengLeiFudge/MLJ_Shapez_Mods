@@ -1,0 +1,31 @@
+Shapez 2 Performance reduces the wait when loading saves, dragging large blueprints, and placing or removing thousands of buildings.
+减少读档、保存和大型蓝图操作时的等待，适合平台多、线路密集的工厂。
+
+[h2]Measured before and after / 实测对照[/h2]
+The large blueprint contains 7,735 platforms and 439,539 buildings. The factory save contains 296,902 buildings. Each line uses the same sample on Shapez 2 1.2.0-rc3.
+
+[list]
+[*][b]Place the large blueprint / 放置大蓝图[/b] 142 s → about 11 s
+[*][b]Drag the preview, longest game update / 拖动预览最长一帧[/b] 2.03 s → 30–39 ms
+[*][b]Paste the large blueprint until the preview is ready / 首次粘贴到可预览[/b] 2.38 s → 0.98 s
+[*][b]Enter a sandbox with a large blueprint library / 读取带大型蓝图库的沙盒[/b] 19.81–19.95 s → 2.57–2.73 s
+[*][b]Load the factory save / 读取约 30 万建筑的旧档[/b] 63.77–76.51 s → about 14–15 s
+[*][b]Manually save the same factory to disk / 手动保存旧档到磁盘[/b] 1.89 s → 1.45 s
+[*][b]Place 8,748 wires / 放置 8,748 段电线[/b] 8.05 s → 0.36–0.40 s
+[*][b]Remove that wire blueprint / 拆除同一电线蓝图[/b] 65.45 s → 94–96 ms
+[*][b]Place the color-system test blueprint / 放置颜色管网样本[/b] 13.03 s → 0.49 s
+[/list]
+The figures compare stock behavior or the stock path for the feature under test with that optimization enabled. Load and edit times vary with the factory, blueprint layout, and hardware.
+
+[h2]What changes / 使用体验[/h2]
+[list]
+[*]The blueprint library reads folders as you browse. Large blueprints are parsed in the background after selection or paste.
+[*]Platform blueprints show their footprint while you move them. In close view, small blueprints show their buildings after you stop moving. Large ones can show the buildings on the platform under the cursor. Red platforms still indicate overlap or buildings blocked by research or layer limits.
+[*]Bulk edits batch updates for dense wires, pipes, and conveyor paths. Undo and redo remain available. Leaving the game waits for a save already in progress to finish writing.
+[/list]
+
+[h2]Install / 安装[/h2]
+Subscribe to this item and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3720742050]HarmonyX[/url], including its required items, then start the game. Tested on Shapez 2 1.2.0-rc3.
+订阅本模组、HarmonyX 及其所需前置，再启动游戏。
+
+[url=https://github.com/MengLeiFudge/MLJ_Shapez_Mods/blob/master/shapez2/Shapez2Performance/README.md#%E5%AE%9E%E6%B5%8B]Full benchmark notes and usage / 完整实测和使用说明[/url]

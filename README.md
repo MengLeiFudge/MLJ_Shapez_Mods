@@ -5,7 +5,7 @@
 | 游戏 | 模组 | 使用说明 | 源码与构建 |
 | --- | --- | --- | --- |
 | shapez 一代 | 萌泪的不妙工坊（Twelvefold） | [安装与玩法](shapez1/Twelvefold/README.md) | TypeScript · [一代开发说明](shapez1/README.md) |
-| Shapez 2 | Shapez 2 Performance | [Thunderstore](https://thunderstore.io/c/shapez-2/p/MengLei/Shapez2Performance/) · [插件说明](shapez2/Shapez2Performance/README.md) | C# · [二代发布说明](shapez2/README.md) |
+| Shapez 2 | Shapez 2 Performance | [原版与模组实测对照](shapez2/Shapez2Performance/README.md#实测) · [Thunderstore](https://thunderstore.io/c/shapez-2/p/MengLei/Shapez2Performance/) · [Steam 创意工坊](https://steamcommunity.com/sharedfiles/filedetails/?id=3846106096) | C# · [二代发布说明](shapez2/README.md) |
 
 两代模组各自构建和打包，都可发到各自的 QQ 群文件夹。一代支持 mod.io；二代支持 Thunderstore 和 Steam 创意工坊。[一代群交付](shapez1/AfterBuildEvent/README.md#提交与-qq-发布) · [二代群交付](shapez2/README.md#qq群交付)
 
