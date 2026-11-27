@@ -22,6 +22,7 @@
 | 大批量建筑编辑 | `BulkMapEdits.cs`、`BuildingEditOverhead.cs`、`BuildingCountNotifications.cs`、`IslandBuildingRemoval.cs` | 动作范围、放置检查、通知与局部拆除 |
 | 纯建筑拆除预扫描 | `BuildingRemovalTargets.cs` | 一次按 ID 读取建筑，供区块列表、传送带和信号拆除共用 |
 | 裁剪和模拟调度 | `CullingIslandIndex.cs`、`PlatformClusterSplit.cs`、`ClusterUpdateSnapshots.cs` | 裁剪顺序、模拟图连通分量和区块枚举 |
+| 信号线路拆分与整网注销 | `SignalBuildingChanges.cs`、`SignalNetworkRemoval.cs` | 拆线邻接搜索与批量拆除 |
 | 信号、管网和传送带索引 | `SignalConnectorIndex.cs`、`FluidConnectorIndex.cs`、`NetworkOccupancy.cs` | 端口、收发对象和占地缓存 |
 | 模拟端口和网络建筑通知 | `FreeConnectorRegistration.cs`、`NetworkBuildingObservers.cs` | 拆除时省掉短暂端口登记，按建筑定义筛选网络观察器 |
 | 传送带建造和拆除 | `ConveyorPathPlacement.cs`、`ConveyorPathRemoval.cs` | 独立链一次建成、整路径注销及货物恢复 |
@@ -41,6 +42,7 @@
 - 平台动作负责撤销记录与建筑状态恢复。建筑子动作保留放置权限检查，渲染失效和计数通知共享外层批次。
 - 裁剪列表和地图区块在批量拆除后保留幸存对象的原始顺序。
 - 批量拆除的空闲端口按原顺序回填。在模拟图读端口索引前刷新，节点被拆除时撤销待登记项。
+- 性能优化须保持原版电路时序。调度变更应逐信号 tick 对照原版，核对信号读取、输出和缓冲状态；拆建优化还须保留幸存电路的断开、重接与撤销行为。
 - 对照采样使用存档副本，保持游戏版本、模组、样本与相机条件一致。入口与各场景步骤见 [对照采样](README.md#对照采样)。
 
 ## 禁止事项
