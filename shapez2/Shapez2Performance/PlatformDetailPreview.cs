@@ -24,6 +24,9 @@ internal static class PlatformDetailPreview
         AccessTools.DeclaredMethod(typeof(EntityPlacementDrawer), nameof(EntityPlacementDrawer.Draw)),
         postfix: new HarmonyMethod(typeof(PlatformDetailPreview), nameof(Draw)));
 
+    internal static bool IsCompact(IslandBlueprint blueprint) =>
+        blueprint.Entries.Length <= CompactPlatforms && blueprint.BuildingCount <= CompactBuildings;
+
     internal static void SetPlacement(EntityPlacementDrawer drawer, IFlatPlacementData layout,
         BlueprintPlacementInput<GlobalChunkCoordinate> input, PlatformFootprintPreview.PlatformBlueprintData blueprint, int copies)
     {
@@ -59,6 +62,9 @@ internal static class PlatformDetailPreview
     private sealed class Detail
     {
         private readonly List<SmartBuildingBlueprintRenderer.DrawData> _drawData = new();
+        private readonly List<SmartBuildingBlueprintRenderer.DrawData> _portBuildings = new();
+        private readonly PlatformPreviewArrows _arrows = new();
+        private (BuildingBlueprint Blueprint, GridRotation Rotation, bool MirrorPrimary, bool MirrorSecondary)? _arrowSource;
         private readonly List<IslandPlacement> _hovered = new(1);
         private IFlatPlacementData _layout = null!;
         private BlueprintPlacementInput<GlobalChunkCoordinate> _input = null!;
@@ -66,7 +72,10 @@ internal static class PlatformDetailPreview
         private (GlobalChunkCoordinate Start, GlobalChunkCoordinate End, GridRotation Rotation, bool MirrorPrimary, bool MirrorSecondary) _pose;
         private long _placementCount;
         private bool _compact;
+        private bool _compactArrowsReady;
         private bool _ready;
+        private bool _detailsReady;
+        private IslandPlacement? _hoveredIsland;
         private GlobalChunkCoordinate _lastChunk;
         private float2 _quietCursor;
         private long _quietSince;
@@ -79,12 +88,19 @@ internal static class PlatformDetailPreview
             {
                 _pose = pose;
                 _quietSince = Stopwatch.GetTimestamp();
+                _compactArrowsReady = false;
             }
             _layout = layout;
             _input = input;
             _blueprint = blueprint;
             _placementCount = (long)blueprint.Blueprint.Entries.Length * copies;
-            _compact = copies == 1 && _placementCount <= CompactPlatforms && blueprint.Blueprint.BuildingCount <= CompactBuildings;
+            bool compact = copies == 1 && IsCompact(blueprint.Blueprint);
+            if (_compact != compact)
+            {
+                _compactArrowsReady = false;
+                _arrowSource = null;
+                _compact = compact;
+            }
             _ready = false;
         }
 
@@ -94,7 +110,7 @@ internal static class PlatformDetailPreview
             if (sample != null)
                 sample.DrawnBuildings = 0;
             long now = Stopwatch.GetTimestamp();
-            if (options.LOD.BuildingLOD > MaximumBuildingLod || _input.StartedDragging || _input.Confirmed || _input.Cancelled)
+            if (options.LOD.BuildingLOD > MaximumBuildingLod || _input.Confirmed || _input.Cancelled)
             {
                 _quietSince = now;
                 return;
@@ -102,12 +118,15 @@ internal static class PlatformDetailPreview
 
             var viewport = options.Viewport;
             float2 cursor = sample == null ? viewport.CursorScreenPosition : default;
-            if (math.distancesq(cursor, _quietCursor) > CursorToleranceSquared)
+            if (_input.StartedDragging || math.distancesq(cursor, _quietCursor) > CursorToleranceSquared)
             {
                 _quietCursor = cursor;
                 _quietSince = now;
             }
-            if (now - _quietSince < QuietTicks)
+
+            bool showArrows = options.LOD.BuildingLOD <= PlatformPreviewArrows.MaximumLod;
+            bool showBuildings = _compact || now - _quietSince >= QuietTicks;
+            if (!showArrows && !showBuildings)
                 return;
 
             GlobalChunkCoordinate chunk = default;
@@ -122,18 +141,42 @@ internal static class PlatformDetailPreview
             {
                 _lastChunk = chunk;
                 _drawData.Clear();
+                _detailsReady = false;
                 if (_compact)
                 {
                     foreach (IslandPlacement island in _layout.Islands)
-                        AddBuildings(island, CompactBuildings);
+                        AddBuildings(island);
                 }
                 else
                 {
                     _hovered.Clear();
-                    if (_layout.TryGetIslandPlacementsAt(chunk, _hovered) && _hovered.Count == 1)
-                        AddBuildings(_hovered[0], HoverBuildings);
+                    _hoveredIsland = _layout.TryGetIslandPlacementsAt(chunk, _hovered) && _hovered.Count == 1
+                        ? _hovered[0] : null;
                 }
                 _ready = true;
+            }
+
+            if (showArrows)
+            {
+                if (_compact)
+                {
+                    if (!_compactArrowsReady)
+                    {
+                        _arrows.Rebuild(_drawData);
+                        _compactArrowsReady = true;
+                    }
+                    _arrows.Draw(options);
+                }
+                else if (_hoveredIsland is { } hovered)
+                    DrawHoveredArrows(options, hovered, chunk);
+            }
+
+            if (!showBuildings)
+                return;
+            if (!_compact && !_detailsReady && _hoveredIsland is { } detailIsland)
+            {
+                AddBuildings(detailIsland, HoverBuildings);
+                _detailsReady = true;
             }
             if (_drawData.Count == 0)
                 return;
@@ -142,22 +185,65 @@ internal static class PlatformDetailPreview
                 sample.DrawnBuildings = _drawData.Count;
         }
 
-        private void AddBuildings(IslandPlacement island, int limit)
+        private bool TryGetBuildings(IslandPlacement island, out BuildingBlueprint buildings, out int offset)
         {
             int index = island.PlacementIndex;
-            if (index < 0 || index >= _placementCount)
-                return;
             var entries = _blueprint.Blueprint.Entries;
-            index %= entries.Length;
-            if (entries[index].BuildingBlueprint is not { } buildings || buildings.BuildingCount > limit)
-                return;
+            if (index >= 0 && index < _placementCount)
+            {
+                index %= entries.Length;
+                if (entries[index].BuildingBlueprint is { } found)
+                {
+                    buildings = found;
+                    offset = _blueprint.BuildingOffsets[index];
+                    return true;
+                }
+            }
+            buildings = null!;
+            offset = 0;
+            return false;
+        }
 
+        private void DrawHoveredArrows(FrameDrawOptions options, IslandPlacement island, GlobalChunkCoordinate chunk)
+        {
+            if (!TryGetBuildings(island, out var buildings, out int offset))
+                return;
+            var source = (Blueprint: buildings, _input.Rotation, MirrorPrimary: _input.MirroredAcrossPrimaryAxis,
+                MirrorSecondary: _input.MirroredAcrossSecondaryAxis);
+            bool byChunk = buildings.BuildingCount > HoverBuildings;
+            if (_arrowSource is not { } previous || !ReferenceEquals(previous.Blueprint, buildings) ||
+                previous.Rotation != source.Rotation || previous.MirrorPrimary != source.MirrorPrimary ||
+                previous.MirrorSecondary != source.MirrorSecondary)
+            {
+                // Cache port geometry relative to the platform, so moving the same preview just translates it.
+                _portBuildings.Clear();
+                TransformBuildings(buildings, offset, GlobalTileCoordinate.Origin, invalid: false, _portBuildings);
+                _arrows.Rebuild(_portBuildings, byChunk);
+                _portBuildings.Clear();
+                _arrowSource = source;
+            }
+
+            var origin = island.Descriptor.Transform.Position;
+            var relativeChunk = byChunk ? GlobalChunkCoordinate.Origin + (chunk - origin) : (GlobalChunkCoordinate?)null;
+            _arrows.Draw(options, origin.ToOrigin_G() - GlobalTileCoordinate.Origin, relativeChunk);
+        }
+
+        private void AddBuildings(IslandPlacement island, int limit = CompactBuildings)
+        {
+            if (!TryGetBuildings(island, out var buildings, out int offset) || buildings.BuildingCount > limit)
+                return;
+            bool invalid = !_layout.CanAfford || !island.PlacementAllowability.WillBePlaced();
+            TransformBuildings(buildings, offset, island.Descriptor.Transform.Position.ToOrigin_G(), invalid, _drawData);
+        }
+
+        private void TransformBuildings(BuildingBlueprint buildings, int buildingIndex, GlobalTileCoordinate origin, bool invalid,
+            List<SmartBuildingBlueprintRenderer.DrawData> result)
+        {
             GridRotation rotation = _input.Rotation;
             bool mirrorPrimary = _input.MirroredAcrossPrimaryAxis;
             bool mirrorSecondary = _input.MirroredAcrossSecondaryAxis;
             // Keep the tile origin aligned with the game's rotation and mirroring of the platform footprint.
             const int chunkLastTile = 19;
-            GlobalTileCoordinate origin = island.Descriptor.Transform.Position.ToOrigin_G();
             if (rotation == GridRotation.RotateCW || rotation == GridRotation.Rotate180)
                 origin += new TileVector(chunkLastTile, 0, 0);
             if (rotation == GridRotation.RotateCCW || rotation == GridRotation.Rotate180)
@@ -168,8 +254,6 @@ internal static class PlatformDetailPreview
                 origin += new TileVector(chunkLastTile, 0, 0).Rotate(rotation);
 
             var transform = new GlobalTileTransform(origin, rotation);
-            bool invalid = !_layout.CanAfford || !island.PlacementAllowability.WillBePlaced();
-            int buildingIndex = _blueprint.BuildingOffsets[index];
             foreach (BuildingBlueprint.Entry entry in buildings.Entries)
             {
                 var definition = entry.Definition;
@@ -181,7 +265,7 @@ internal static class PlatformDetailPreview
                     BuildingBlueprintProcessor.MirrorBuildingSecondaryAxis(ref definition, ref tile, ref direction);
                 var world = new LocalTileTransform(tile, direction).ToGlobal(in transform);
                 var allowability = invalid ? PlacementAllowability.InvalidPlacement : _blueprint.BuildingAllowability[buildingIndex];
-                _drawData.Add(new SmartBuildingBlueprintRenderer.DrawData(definition, in world, allowability));
+                result.Add(new SmartBuildingBlueprintRenderer.DrawData(definition, in world, allowability));
                 buildingIndex++;
             }
         }

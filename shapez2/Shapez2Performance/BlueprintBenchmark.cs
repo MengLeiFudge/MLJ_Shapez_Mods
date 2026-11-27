@@ -68,6 +68,7 @@ internal sealed class BlueprintBenchmark
     private bool _reportedFirstPreview;
 
     private int _expectedDetails;
+    private int _expectedMovingDetails;
     private bool _checkedBulkBuildingRemoval;
     private (GlobalChunkCoordinate Chunk, BuildingId[] Ids)? _survivingBuildings;
     private int _bulkBuildingCount;
@@ -155,8 +156,8 @@ internal sealed class BlueprintBenchmark
                 {
                     if (_checkDetails)
                     {
-                        if (_cursor.DetailSample!.DrawnBuildings != 0)
-                            throw new InvalidOperationException("改变落点时仍在显示建筑细节。");
+                        if (_cursor.DetailSample!.DrawnBuildings != _expectedMovingDetails)
+                            throw new InvalidOperationException($"改变落点时绘制了 {_cursor.DetailSample.DrawnBuildings} 座建筑，预期 {_expectedMovingDetails} 座。");
                         Enter(Phase.PreviewDetails);
                         break;
                     }
@@ -191,10 +192,10 @@ internal sealed class BlueprintBenchmark
                 Enter(Phase.PreviewResumed);
                 break;
             case Phase.PreviewResumed:
-                if (_cursor.DetailSample!.DrawnBuildings != 0)
-                    throw new InvalidOperationException("重新移动时仍在显示建筑细节。");
+                if (_cursor.DetailSample!.DrawnBuildings != _expectedMovingDetails)
+                    throw new InvalidOperationException($"重新移动时绘制了 {_cursor.DetailSample.DrawnBuildings} 座建筑，预期 {_expectedMovingDetails} 座。");
                 TimingProbe.ReportTick("再次移动预览");
-                _log.LogInfo("[blueprint benchmark] 再次移动时只显示平台。");
+                _log.LogInfo($"[blueprint benchmark] 再次移动时绘制了 {_expectedMovingDetails} 座建筑。");
                 Enter(Phase.PreviewDone);
                 break;
             case Phase.PreviewDone:
@@ -555,7 +556,7 @@ internal sealed class BlueprintBenchmark
         if (_previewOnly)
         {
             IslandBlueprint blueprint = islands.IslandBlueprint;
-            bool compact = blueprint.Entries.Length <= 16 && blueprint.BuildingCount <= 2504;
+            bool compact = PlatformDetailPreview.IsCompact(blueprint);
             IslandBlueprint.Entry populated = blueprint.Entries.First(entry => entry.BuildingBlueprint != null);
             int targetBuildings = populated.BuildingBlueprint!.BuildingCount;
             if (_checkDetails && !compact)
@@ -575,6 +576,7 @@ internal sealed class BlueprintBenchmark
                 var transform = new GlobalChunkTransform(ScriptedCursor.Anchor + focus, populated.Rotation);
                 focus = populated.Definition.Layout.GetChunkPositions()[0].ToGlobal(in transform) - ScriptedCursor.Anchor;
                 _expectedDetails = compact ? blueprint.BuildingCount : targetBuildings <= 1000 ? targetBuildings : 0;
+                _expectedMovingDetails = compact ? _expectedDetails : 0;
                 _cursor.DetailOffset = focus;
                 _cursor.DetailSample = new PlatformDetailPreview.PreviewSample();
                 PlatformDetailPreview.BenchmarkSample = _cursor.DetailSample;
