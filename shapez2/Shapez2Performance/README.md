@@ -52,7 +52,7 @@
 - **蓝图库**在打开目录时读取列表，选中蓝图后再读正文。v4 及更早格式先显示通用图标。较大的蓝图在后台解析，点选或粘贴后可按 Esc 取消等待。同一局重复粘贴上一份大型平台蓝图时会复用导入结果。
 - **平台蓝图**移动时只显示平台。近景停稳后，小蓝图显示全部建筑，大蓝图最多显示指针下的一座平台的建筑。平台标红可能表示平台摆不下，也可能表示内部有超层或未解锁的建筑。确认时按游戏的规则摆放可用部分。纯建筑蓝图沿用原版预览。
 - **建造和拆除**会合并部分模拟更新，包括密集电线、整段传送带和密集区块内的渲染注销。撤销和重做照常可用。旧蓝图里的火车卸货站或转运站缺少筛选配置时，使用该站的游戏默认值。
-- **工厂运行**时复用未变化的模拟簇列表。世界模拟和物品流动预测沿用原版的更新频率和电路处理。
+- **工厂运行**时复用未变化的模拟簇列表，合流器预测减少临时列表。世界模拟和物品流动预测沿用原版的更新频率和电路处理。
 - **太空传送带**堵塞时保留已接收的货物，等下游空出来再送走。卸货站的解包频率和每次模拟时长沿用原版。
 - **保存**使用更快的压缩，存档可能略大。退出时会等已提交的保存写完。
 - **退出到桌面**时，模组会提前注销 Unity 的 Windows 辅助功能接口，避免窗口销毁时崩溃。此修复适用于已验证的 Windows 版 Unity 6000.3.19f1。
@@ -143,6 +143,7 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | 模拟分簇、模拟更新的簇快照 | `--mlj-perf-original-platform-cluster-split`、`--mlj-perf-original-cluster-update-snapshots` |
 | 太空传送带堵塞处理 | `--mlj-perf-original-fast-belt-cargo` |
 | 信号网络更新末尾的空循环、完整视锥检测 | `--mlj-perf-original-signal-tick-loop`、`--mlj-perf-original-frustum-bounds` |
+| 合流器的物品流动预测 | `--mlj-perf-original-merger-predictions` |
 | 模拟节点断开时的空闲端口登记 | `--mlj-perf-original-free-connector-registration` |
 | 信号和管网的建筑通知筛选 | `--mlj-perf-original-network-building-observers` |
 

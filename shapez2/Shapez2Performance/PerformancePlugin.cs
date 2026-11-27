@@ -240,6 +240,8 @@ internal sealed class PerformanceRuntime : IDisposable
                 InstallPatch(SignalBuildingChanges.Install, "信号网络建筑过滤");
             if (!args.Contains(SignalTickLoop.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(SignalTickLoop.Install, "信号网络空循环清理");
+            if (!args.Contains(MergerPredictions.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(MergerPredictions.Install, "合流器预测减少临时列表");
             if (!args.Contains(NetworkBuildingObservers.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(NetworkBuildingObservers.Install, "信号与管网建筑通知预筛选");
             if (!args.Contains(SignalNetworkRemoval.DisableArgument, StringComparer.Ordinal))
