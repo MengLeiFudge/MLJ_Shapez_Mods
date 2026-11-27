@@ -62,6 +62,8 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 
 在 r2modman 配置的 `BepInEx/LogOutput.log` 搜索 `Shapez 2 Performance` 和 `[perf`。`InitWorld` 记录世界恢复，`SaveCurrent` 和 `WriteSaveArchive` 分别记录保存与 ZIP 写入，`Tick` 记录游戏更新中的预览、地图绘制和编辑。排查卡顿时看 `单次最大`。`总计` 含子阶段，`自身` 扣除了已记录的直接子阶段。
 
+排查存档内退出到桌面时，`QuitCallback` 记录游戏的退出回调，`PrepareForShutdown` 记录模拟收尾，`DisposeSession` 记录会话清理。在退出回调中，会话清理末尾的强制垃圾回收默认跳过。加 `--mlj-perf-original-exit-gc` 保留该回收，`DisposeSessionGc` 会记录其耗时。两轮都用同一存档，并分别测没有进行中保存、刚提交保存的退出。
+
 安装后若找不到预期的测点，记录启动时输出的游戏版本、程序集 MVID，以及 `跳过` 或 `接入失败` 的消息。原版渲染初始化的耗时在 `Player.log` 的 `Init_7_Rendering`。
 
 ## 对照采样

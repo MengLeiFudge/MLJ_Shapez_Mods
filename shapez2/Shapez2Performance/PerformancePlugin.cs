@@ -49,6 +49,13 @@ internal sealed class PerformanceRuntime : IDisposable
         (Stage.ResolveBlueprintDefinitions, "Game.Core.Blueprint.Importer.Writing.BlueprintWriter, Game.Core.Blueprint.Importer", "Write", 2),
         (Stage.Tick, Session, "Tick", 1),
         (Stage.FinishLogic, Session, "FinalizeLogicUpdate", 0),
+        (Stage.QuitCallback, "Game.Orchestration.EngineShutdownCallback+ShutdownCallbackListenerBehavior, Game.Orchestration", "OnApplicationQuit", 0),
+        (Stage.PrepareForShutdown, Session, "PrepareForShutdown", 0),
+        (Stage.DisposeSession, Session, "Dispose", 0),
+        (Stage.DisposeGraph, Graph, "Dispose", 0),
+        (Stage.DisposeMap, "Map, Game.Core.Map", "Dispose", 0),
+        (Stage.DisposeDraw, "DrawManager, SPZGameAssembly", "Dispose", 0),
+        (Stage.DisposeExpiringResources, "ExpiringResourceManager, SPZGameAssembly", "Dispose", 0),
         (Stage.SetupPredictions, Session, "SetupPredictions", 3),
         (Stage.StartPredictionUpdate, Session, "StartPredictionUpdate", 2),
         (Stage.ApplyPredictionChanges, "Game.Interaction.EntitiesPlacement.LazyEventMapLayout, Game.Interaction", "ExecuteLazily", 1),
@@ -101,9 +108,10 @@ internal sealed class PerformanceRuntime : IDisposable
         TimingProbe.Log = Logger;
         Logger.LogInfo($"Shapez 2 {Application.version}.");
         string[] args = Environment.GetCommandLineArgs();
-        if (!args.Contains("--mlj-perf-no-profile", StringComparer.Ordinal) &&
+        bool profile = !args.Contains("--mlj-perf-no-profile", StringComparer.Ordinal) &&
             args.Any(arg => arg is "--mlj-perf-profile" or "--mlj-perf-edit-details" ||
-                arg.StartsWith(LoadBenchmark.SaveArgument, StringComparison.Ordinal)))
+                arg.StartsWith(LoadBenchmark.SaveArgument, StringComparison.Ordinal));
+        if (profile)
             InstallTimingProbes(_harmony, args);
 
         if (args.Contains(LargeBlueprintPreview.Argument, StringComparer.Ordinal))
@@ -194,6 +202,10 @@ internal sealed class PerformanceRuntime : IDisposable
             if (!args.Contains(SaveCompression.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(SaveCompression.Install, "存档快速压缩");
             InstallPatch(PendingSaveOnExit.Install, "退出时等待已提交的保存");
+            bool skipExitCollect = !args.Contains(SessionExitCollection.OriginalArgument, StringComparer.Ordinal);
+            if (skipExitCollect || profile)
+                InstallPatch(harmony => SessionExitCollection.Install(harmony, skipExitCollect),
+                    skipExitCollect ? "退出进程时省略会话强制回收" : "会话强制回收计时");
             if (!args.Contains(WorldLoadBatches.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(WorldLoadBatches.Install, "读档和预测模拟合批");
             if (!args.Contains(WorldLoadBatches.RestoreModelDisableArgument, StringComparer.Ordinal))
