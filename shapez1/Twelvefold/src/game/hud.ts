@@ -70,10 +70,10 @@ export function drawFreeplayHub(root: Engine, sprite: Engine, context: CanvasRen
         context.restore();
 
         context.fillStyle = "#a4a6b0";
-        context.fillRect(63.5, 33, 1, 68);
+        context.fillRect(63.625, 36, .75, 68);
         context.textAlign = "center"; context.textBaseline = "alphabetic";
         context.font = "bold 10px GameFont"; context.fillStyle = "#64666e";
-        context.fillText(text(root, "campaign.freeplay"), 64, 26, 52);
+        context.fillText(text(root, "campaign.freeplay"), 64, 29, 52);
 
         const size = 34;
         for (const [index, goal] of state.goals.entries()) {
@@ -84,18 +84,16 @@ export function drawFreeplayHub(root: Engine, sprite: Engine, context: CanvasRen
             context.fillText(game.formatBigNumber(goal.level), badgeX, 32, 16);
 
             context.fillStyle = "#64666e"; context.font = "bold 7px GameFont";
-            context.fillText(text(root, `mam.route.${goal.route}`), x, 42, 44);
+            context.fillText(text(root, `mam.route.${goal.route}`), x, 45, 44);
             context.save();
-            context.translate(x - size / 2, 61 - size / 2);
+            context.translate(x - size / 2, 64 - size / 2);
             drawShape(goal.shape, context, size);
             context.restore();
 
             context.fillStyle = "#64666e"; context.font = "bold 20px GameFont";
-            context.fillText(game.formatBigNumber(goal.delivered), x, 93, 44);
+            context.fillText(game.formatBigNumber(goal.delivered), x, 96, 44);
             context.fillStyle = "#a4a6b0"; context.font = "9px GameFont";
-            context.fillText(`/ ${game.formatBigNumber(goal.required)}`, x, 101, 44);
+            context.fillText(`/ ${game.formatBigNumber(goal.required)}`, x, 104, 44);
         }
-        context.fillStyle = "#64666e"; context.font = "bold 7px GameFont";
-        context.fillText(`${text(root, "ui.productionSpeed")} ${state.speed}x`, 64, 108, 88);
     } finally { context.restore() }
 }

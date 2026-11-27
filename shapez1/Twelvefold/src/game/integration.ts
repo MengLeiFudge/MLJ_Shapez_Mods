@@ -34,7 +34,7 @@ export function installIntegration(mod: Engine): void {
         let subKey = `${options.subKey}/${goal.shape.key}/${goal.required}/${state.completedCount}`;
         if (state.freeplay) {
             const order = state.eraseOrder;
-            subKey += `/${order.key}/${order.id}/${order.delivered}/${order.required}/${state.speed}`;
+            subKey += `/${order.key}/${order.id}/${order.delivered}/${order.required}`;
         }
         return original({ ...options, subKey });
     });
