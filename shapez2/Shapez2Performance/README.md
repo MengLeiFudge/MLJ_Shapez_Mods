@@ -63,7 +63,14 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 
 在 r2modman 配置的 `BepInEx/LogOutput.log` 搜索 `Shapez 2 Performance` 和 `[perf`。`InitWorld` 记录世界恢复，`SaveCurrent` 和 `WriteSaveArchive` 分别记录保存与 ZIP 写入，`Tick` 记录游戏更新中的预览、地图绘制和编辑。排查卡顿时看 `单次最大`。`总计` 含子阶段，`自身` 扣除了已记录的直接子阶段。
 
-排查存档内退出到桌面时，`QuitCallback` 记录游戏的退出回调，`PrepareForShutdown` 记录模拟收尾，`DisposeSession` 记录会话清理。在退出回调中，会话清理末尾的强制垃圾回收默认跳过。加 `--mlj-perf-original-exit-gc` 保留该回收，`DisposeSessionGc` 会记录其耗时。两轮都用同一存档，并分别测没有进行中保存、刚提交保存的退出。
+排查退出到桌面时，可加 `--mlj-perf-exit-timing` 只记录退出阶段。`QuitCallback` 记录游戏的退出回调，`DisposeSession` 记录会话清理，`AnalyticsQuit` 记录统计 SDK 的收尾等待。`[exit timing]` 带有 UTC 时间戳。对照时，每次只切换一个参数。
+
+| 参数 | 作用 |
+| --- | --- |
+| `--mlj-perf-original-exit-gc` | 保留会话清理末尾的强制回收，`DisposeSessionGc` 记录耗时 |
+| `--mlj-perf-original-exit-unpatch` | 退出进程时仍逐个移除 Harmony 补丁 |
+| `--mlj-perf-original-exit-uia` | 恢复 Unity 自己的 Windows 辅助功能清理，受影响的 Unity 构建可能在退出时崩溃 |
+| `--mlj-perf-original-exit-analytics` | 保留 GameAnalytics 主线程固定等待 1.5 秒的行为 |
 
 安装后若找不到预期的测点，记录启动时输出的游戏版本、程序集 MVID，以及 `跳过` 或 `接入失败` 的消息。原版渲染初始化的耗时在 `Player.log` 的 `Init_7_Rendering`。
 

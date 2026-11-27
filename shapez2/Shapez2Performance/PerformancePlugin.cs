@@ -56,6 +56,7 @@ internal sealed class PerformanceRuntime : IDisposable
         (Stage.DisposeMap, "Map, Game.Core.Map", "Dispose", 0),
         (Stage.DisposeDraw, "DrawManager, SPZGameAssembly", "Dispose", 0),
         (Stage.DisposeExpiringResources, "ExpiringResourceManager, SPZGameAssembly", "Dispose", 0),
+        (Stage.AnalyticsQuit, AnalyticsExitWait.CallbackType, "OnApplicationQuit", 0),
         (Stage.SetupPredictions, Session, "SetupPredictions", 3),
         (Stage.StartPredictionUpdate, Session, "StartPredictionUpdate", 2),
         (Stage.ApplyPredictionChanges, "Game.Interaction.EntitiesPlacement.LazyEventMapLayout, Game.Interaction", "ExecuteLazily", 1),
@@ -89,9 +90,13 @@ internal sealed class PerformanceRuntime : IDisposable
         (Stage.CommitSimulationEdits, "Simulator, Game.Core.Map.Simulation", "FinishBunchEdit", 0),
     };
 
+    private const string OriginalExitUnpatchArgument = "--mlj-perf-original-exit-unpatch";
+
     private readonly PerformanceLog Logger;
     private Harmony? _harmony;
     private LoadBenchmark? _benchmark;
+    private bool _keepExitUnpatch;
+    private bool _quitting;
 
     internal PerformanceRuntime(PerformanceLog log) => Logger = log;
 
@@ -111,8 +116,10 @@ internal sealed class PerformanceRuntime : IDisposable
         bool profile = !args.Contains("--mlj-perf-no-profile", StringComparer.Ordinal) &&
             args.Any(arg => arg is "--mlj-perf-profile" or "--mlj-perf-edit-details" ||
                 arg.StartsWith(LoadBenchmark.SaveArgument, StringComparison.Ordinal));
-        if (profile)
-            InstallTimingProbes(_harmony, args);
+        ExitTiming.Enabled = args.Contains(ExitTiming.Argument, StringComparer.Ordinal);
+        _keepExitUnpatch = args.Contains(OriginalExitUnpatchArgument, StringComparer.Ordinal);
+        if (profile || ExitTiming.Enabled)
+            InstallTimingProbes(_harmony, args, exitOnly: !profile);
 
         if (args.Contains(LargeBlueprintPreview.Argument, StringComparer.Ordinal))
         {
@@ -202,9 +209,12 @@ internal sealed class PerformanceRuntime : IDisposable
             if (!args.Contains(SaveCompression.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(SaveCompression.Install, "存档快速压缩");
             InstallPatch(PendingSaveOnExit.Install, "退出时等待已提交的保存");
-            WindowsAccessibilityOnExit.Install(Logger);
+            if (!args.Contains(WindowsAccessibilityOnExit.OriginalArgument, StringComparer.Ordinal))
+                WindowsAccessibilityOnExit.Install(Logger);
+            if (!args.Contains(AnalyticsExitWait.OriginalArgument, StringComparer.Ordinal))
+                InstallPatch(AnalyticsExitWait.Install, "等待 GameAnalytics 完成退出收尾");
             bool skipExitCollect = !args.Contains(SessionExitCollection.OriginalArgument, StringComparer.Ordinal);
-            if (skipExitCollect || profile)
+            if (skipExitCollect || profile || ExitTiming.Enabled)
                 InstallPatch(harmony => SessionExitCollection.Install(harmony, skipExitCollect),
                     skipExitCollect ? "退出进程时省略会话强制回收" : "会话强制回收计时");
             if (!args.Contains(WorldLoadBatches.DisableArgument, StringComparer.Ordinal))
@@ -267,15 +277,18 @@ internal sealed class PerformanceRuntime : IDisposable
             if (!args.Contains(PlatformBuildingBatches.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(PlatformBuildingBatches.Install, "平台建筑合批");
         }
+        Application.quitting += OnQuitting;
         _benchmark = LoadBenchmark.TryStart(_harmony, Logger);
     }
 
-    private void InstallTimingProbes(Harmony harmony, string[] args)
+    private void InstallTimingProbes(Harmony harmony, string[] args, bool exitOnly)
     {
         bool editDetails = args.Contains("--mlj-perf-edit-details", StringComparer.Ordinal);
         var assemblies = new HashSet<Assembly>();
         foreach (var target in Targets)
         {
+            if (exitOnly && target.Stage is < Stage.QuitCallback or > Stage.AnalyticsQuit)
+                continue;
             string label = $"{target.Type}.{target.Method}/{target.Parameters}";
             if (target.Stage >= Stage.RemoveMapIsland && !editDetails)
                 continue;
@@ -335,11 +348,25 @@ internal sealed class PerformanceRuntime : IDisposable
         ClipboardBlueprintLoad.Update();
     }
 
+    private void OnQuitting()
+    {
+        _quitting = true;
+        ExitTiming.Mark("Application.quitting");
+    }
+
     public void Dispose()
     {
         if (_harmony == null)
             return;
 
+        if (_quitting && !_keepExitUnpatch)
+        {
+            // Unity 仍在关停。保留补丁和它们依赖的状态，直到运行时结束。
+            ExitTiming.Mark("退出进程，保留 Harmony 补丁");
+            return;
+        }
+
+        ExitTiming.Mark("PerformanceRuntime.Dispose 开始");
         try
         {
             BlueprintAutoCopy.Cancel();
@@ -347,7 +374,10 @@ internal sealed class PerformanceRuntime : IDisposable
             ClipboardBlueprintLoad.Release();
             PendingSaveOnExit.Uninstall();
             WindowsAccessibilityOnExit.Uninstall();
+            Application.quitting -= OnQuitting;
+            ExitTiming.Mark("Harmony.UnpatchSelf 开始");
             _harmony.UnpatchSelf();
+            ExitTiming.Mark("Harmony.UnpatchSelf 结束");
             _benchmark?.Dispose();
         }
         finally
@@ -355,6 +385,8 @@ internal sealed class PerformanceRuntime : IDisposable
             _harmony = null;
             RenderRemovalIndex.Clear();
             MapBuildingModels.Clear();
+            ExitTiming.Mark("PerformanceRuntime.Dispose 结束");
+            ExitTiming.Enabled = false;
             TimingProbe.Log = null;
             TimingProbe.Stages.Clear();
             AppDomain.CurrentDomain.SetData(PluginId, null);

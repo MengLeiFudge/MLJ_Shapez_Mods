@@ -23,7 +23,7 @@ internal enum Stage
     ImportLibraryBlueprint, ParseBlueprintContent, ResolveBlueprintDefinitions,
     SaveCurrent, SerializeSave, SerializeMap, SaveSimulationUpdate, WriteSaveArchive,
     QuitCallback, PrepareForShutdown, DisposeSession, DisposeGraph, DisposeMap,
-    DisposeDraw, DisposeExpiringResources, DisposeSessionGc,
+    DisposeDraw, DisposeExpiringResources, AnalyticsQuit, DisposeSessionGc,
     RemoveMapIsland, RemoveMapBuilding, RemoveLayoutBuilding, NotifyRemovedBuilding,
     UnregisterBuildingSimulation, RemoveSimulationNode, SyncEntityState,
     AddMapBuilding, ValidateBuildingAction, RestoreBuildingActionState,
@@ -51,7 +51,7 @@ internal static class TimingProbe
             return;
 
         if (_active == null && stage is Stage.ReadFile or Stage.InitWorld or Stage.InitHud or Stage.SaveCurrent or Stage.WriteSaveArchive
-            or Stage.QuitCallback or Stage.PrepareForShutdown or Stage.DisposeSession)
+            or Stage.QuitCallback or Stage.PrepareForShutdown or Stage.DisposeSession or Stage.AnalyticsQuit)
         {
             _active = new Report();
             __state = new Sample(stage, isRoot: true);
@@ -102,6 +102,8 @@ internal static class TimingProbe
             return;
 
         WriteReport(report, __state.Stage, __exception);
+        if (__state.Stage == Stage.QuitCallback)
+            ExitTiming.Mark("QuitCallback 结束");
         Array.Clear(report.Measurements, 0, report.Measurements.Length);
         report.Label = null;
     }
