@@ -6,7 +6,7 @@ import { game, patch, type Engine } from "./api.ts";
 import { progress, isBuildingUnlocked, refreshGoal } from "./state.ts";
 import { text } from "../i18n/index.ts";
 import { fromDefinition } from "./shapes.ts";
-import { WorkshopGoalsHUD, CSS } from "./hud.ts";
+import { WorkshopGoalsHUD, CSS, drawFreeplayHub } from "./hud.ts";
 import { announceCompletion, announceSpeedChange, drawRewardRows, rewardRows } from "./rewards.ts";
 export function installIntegration(mod: Engine): void {
     mod.modInterface.registerCss(CSS);
@@ -29,7 +29,14 @@ export function installIntegration(mod: Engine): void {
     patch(mod, game.HUDShop, "show", function () {});
     patch(mod, game.BufferMaintainer, "getForKey", function (original, args) {
         const options = args[0];
-        return options.key === "hub" ? original({ ...options, subKey: `${options.subKey}/${progress(this.root).target.key}/${progress(this.root).currentGoal.required}/${progress(this.root).completedCount}` }) : original(...args);
+        if (options.key !== "hub") return original(...args);
+        const state = progress(this.root), goal = state.currentGoal;
+        let subKey = `${options.subKey}/${goal.shape.key}/${goal.required}/${state.completedCount}`;
+        if (state.freeplay) {
+            const order = state.eraseOrder;
+            subKey += `/${order.key}/${order.id}/${order.delivered}/${order.required}/${state.speed}`;
+        }
+        return original({ ...options, subKey });
     });
     patch(mod, game.RegularGameMode, "getLevelDefinitions", function () {
         return [...campaign().map(stage => ({ shape: stage.goals[0]!.shape.key, required: stage.goals[0]!.required, reward: game.enumHubGoalRewards.no_reward, throughputOnly: false })),
@@ -50,13 +57,15 @@ export function installIntegration(mod: Engine): void {
     // 原版 HubSystem.update 只写中心目标信号，移除端口后无需更新。
     patch(mod, game.HubSystem, "update", function () {});
     patch(mod, game.HubSystem, "redrawHubBaseTexture", function (original, args) {
-        const context = args[1] as CanvasRenderingContext2D, fillText = context.fillText, state = progress(this.root);
-        const stageLabel = text(this.root, state.freeplay ? "ui.level" : "ui.milestone");
-        // 只改原版中心的编号与标题，内部关号仍用于引擎进度与存档。
-        context.fillText = function (label, x, y, maxWidth) {
+        const [, context, width, height, dpi] = args, state = progress(this.root);
+        if (state.freeplay && !this.root.hubGoals.isEndOfDemoReached())
+            return drawFreeplayHub(this.root, this.hubSprite, context, width, height, dpi);
+
+        const fillText = context.fillText, stageLabel = text(this.root, "ui.milestone");
+        // 原版内部关号仍用于引擎进度，中心标记显示当前里程碑。
+        (context as CanvasRenderingContext2D).fillText = function (label, x, y, maxWidth) {
             if (x === 64 && (y === 92 || y === 105)) return;
-            const value = x === 27 && y === 32 ? String(state.freeplay ? state.order.id : state.campaignIndex + 1)
-                : x === 27 && y === 22 ? stageLabel : label;
+            const value = x === 27 && y === 32 ? String(state.campaignIndex + 1) : x === 27 && y === 22 ? stageLabel : label;
             if (maxWidth === undefined) fillText.call(this, value, x, y); else fillText.call(this, value, x, y, maxWidth);
         };
         try { original(...args) } finally { context.fillText = fillText }

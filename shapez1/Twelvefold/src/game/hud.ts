@@ -1,6 +1,8 @@
 import { game, type Engine } from "./api.ts";
 import { progress } from "./state.ts";
 import { text } from "../i18n/index.ts";
+import { drawShape } from "./shapes.ts";
+
 const element = <K extends keyof HTMLElementTagNameMap>(tag: K, parent: Node, label?: string, className?: string): HTMLElementTagNameMap[K] => {
     const node = document.createElement(tag); if (label !== undefined) node.textContent = label; if (className) node.className = className; parent.appendChild(node); return node;
 };
@@ -49,4 +51,51 @@ export class WorkshopGoalsHUD extends game.HUDPinnedShapes {
             handle.element.classList.toggle("completed", required !== null && count >= required);
         }
     }
+}
+
+/** 在原版中心机身上绘制两条自由模式路线。坐标沿用原版 128×128 纹理。 */
+export function drawFreeplayHub(root: Engine, sprite: Engine, context: CanvasRenderingContext2D, width: number, height: number, dpi: number): void {
+    const state = progress(root);
+    context.save();
+    try {
+        context.scale(dpi, dpi);
+        context.clearRect(0, 0, width, height);
+        sprite.draw(context, 0, 0, width, height);
+
+        // 按中心线翻转原版关号牌所在区域，复用红底和边框。
+        context.save();
+        context.beginPath(); context.rect(91, 15, 21, 22); context.clip();
+        context.translate(width, 0); context.scale(-1, 1);
+        sprite.draw(context, 0, 0, width, height);
+        context.restore();
+
+        context.fillStyle = "#a4a6b0";
+        context.fillRect(63.5, 33, 1, 68);
+        context.textAlign = "center"; context.textBaseline = "alphabetic";
+        context.font = "bold 10px GameFont"; context.fillStyle = "#64666e";
+        context.fillText(text(root, "campaign.freeplay"), 64, 26, 52);
+
+        const size = 34;
+        for (const [index, goal] of state.goals.entries()) {
+            const x = index === 0 ? 43 : 85, badgeX = index === 0 ? 27 : 101;
+            context.fillStyle = "#fff"; context.font = "bold 6px GameFont";
+            context.fillText(text(root, "ui.level"), badgeX, 22, 16);
+            context.font = "bold 10px GameFont";
+            context.fillText(game.formatBigNumber(goal.level), badgeX, 32, 16);
+
+            context.fillStyle = "#64666e"; context.font = "bold 7px GameFont";
+            context.fillText(text(root, `mam.route.${goal.route}`), x, 42, 44);
+            context.save();
+            context.translate(x - size / 2, 61 - size / 2);
+            drawShape(goal.shape, context, size);
+            context.restore();
+
+            context.fillStyle = "#64666e"; context.font = "bold 20px GameFont";
+            context.fillText(game.formatBigNumber(goal.delivered), x, 93, 44);
+            context.fillStyle = "#a4a6b0"; context.font = "9px GameFont";
+            context.fillText(`/ ${game.formatBigNumber(goal.required)}`, x, 101, 44);
+        }
+        context.fillStyle = "#64666e"; context.font = "bold 7px GameFont";
+        context.fillText(`${text(root, "ui.productionSpeed")} ${state.speed}x`, 64, 108, 88);
+    } finally { context.restore() }
 }
