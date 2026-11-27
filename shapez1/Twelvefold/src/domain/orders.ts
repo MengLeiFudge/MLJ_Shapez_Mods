@@ -4,8 +4,9 @@ import { ALL_ANGLES, seamTemplate, seamMask, cutTemplate, eraseTemplate, colorMa
 import { ROUTE_SEEDS } from "./route-seeds.ts";
 export type { Difficulty, Route } from "./crafting.ts";
 export const GENERATOR_VERSION = 10;
-export const TARGET_REQUIRED = 100;
-export const MANUAL_TARGET_REQUIRED = 1000;
+export function freeplayRequirement(id: number): number {
+    return Math.min(144, Math.ceil(12 * Math.max(1, id / 5)));
+}
 export class Random {
     private state: number;
     constructor(seed: string | number) {
@@ -22,7 +23,7 @@ export class Random {
     int(limit: number): number { return Math.floor(this.next() * limit) }
     pick<T>(values: readonly T[]): T { if (!values.length) throw new Error("Empty random selection"); return values[this.int(values.length)]! }
 }
-export interface Order { id: number; key: string; delivered: number; generator: number; required: number }
+export interface Order { id: number; key: string; delivered: number; generator: number; required: number; edited: boolean }
 const COLOR_SHARES = [[1, 0, 0], [.5, .5, 0], [.25, .25, .5], [.2, .2, .6], [.15, .15, .7], [.1, .1, .8]] as const;
 const TIER_SHARES = [[1, 0, 0, 0], [.3, .7, 0, 0], [.1, .2, .7, 0], [.05, .1, .15, .7], [.08, .12, .25, .55], [.06, .1, .24, .6]] as const;
 /** 每十关开放下一档，第四档以后无限混合出题。 */
@@ -124,5 +125,5 @@ export function generateOrder(seed: number, id: number, route: Route = "plain", 
         const candidate: Shape = new Shape([result.layers[0]!.map((slot, i) => i === index ? { ...slot!, color: change ? slot!.color : random.pick(BIT_COLORS), seam: change ? !slot!.seam : slot!.seam } : slot)]);
         if (accept(candidate, count)) result = candidate;
     }
-    return { id, key: result.rotate(random.int(12)).key, delivered: 0, generator: GENERATOR_VERSION, required: TARGET_REQUIRED };
+    return { id, key: result.rotate(random.int(12)).key, delivered: 0, generator: GENERATOR_VERSION, required: freeplayRequirement(id), edited: false };
 }

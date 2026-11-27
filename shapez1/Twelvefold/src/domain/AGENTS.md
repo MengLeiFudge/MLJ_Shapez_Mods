@@ -21,7 +21,7 @@
 - 白角为选中、无色角为未选中。读取选区时任意有色角都算选中，空选区仍是合法完整图形。
 - `unlockRequirement` 按里程碑的已完成数量发放奖励。`productionSpeed` 只读取进度，`MACHINES` 提供相对带速的加工倍率。
 - `restore` 同时校验 `SAVE_VERSION`、当前订单的 `GENERATOR_VERSION` 和历史旋转等价码，保留两条路线各自的目标与交付量。
-- `markManualOperation` 只提高自由模式当前订单的门槛，保留已交付量。完成当前题后该路线独立取下一题。
+- `markManualOperation` 记录两条当前订单的建拆并取消全厂提速。每条路线换题时重置自己的建拆记录，只有全程未建拆的订单可以触发提速。
 
 ## 禁止事项
 

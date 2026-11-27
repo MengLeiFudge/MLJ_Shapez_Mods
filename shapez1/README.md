@@ -2,7 +2,7 @@
 
 一代模组使用 TypeScript 开发，输出游戏可加载的 JavaScript。
 
-当前模组为 **萌泪的不妙工坊 / Twelvefold**，标识`mlj-twelvefold`，面向shapez第一代1.5.6，版本见`Twelvefold/mod.json`。七个里程碑共19个目标，同关可乱序交付、按完成数量解锁；随后开放无消色、有消色两条独立MAM路线，各有四档能力递进，后期无限混合出题。片型优先使用周期和镜像轮廓。带速随里程碑从2/s升至8/s，自由模式固定8/s；研究商店已移除。保留三原色复染与电路模板切割／消缝，八封工坊来信提供基础引导。玩法合同见 [NEW-MOD-DESIGN.md](NEW-MOD-DESIGN.md)，安装与操作见 [Twelvefold/README.md](Twelvefold/README.md)。旧版保存在 [reference/Twelvefold-0.1.0](reference/Twelvefold-0.1.0/README.md)。
+当前模组为 **萌泪的不妙工坊 / Twelvefold**，标识`mlj-twelvefold`，面向shapez第一代1.5.6，版本见`Twelvefold/mod.json`。七个里程碑共19个目标，同关可乱序交付、按完成数量解锁；随后开放无消色、有消色两条独立MAM路线，各有四档能力递进，后期无限混合出题。片型优先使用周期和镜像轮廓。主线带速从2/s升至8/s，自由模式可提速至24/s。保留三原色复染与电路模板切割／消缝，八封工坊来信提供基础引导。玩法合同见 [NEW-MOD-DESIGN.md](NEW-MOD-DESIGN.md)，安装与操作见 [Twelvefold/README.md](Twelvefold/README.md)。旧版保存在 [reference/Twelvefold-0.1.0](reference/Twelvefold-0.1.0/README.md)。
 
 ## 仓库结构
 
@@ -43,7 +43,7 @@ npm run pack -- --mod Twelvefold
 
 ## 实现与验证边界
 
-Twelvefold实现单层十二角、RGB叠色及模板切割／消缝。两条MAM路线各自出题与计数，每道新题默认100件，建造或拆除后提高当前题至1000件。生成器核对所属档位、后续各档兼容性和真实原语制作结果，详见 [双路线固定工艺](Twelvefold/mam/FIXED-ROUTE.md)。速度由speed.ts定义，加工比例由content.ts定义。仅支持当前存档格式9、生成器版本10和现行RGB图形；保留当前进度、双路线、通知状态及库存，不再迁移旧格式、旧颜色、旧信号或退役建筑。
+Twelvefold实现单层十二角、RGB叠色及模板切割／消缝。两条MAM路线各自出题与计数，订单数量随关号递增。生成器核对所属档位、后续各档兼容性和真实原语制作结果，详见 [双路线固定工艺](Twelvefold/mam/FIXED-ROUTE.md)。速度由speed.ts定义，加工比例由content.ts定义。仅支持当前存档格式9、生成器版本10和现行RGB图形；保留当前进度、双路线、通知状态及库存，不再迁移旧格式、旧颜色、旧信号或退役建筑。
 
 通用界面保留shapez1.5.6的24语言资源和静态键校验。新机制及教学文案位于 `i18n/mam.ts`、`i18n/teaching.ts`、`i18n/progression.ts`、`i18n/automation.ts`、`i18n/letters.ts`，提供简体中文和英文，其他语言回退英文。
 

@@ -49,6 +49,10 @@ export function announceCompletion(root: Engine, state: Progress, previousIndex:
     const rows = rewardRows(root, previousIndex, previousCompleted, "details");
     if (rows.length) root.hud.signals.notification.dispatch(rows.map(row => escape(`${row.label}：${row.prefix ?? ""}${row.value}`)).join("<br>"), game.enumNotificationType.info);
 }
+export function announceSpeedChange(root: Engine, before: number, after: number): void {
+    if (before === after) return;
+    root.hud.signals.notification.dispatch(escape(`${text(root, "ui.productionSpeed")} ${before}x → ${after}x`), game.enumNotificationType.info);
+}
 /** 中心最多两行：整组解锁与建筑速度；单行居中，双行围绕同一中心对称。 */
 export function drawRewardRows(context: CanvasRenderingContext2D, rows: readonly RewardRow[], empty: string): void {
     const centerY = 92, font = 8;

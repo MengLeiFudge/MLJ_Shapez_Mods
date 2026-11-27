@@ -35,7 +35,7 @@ Here's a small hint: **large round corners, trimmed slopes, and tiny pointed cor
 — MengLei`,
     "letter.erase.title": "Workshop letter · Milestone 6: Seam erasing",
     "letter.erase.body": `Dear workshop keeper,
-You've mastered some tricky barriers and cutting orders! With that last delivery, I've added the remarkable **seam eraser to slot 7**, opened the **hyperlink network in slot 8**, and brought the workshop up to its full **8x building speed**!
+You've mastered some tricky barriers and cutting orders! With that last delivery, I've added the remarkable **seam eraser to slot 7**, opened the **hyperlink network in slot 8**, and brought the workshop up to **8x building speed**!
 Perhaps you've had to open a seam to get dye into a corner, only to find that the finished product shouldn't have that seam at all—and the neighbors have picked up some unwanted color too.
 The **seam eraser** can **close the seam at the very top and wipe all color from the two corners directly beside it**. How you use temporary dye entrances and erase their traces is up to you!
 — MengLei`,
@@ -50,6 +50,7 @@ Among the final trial's 6 targets, **each completed shape earns another batch of
 Confetti! Congratulations on completing the final trial and collecting every machine and circuit component in **Twelvefold**. You've brought this abandoned workshop back to life!
 The stage is yours: **freeplay is now open!** The **Signal receiver (No erasure) (\`R\`) and Signal receiver (With erasure) (\`RⅡ\`)** by the hub offer two independent, never-ending order routes.
 One tests your barriers and staged cutting with **no erasure**; the other invites temporary dye entrances and cleanup **with erasure**. Both begin with simple, single-color orders, bringing new challenges every 10 levels.
+Finish either route's order without building or dismantling anything during that order, and the whole workshop speeds up from **8x to 24x**. Building or dismantling returns it to **8x**. Your delivery counts stay as they are.
 Gather your circuit tools and build your own **Make Anything Machine (MAM)**, ready to analyze and manufacture the shapes ahead. Whatever the next order brings, may your workshop keep running forever!
 — MengLei, always proud of you`,
 } as const;
@@ -89,7 +90,7 @@ export const lettersChinese: Record<keyof typeof lettersEnglish, string> = {
 —— 萌泪`,
     "letter.erase.title": "工坊来信 · 里程碑 6：消缝",
     "letter.erase.body": `亲爱的工坊主：
-真不愧是你！连那么刁钻的挡色和切削顺序都被你拿下了！在刚才的最后一单里，我已经把工坊最神奇的黑科技**消缝机**放进了快捷栏 **7 号位**，还在 **8 号位**开放了远距离传物神器**超链接网络**，全厂**建筑速度也正式冲上了满档 8x**！
+真不愧是你！连那么刁钻的挡色和切削顺序都被你拿下了！在刚才的最后一单里，我已经把工坊最神奇的黑科技**消缝机**放进了快捷栏 **7 号位**，还在 **8 号位**开放了远距离传物神器**超链接网络**，全厂**建筑速度也升到了 8x**！
 你之前一定遇到过这种烦恼吧：为了把颜料送进某个角落，不得不先切开一道缝，可最终成品偏偏不想要这道缝，甚至缝旁边的格子还被顺带染脏了……
 现在有了**消缝机**，一切都迎刃而解啦！它可以**把正上方的那道缝隙重新合拢消除，并且同时把这道缝左右相邻两格的颜色擦得干干净净**！至于怎么借道染色再擦掉痕迹，就交给你大显身手喽！
 —— 萌泪`,
@@ -104,6 +105,7 @@ export const lettersChinese: Record<keyof typeof lettersEnglish, string> = {
 撒花撒花！恭喜你完成了最终试炼的全部考验，集齐了「萌泪的不妙工坊」的所有机器与电路元件，这座曾经荒废的工坊已经在你手里彻底复活啦！
 从现在开始，**自由模式**的大舞台正式向你敞开！中心交付台旁边的**信号接收器（无消色）（\`R\`）与信号接收器（有消色）（\`RⅡ\`）**会同时为你提供两条独立的源源不断的订单路线：
 一条是考验极致挡色与分步切削的**「无消色」路线**，另一条是大刀阔斧借道清色的**「有消色」路线**。两条路线都会从最简单的单色订单起步，每 10 关一步步给你提出更有意思的新挑战。
+在任一路线完成一单，且这单期间全程没有建造或拆除，全厂速度就会从 **8x 升到 24x**。再次建造或拆除会回到 **8x**，订单要求和已交数量照常。
 叫上你解锁的全部电路神器，去搭建那台属于你的、能自动拆解并制造一切图形的**终极全自动机器（MAM）**吧！无论未来订单怎么变，你的不妙工坊都会永不停歇地运转下去～
 —— 永远为你骄傲的萌泪`,
 };

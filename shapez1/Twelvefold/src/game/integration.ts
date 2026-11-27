@@ -1,5 +1,5 @@
 import { Shape, RAW_SHAPES } from "../domain/shape.ts";
-import { TARGET_REQUIRED } from "../domain/orders.ts";
+import { freeplayRequirement } from "../domain/orders.ts";
 import { campaign } from "../domain/campaign.ts";
 import { BUILDINGS, catalogEntry } from "./catalog.ts";
 import { game, patch, type Engine } from "./api.ts";
@@ -7,7 +7,7 @@ import { progress, isBuildingUnlocked, refreshGoal } from "./state.ts";
 import { text } from "../i18n/index.ts";
 import { fromDefinition } from "./shapes.ts";
 import { WorkshopGoalsHUD, CSS } from "./hud.ts";
-import { announceCompletion, drawRewardRows, rewardRows } from "./rewards.ts";
+import { announceCompletion, announceSpeedChange, drawRewardRows, rewardRows } from "./rewards.ts";
 export function installIntegration(mod: Engine): void {
     mod.modInterface.registerCss(CSS);
     const storedKey = (key: string): string => {
@@ -33,7 +33,7 @@ export function installIntegration(mod: Engine): void {
     });
     patch(mod, game.RegularGameMode, "getLevelDefinitions", function () {
         return [...campaign().map(stage => ({ shape: stage.goals[0]!.shape.key, required: stage.goals[0]!.required, reward: game.enumHubGoalRewards.no_reward, throughputOnly: false })),
-            { shape: RAW_SHAPES[0].key, required: TARGET_REQUIRED, reward: game.enumHubGoalRewards.no_reward, throughputOnly: false }];
+            { shape: RAW_SHAPES[0].key, required: freeplayRequirement(1), reward: game.enumHubGoalRewards.no_reward, throughputOnly: false }];
     });
     patch(mod, game.RegularGameMode, "getUpgrades", function () {
         // HubGoals 构造时调用，比 HUD 初始化早。
@@ -84,13 +84,17 @@ export function installIntegration(mod: Engine): void {
         const shape = fromDefinition(args[0]), state = progress(this.root);
         if (shape ? !state.canDeliver(shape) : args[0].layers[0]?.length !== 4) return false;
         const level = state.level, step = state.step, index = state.campaignIndex, completed = state.completedCount, targets = state.targetRevision;
+        const speed = state.speed;
         // 交付库存按旋转等价累计。
         const key = shape?.canonical ?? args[0].getHash();
         this.storedShapes[key] = (this.storedShapes[key] || 0) + 1;
         if (shape) state.deliver(shape);
         if (level !== state.level || step !== state.step || completed !== state.completedCount || targets !== state.targetRevision) refreshGoal(this.root);
         if (index < campaign().length && (index !== state.campaignIndex || completed !== state.completedCount)) announceCompletion(this.root, state, index, completed);
-        else if (targets !== state.targetRevision) this.root.hud.signals.notification.dispatch(text(this.root, "campaign.freeplay"), game.enumNotificationType.info);
+        else if (targets !== state.targetRevision) {
+            if (speed !== state.speed) announceSpeedChange(this.root, speed, state.speed);
+            else this.root.hud.signals.notification.dispatch(text(this.root, "campaign.freeplay"), game.enumNotificationType.info);
+        }
         this.root.signals.shapeDelivered.dispatch(args[0]);
         return true;
     });

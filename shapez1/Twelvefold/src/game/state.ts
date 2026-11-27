@@ -2,7 +2,7 @@ import { Progress } from "../domain/progress.ts";
 import { game, patch, type Engine } from "./api.ts";
 import { text } from "../i18n/index.ts";
 import { toDefinition } from "./shapes.ts";
-import { rewardRows, showWorkshopLetter } from "./rewards.ts";
+import { announceSpeedChange, rewardRows, showWorkshopLetter } from "./rewards.ts";
 export const MOD_ID = "mlj-twelvefold";
 const states = new WeakMap<object, Progress>();
 export function progress(root: Engine): Progress {
@@ -40,7 +40,11 @@ export function installPersistence(mod: Engine): void {
     });
     mod.signals.gameStarted.add((root: Engine) => {
         // 原版 AchievementProxy.onMamFailure 只监听实体新增与销毁。开始游玩后再挂接，跳过载入建图。
-        const onManualOperation = (): void => { if (progress(root).markManualOperation()) refreshGoal(root) };
+        const onManualOperation = (): void => {
+            const state = progress(root), before = state.speed;
+            state.markManualOperation();
+            announceSpeedChange(root, before, state.speed);
+        };
         root.signals.entityAdded.add(onManualOperation);
         root.signals.entityDestroyed.add(onManualOperation);
         const state = progress(root);

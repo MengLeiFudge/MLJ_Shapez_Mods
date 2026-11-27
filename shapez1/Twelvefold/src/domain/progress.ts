@@ -1,7 +1,7 @@
 import { Shape } from "./shape.ts";
-import { generateOrder, GENERATOR_VERSION, TARGET_REQUIRED, MANUAL_TARGET_REQUIRED, type Order, type Route } from "./orders.ts";
+import { generateOrder, GENERATOR_VERSION, freeplayRequirement, type Order, type Route } from "./orders.ts";
 import { campaign, unlockRequirement, type Milestone } from "./campaign.ts";
-import { productionSpeed } from "./speed.ts";
+import { FREEPLAY_BOOST_SPEED, productionSpeed } from "./speed.ts";
 export const SAVE_VERSION = 9;
 export interface ActiveGoal { shape: Shape; required: number; delivered: number; route?: Route; level?: number }
 /** 里程碑独立计数；两条自由模式路线各自保存目标、关号及已出现的旋转等价码。 */
@@ -11,6 +11,7 @@ export class Progress {
     private randomTarget: Shape;
     private eraseTarget: Shape;
     private readonly targetHistory: Record<Route, Set<string>> = { plain: new Set(), erase: new Set() };
+    private freeplayBoosted = false;
     targetRevision = 0;
     campaignIndex = 0;
     private campaignCounts: number[] = [];
@@ -38,7 +39,7 @@ export class Progress {
     get currentGoal(): ActiveGoal { return this.goals[this.freeplay ? 0 : this.step]! }
     get target(): Shape { return this.currentGoal.shape }
     get secondTarget(): Shape { return this.freeplay ? this.eraseTarget : this.target }
-    get speed(): number { return productionSpeed(this.campaignIndex) }
+    get speed(): number { return this.freeplay && this.freeplayBoosted ? FREEPLAY_BOOST_SPEED : productionSpeed(this.campaignIndex) }
     isBuildingUnlocked(id: string): boolean {
         if (id === "itemProducer") return true;
         const requirement = unlockRequirement(id);
@@ -53,6 +54,7 @@ export class Progress {
     private resetCampaignCounts(): void { this.campaignCounts = this.milestone?.goals.map(() => 0) ?? [] }
     selectLevel(id: number): void {
         if (!Number.isSafeInteger(id) || id < 1) throw new Error("Invalid level");
+        this.freeplayBoosted = false;
         this.campaignIndex = Math.min(id - 1, campaign().length); this.resetCampaignCounts(); this.recordUnlocks();
         if (this.freeplay) {
             this.order = generateOrder(this.seed, id - campaign().length, "plain"); this.randomTarget = Shape.parse(this.order.key);
@@ -68,12 +70,11 @@ export class Progress {
         else { this.eraseOrder = order; this.eraseTarget = target }
         this.targetHistory[route].add(target.canonical); this.targetRevision++;
     }
-    markManualOperation(): boolean {
-        if (!this.freeplay) return false;
-        let changed = false;
-        for (const order of [this.order, this.eraseOrder]) if (order.required !== MANUAL_TARGET_REQUIRED) { order.required = MANUAL_TARGET_REQUIRED; changed = true }
-        if (changed) this.revision++;
-        return changed;
+    markManualOperation(): void {
+        if (!this.freeplay || (this.order.edited && this.eraseOrder.edited)) return;
+        this.freeplayBoosted = false;
+        this.order.edited = this.eraseOrder.edited = true;
+        this.revision++;
     }
     canDeliver(shape: Shape): boolean { return shape.whole }
     deliver(shape: Shape): boolean {
@@ -84,7 +85,10 @@ export class Progress {
                 const target = route === "plain" ? this.randomTarget : this.eraseTarget, order = route === "plain" ? this.order : this.eraseOrder;
                 if (!target.equivalent(shape)) continue;
                 matched = true;
-                if (++order.delivered >= order.required) this.advanceRoute(route);
+                if (++order.delivered >= order.required) {
+                    this.advanceRoute(route);
+                    if (!order.edited) this.freeplayBoosted = true;
+                }
             }
             if (!matched) return true;
         } else {
@@ -99,31 +103,49 @@ export class Progress {
     serialize(): object {
         return { version: SAVE_VERSION, seed: this.seed, order: this.order, eraseOrder: this.eraseOrder,
             targetHistory: { plain: [...this.targetHistory.plain], erase: [...this.targetHistory.erase] },
-            campaignIndex: this.campaignIndex, campaignCounts: this.campaignCounts,
+            campaignIndex: this.campaignIndex, campaignCounts: this.campaignCounts, freeplayBoosted: this.freeplayBoosted,
             unlockedThrough: this.unlockedThrough, unlockedCount: this.unlockedCount, announcedMilestone: this.announcedMilestone };
     }
     static restore(value: unknown): Progress {
         if (!value || typeof value !== "object") throw new Error("Invalid workshop save");
         const data = value as Record<string, unknown>, order = data.order as Order | undefined, eraseOrder = data.eraseOrder as Order | undefined;
         if (data.version !== SAVE_VERSION || !Number.isSafeInteger(data.seed)) throw new Error("Unsupported workshop save version");
+        const boosted = data.freeplayBoosted, previousQuantities = boosted === undefined;
+        if (!previousQuantities && typeof boosted !== "boolean") throw new Error("Invalid MAM speed");
         const validOrder = (entry: Order | undefined): entry is Order => !!entry && Number.isSafeInteger(entry.id) && entry.id >= 1 && entry.generator === GENERATOR_VERSION &&
-            Number.isSafeInteger(entry.delivered) && entry.delivered >= 0 && [TARGET_REQUIRED, MANUAL_TARGET_REQUIRED].includes(entry.required) && entry.delivered < entry.required && Shape.parse(entry.key).whole;
+            Number.isSafeInteger(entry.delivered) && entry.delivered >= 0 && entry.delivered < entry.required && Shape.parse(entry.key).whole &&
+            (previousQuantities ? [100, 1000].includes(entry.required) : entry.required === freeplayRequirement(entry.id) && typeof entry.edited === "boolean");
         if (!validOrder(order) || !validOrder(eraseOrder)) throw new Error("Invalid MAM progress");
         const index = data.campaignIndex as number, counts = data.campaignCounts, unlocked = data.unlockedThrough as number, unlockedCount = data.unlockedCount as number;
         if (!Number.isSafeInteger(index) || index < 0 || index > campaign().length || !Array.isArray(counts) || !counts.every(n => Number.isSafeInteger(n) && n >= 0) ||
-            counts.length !== (campaign()[index]?.goals.length ?? 0) || counts.some((count, i) => count > campaign()[index]!.goals[i]!.required) ||
-            campaign()[index]?.goals.every((goal, i) => counts[i]! >= goal.required) || !Number.isSafeInteger(unlocked) || unlocked < index || unlocked > campaign().length ||
+            counts.length !== (campaign()[index]?.goals.length ?? 0) || (!previousQuantities && (counts.some((count, i) => count > campaign()[index]!.goals[i]!.required) ||
+            campaign()[index]?.goals.every((goal, i) => counts[i]! >= goal.required))) || !Number.isSafeInteger(unlocked) || unlocked < index || unlocked > campaign().length ||
             !Number.isSafeInteger(unlockedCount) || unlockedCount < 0 || unlockedCount > (campaign()[unlocked]?.goals.length ?? 0) ||
             !Number.isSafeInteger(data.announcedMilestone) || (data.announcedMilestone as number) < -1 || (data.announcedMilestone as number) > campaign().length) throw new Error("Invalid campaign save");
-        const state = new Progress(data.seed as number, { ...order }, { ...eraseOrder });
+        const restoreOrder = (entry: Order): Order => previousQuantities
+            ? { ...entry, edited: entry.required === 1000, required: freeplayRequirement(entry.id) } : { ...entry };
+        const state = new Progress(data.seed as number, restoreOrder(order), restoreOrder(eraseOrder));
         state.campaignIndex = index; state.campaignCounts = [...counts]; state.unlockedThrough = unlocked; state.unlockedCount = unlockedCount;
-        if (unlocked === index && unlockedCount < state.completedCount) throw new Error("Invalid campaign unlock progress");
+        state.freeplayBoosted = boosted === true;
+        if (!previousQuantities && unlocked === index && unlockedCount < state.completedCount) throw new Error("Invalid campaign unlock progress");
         state.announcedMilestone = data.announcedMilestone as number;
         const history = data.targetHistory as Record<Route, unknown> | undefined;
         for (const route of ["plain", "erase"] as const) {
             const keys = history?.[route];
             if (!Array.isArray(keys) || !keys.every(key => typeof key === "string" && Shape.parse(key).whole && Shape.parse(key).canonical === key)) throw new Error("Invalid MAM target history");
             for (const key of keys) state.targetHistory[route].add(key);
+        }
+        if (previousQuantities) {
+            // 已交足新数量的目标直接完成，旧档没有全图提速记录。
+            if (state.milestone) {
+                state.campaignCounts = state.milestone.goals.map((goal, i) => Math.min(counts[i]!, goal.required));
+                if (state.completedCount === state.milestone.goals.length) { state.campaignIndex++; state.resetCampaignCounts() }
+                state.recordUnlocks();
+            }
+            if (state.freeplay) {
+                if (state.order.delivered >= state.order.required) state.advanceRoute("plain");
+                if (state.eraseOrder.delivered >= state.eraseOrder.required) state.advanceRoute("erase");
+            }
         }
         return state;
     }
