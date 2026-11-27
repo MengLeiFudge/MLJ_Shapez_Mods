@@ -222,6 +222,8 @@ internal sealed class PerformanceRuntime : IDisposable
             if (!args.Contains(WorldLoadBatches.RestoreModelDisableArgument, StringComparer.Ordinal))
                 InstallPatch(WorldLoadBatches.InstallRestorePlacement, "存档建筑恢复");
             InstallPatch(TrainBlueprintConfiguration.Install, "蓝图车站默认配置修复");
+            if (!args.Contains(FastBeltCargo.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(FastBeltCargo.Install, "太空传送带堵塞时保留货物");
             if (!args.Contains(PlatformFootprintPreview.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(PlatformFootprintPreview.Install, "平台占地预览");
             if (!args.Contains(ClipboardBlueprintLoad.DisableArgument, StringComparer.Ordinal))
@@ -236,6 +238,8 @@ internal sealed class PerformanceRuntime : IDisposable
             }
             if (!args.Contains(SignalBuildingChanges.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(SignalBuildingChanges.Install, "信号网络建筑过滤");
+            if (!args.Contains(SignalTickLoop.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(SignalTickLoop.Install, "信号网络空循环清理");
             if (!args.Contains(NetworkBuildingObservers.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(NetworkBuildingObservers.Install, "信号与管网建筑通知预筛选");
             if (!args.Contains(SignalNetworkRemoval.DisableArgument, StringComparer.Ordinal))
@@ -254,6 +258,8 @@ internal sealed class PerformanceRuntime : IDisposable
                 InstallPatch(NetworkOccupancy.Install, "管网和传送带占地索引");
             if (!args.Contains(CullingIslandIndex.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(CullingIslandIndex.Install, "平台裁剪索引");
+            if (!args.Contains(FrustumBounds.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(FrustumBounds.Install, "完整视锥检测");
             if (!args.Contains(IslandBuildingRemoval.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(IslandBuildingRemoval.Install, "整平台拆除的区块建筑索引");
             if (!args.Contains(BuildingEditOverhead.DisableArgument, StringComparer.Ordinal))

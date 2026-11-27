@@ -20,6 +20,7 @@ internal sealed class RuntimeBenchmark
     private SimulationGraph? _graph;
     private DrawManager? _draw;
     private long _warmupStarted;
+    private readonly RuntimeBreakdown? _breakdown;
     private long _started;
     private long _lastFrame;
     private Ticks _initialSimulationTime;
@@ -38,6 +39,8 @@ internal sealed class RuntimeBenchmark
             prefix: new HarmonyMethod(patch, nameof(BeginDraw)), finalizer: new HarmonyMethod(patch, nameof(EndDraw)));
         harmony.Patch(AccessTools.DeclaredMethod(typeof(GameSessionOrchestrator), "FinalizeLogicUpdate", Type.EmptyTypes),
             prefix: new HarmonyMethod(patch, nameof(BeginLogic)), finalizer: new HarmonyMethod(patch, nameof(EndLogic)));
+        if (Array.IndexOf(Environment.GetCommandLineArgs(), RuntimeBreakdown.Argument) >= 0)
+            _breakdown = new RuntimeBreakdown(harmony);
     }
 
     internal bool Advance(GameSessionOrchestrator session)
@@ -63,6 +66,7 @@ internal sealed class RuntimeBenchmark
             _initialSimulationTime = _graph!.SimulationTime;
             _started = _lastFrame = now;
             _sampling = this;
+            _breakdown?.Start(session, _graph, _draw!);
             return false;
         }
 
@@ -72,6 +76,7 @@ internal sealed class RuntimeBenchmark
         if (seconds < SampleSeconds)
             return false;
         double simulationSeconds = (_graph!.SimulationTime - _initialSimulationTime).Value / (double)Ticks.TicksPerSecond;
+        _breakdown?.Report(_log, _frames.Count);
         Stop();
         _frames.Sort();
         int updates = Volatile.Read(ref _updates);
@@ -86,6 +91,7 @@ internal sealed class RuntimeBenchmark
 
     internal void Stop()
     {
+        _breakdown?.Stop();
         if (ReferenceEquals(_sampling, this))
             _sampling = null;
         _session = null;

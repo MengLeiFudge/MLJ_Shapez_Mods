@@ -1,6 +1,6 @@
 # Shapez 2 Performance
 
-减少 Shapez 2 读档、保存、拖动大型蓝图和批量建拆时的等待。蓝图库按需读取，大型平台蓝图移动时只画占地，密集电线和管网的建拆会合并处理。
+减少 Shapez 2 读档、保存、拖动大型蓝图和批量建拆时的等待，也减少大工厂运行时准备模拟图的开销。蓝图库按需读取，大型平台蓝图移动时只画占地，密集电线和管网的建拆会合并处理。
 
 适用版本为 Shapez 2 `1.2.0-rc3`。
 
@@ -28,6 +28,15 @@
 
 旧档加载、巨型蓝图粘贴、拖动、放置和导出汇总同一样本在不同轮次的记录。粘贴对照走原版同步入口，保存、密集电线和管网使用关闭对应优化的对照。文件系统、蓝图库规模、蓝图布局、镜头和垃圾回收都会影响耗时。
 
+持续运行另用 `v13` 存档副本（5,484 个平台、332,951 座建筑）对照。同一构建、同一镜头、1 倍速，预热 10 秒后采样 30 秒；两组只切换模拟簇快照优化。
+
+| 指标 | 原版快照 | 复用快照 |
+| --- | ---: | ---: |
+| FPS / 世界模拟 UPS | 34.90 / 34.87 | **45.23 / 45.23** |
+| 帧耗时 P95 | 63.37 毫秒 | **43.88 毫秒** |
+| 世界图准备均值 | 6.54 毫秒 | **1.34 毫秒** |
+| 预测图准备均值 | 5.73 毫秒 | **1.01 毫秒** |
+
 <details>
 <summary>其他对照与样本差异</summary>
 
@@ -43,6 +52,8 @@
 - **蓝图库**在打开目录时读取列表，选中蓝图后再读正文。v4 及更早格式先显示通用图标。较大的蓝图在后台解析，点选或粘贴后可按 Esc 取消等待。同一局重复粘贴上一份大型平台蓝图时会复用导入结果。
 - **平台蓝图**移动时只显示平台。近景停稳后，小蓝图显示全部建筑，大蓝图最多显示指针下的一座平台的建筑。平台标红可能表示平台摆不下，也可能表示内部有超层或未解锁的建筑。确认时按游戏的规则摆放可用部分。纯建筑蓝图沿用原版预览。
 - **建造和拆除**会合并部分模拟更新，包括密集电线、整段传送带和密集区块内的渲染注销。撤销和重做照常可用。旧蓝图里的火车卸货站或转运站缺少筛选配置时，使用该站的游戏默认值。
+- **工厂运行**时复用未变化的模拟簇列表。世界模拟和物品流动预测沿用原版的更新频率和电路处理。
+- **太空传送带**堵塞时保留已接收的货物，等下游空出来再送走。卸货站的解包频率和每次模拟时长沿用原版。
 - **保存**使用更快的压缩，存档可能略大。退出时会等已提交的保存写完。
 - **退出到桌面**时，模组会提前注销 Unity 的 Windows 辅助功能接口，避免窗口销毁时崩溃。此修复适用于已验证的 Windows 版 Unity 6000.3.19f1。
 
@@ -82,6 +93,7 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | --- | --- |
 | 手动保存、落盘、退出和重读 | `--mlj-perf-save-check`。只指定一个存档副本。退出后可按日志中的会话 ID 找到快照 |
 | 持续运行的帧率和模拟速度 | `--mlj-perf-runtime-benchmark`、`--mlj-perf-no-profile`。用一个存档副本，保持游戏窗口和存档镜头不动。游戏以 1 倍速预热 10 秒，再采样 30 秒。在日志搜索 `[runtime benchmark]` |
+| 细分持续运行耗时 | 在上一行的参数上再加 `--mlj-perf-runtime-details`。搜索 `[runtime details]`，查看世界图和预测图的准备、任务分发及等待，以及地图裁剪和各渲染层。工作线程合计会叠加并行时间，模拟渲染器耗时已计入所属地图层 |
 | 打开蓝图库并点选 | `--mlj-perf-blueprint-library="目录/样本.spz2bp"`。相对蓝图库根目录，样本小于 256 KiB |
 | 平台蓝图预览、放置和撤销 | `--mlj-perf-blueprint="D:\样本\平台蓝图.spz2bp"`。只指定一个沙盒副本，确保 `(80, 80, 0)` 附近有空地 |
 | Ctrl+V 到首个可用预览 | 在平台蓝图采样中加 `--mlj-perf-clipboard-preview` |
@@ -128,7 +140,9 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | 建筑事件和编辑时的建筑模型查找 | `--mlj-perf-original-map-building-models` |
 | 信号和管网端口、管网与传送带占地 | `--mlj-perf-original-signal-connector-index`、`--mlj-perf-original-fluid-connector-index`、`--mlj-perf-original-network-occupancy` |
 | 管网合批与单端口模拟 | `--mlj-perf-original-fluid-networks`、`--mlj-perf-original-fluid-tick-allocation` |
-| 模拟分簇、可见区块模拟准备 | `--mlj-perf-original-platform-cluster-split`、`--mlj-perf-original-cluster-update-snapshots` |
+| 模拟分簇、模拟更新的簇快照 | `--mlj-perf-original-platform-cluster-split`、`--mlj-perf-original-cluster-update-snapshots` |
+| 太空传送带堵塞处理 | `--mlj-perf-original-fast-belt-cargo` |
+| 信号网络更新末尾的空循环、完整视锥检测 | `--mlj-perf-original-signal-tick-loop`、`--mlj-perf-original-frustum-bounds` |
 | 模拟节点断开时的空闲端口登记 | `--mlj-perf-original-free-connector-registration` |
 | 信号和管网的建筑通知筛选 | `--mlj-perf-original-network-building-observers` |
 
