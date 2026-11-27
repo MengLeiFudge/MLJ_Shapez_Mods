@@ -202,6 +202,7 @@ internal sealed class PerformanceRuntime : IDisposable
             if (!args.Contains(SaveCompression.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(SaveCompression.Install, "存档快速压缩");
             InstallPatch(PendingSaveOnExit.Install, "退出时等待已提交的保存");
+            WindowsAccessibilityOnExit.Install(Logger);
             bool skipExitCollect = !args.Contains(SessionExitCollection.OriginalArgument, StringComparer.Ordinal);
             if (skipExitCollect || profile)
                 InstallPatch(harmony => SessionExitCollection.Install(harmony, skipExitCollect),
@@ -345,6 +346,7 @@ internal sealed class PerformanceRuntime : IDisposable
             BlueprintSelectionLoad.Cancel();
             ClipboardBlueprintLoad.Release();
             PendingSaveOnExit.Uninstall();
+            WindowsAccessibilityOnExit.Uninstall();
             _harmony.UnpatchSelf();
             _benchmark?.Dispose();
         }
