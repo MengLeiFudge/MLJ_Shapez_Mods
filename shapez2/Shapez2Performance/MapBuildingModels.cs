@@ -89,7 +89,7 @@ internal static class MapBuildingModels
         return true;
     }
 
-    private static bool HasOrigin(BuildingDefinition definition)
+    internal static bool HasOrigin(BuildingDefinition definition)
     {
         if (!ReferenceEquals(definition, _definition))
         {

@@ -49,7 +49,7 @@ internal static class IslandBuildingRemoval
             if (pair.Value >= MinimumChunkBuildings && chunks.TryGetValuesForKey(pair.Key, out _))
                 denseChunks.Add(pair.Key);
         if (denseChunks.Count != 0)
-            _removal = new Removal(chunks, denseChunks, rememberOrder: true);
+            _removal = new Removal(chunks, denseChunks);
     }
 
     private static void End(Removal? __state)
@@ -76,35 +76,38 @@ internal static class IslandBuildingRemoval
         if (_removal is not { } removal || !ReferenceEquals(removal.Chunks, chunks) ||
             !removal.Contains(chunk) || !chunks.TryGetValuesForKey(chunk, out var buildings))
             return chunks.RemoveValue(chunk, id);
-        if (!removal.Indices.TryGetValue(chunk, out var offsets))
+        if (!removal.Indices.TryGetValue(chunk, out var index))
         {
             if (buildings.Count < MinimumChunkBuildings)
                 return chunks.RemoveValue(chunk, id);
-            offsets = new Dictionary<BuildingId, int>(buildings.Count);
-            for (int i = 0; i < buildings.Count; i++)
-                offsets.Add(buildings[i], i);
-            removal.Indices.Add(chunk, offsets);
-            removal.RememberOrder(chunk, buildings);
+            index = new ChunkRemoval(buildings);
+            removal.Indices.Add(chunk, index);
         }
 
-        if (offsets.Count != buildings.Count || !offsets.TryGetValue(id, out int position) || buildings[position] != id)
+        var offsets = index.Offsets;
+        if (!index.Valid || offsets.Count != buildings.Count || !offsets.TryGetValue(id, out var entry) || buildings[entry.Current] != id)
         {
-            removal.Indices.Remove(chunk);
+            index.Valid = false;
             return chunks.RemoveValue(chunk, id);
         }
-        offsets.Remove(id);
         int last = buildings.Count - 1;
         if (last == 0)
         {
             removal.Indices.Remove(chunk);
             return chunks.RemoveKey(chunk);
         }
-        if (position != last)
+        if (entry.Current != last)
         {
             BuildingId moved = buildings[last];
-            buildings[position] = moved;
-            offsets[moved] = position;
+            if (!offsets.TryGetValue(moved, out var tail))
+            {
+                index.Valid = false;
+                return chunks.RemoveValue(chunk, id);
+            }
+            buildings[entry.Current] = moved;
+            offsets[moved] = (entry.Current, tail.Original);
         }
+        offsets.Remove(id);
         buildings.RemoveAt(last);
         return true;
     }
@@ -112,16 +115,13 @@ internal static class IslandBuildingRemoval
     private sealed class Removal
     {
         internal readonly ChunkBuildings Chunks;
-        internal readonly Dictionary<GlobalChunkCoordinate, Dictionary<BuildingId, int>> Indices = new();
+        internal readonly Dictionary<GlobalChunkCoordinate, ChunkRemoval> Indices = new();
         private readonly HashSet<GlobalChunkCoordinate> _islandChunks;
-        private readonly bool _rememberOrder;
-        private readonly Dictionary<GlobalChunkCoordinate, BuildingId[]> _originalOrders = new();
 
-        internal Removal(ChunkBuildings chunks, HashSet<GlobalChunkCoordinate> denseChunks, bool rememberOrder = false)
+        internal Removal(ChunkBuildings chunks, HashSet<GlobalChunkCoordinate> denseChunks)
         {
             Chunks = chunks;
             _islandChunks = denseChunks;
-            _rememberOrder = rememberOrder;
         }
 
         internal Removal(ChunkBuildings chunks, IslandInstance island) : this(chunks, new HashSet<GlobalChunkCoordinate>())
@@ -132,30 +132,30 @@ internal static class IslandBuildingRemoval
 
         internal bool Contains(GlobalChunkCoordinate chunk) => _islandChunks.Contains(chunk);
 
-        internal void RememberOrder(GlobalChunkCoordinate chunk, List<BuildingId> list)
-        {
-            if (_rememberOrder && !_originalOrders.ContainsKey(chunk))
-                _originalOrders.Add(chunk, list.ToArray());
-        }
-
         internal void RestoreOrder()
         {
-            foreach (var (chunk, original) in _originalOrders)
+            foreach (var (chunk, index) in Indices)
             {
-                if (!Chunks.TryGetValuesForKey(chunk, out var list))
+                if (!Chunks.TryGetValuesForKey(chunk, out var list) || list.Count < 2)
                     continue;
-                // Only touched chunks need a stable pass over their surviving buildings.
-                var remaining = new HashSet<BuildingId>(list);
-                var ordered = new List<BuildingId>(list.Count);
-                foreach (var id in original)
-                    if (remaining.Remove(id))
-                        ordered.Add(id);
-                foreach (var id in list)
-                    if (remaining.Contains(id))
-                        ordered.Add(id);
-                for (int i = 0; i < list.Count; i++)
+                // Empty chunks need no snapshot. Preserve the order of any survivors, including after a failed action.
+                var ordered = list.OrderBy(id => index.Offsets.TryGetValue(id, out var entry) ? entry.Original : int.MaxValue).ToArray();
+                for (int i = 0; i < ordered.Length; i++)
                     list[i] = ordered[i];
             }
+        }
+    }
+
+    private sealed class ChunkRemoval
+    {
+        internal readonly Dictionary<BuildingId, (int Current, int Original)> Offsets;
+        internal bool Valid = true;
+
+        internal ChunkRemoval(List<BuildingId> buildings)
+        {
+            Offsets = new(buildings.Count);
+            for (int i = 0; i < buildings.Count; i++)
+                Offsets.Add(buildings[i], (i, i));
         }
     }
 }

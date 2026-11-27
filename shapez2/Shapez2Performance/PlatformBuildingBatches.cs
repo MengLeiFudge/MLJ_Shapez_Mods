@@ -14,7 +14,10 @@ internal static class PlatformBuildingBatches
 {
     internal const string DisableArgument = "--mlj-perf-original-platform-batches";
     internal const string OriginalBuildingRestoreArgument = "--mlj-perf-original-building-restore";
-    private const int PlatformsPerBatch = 16;
+    private const int MinimumPlatforms = 16;
+    private const int DefaultBatchSize = 128;
+    private const string BenchmarkBatchArgument = "--mlj-perf-platform-batch=";
+    internal static int BatchSize { get; private set; } = MinimumPlatforms;
     [ThreadStatic] private static BuildingBatch? _active;
     [ThreadStatic] private static HashSet<SimulationNode>? _openNeighbors;
     private static Action<SimulationGraph, SimulationNode, HashSet<SimulationNode>> _findNeighbors = null!;
@@ -29,6 +32,14 @@ internal static class PlatformBuildingBatches
     internal static void Install(Harmony harmony)
     {
         _splitClusters = PlatformClusterSplit.Enabled;
+        string[] args = Environment.GetCommandLineArgs();
+        BatchSize = _splitClusters ? DefaultBatchSize : MinimumPlatforms;
+        if (_splitClusters && args.Any(arg => arg.StartsWith("--mlj-perf-save=", StringComparison.Ordinal)))
+        {
+            string? size = args.FirstOrDefault(arg => arg.StartsWith(BenchmarkBatchArgument, StringComparison.Ordinal));
+            if (size != null && int.TryParse(size.Substring(BenchmarkBatchArgument.Length), out int value) && value is 16 or 64 or 128)
+                BatchSize = value;
+        }
         Type action = typeof(ActionModifyIsland);
         MethodInfo place = AccessTools.DeclaredMethod(action, "ExecutePlace",
             new[] { typeof(IInteractionMode), typeof(List<ActionModifyIsland.DeletePayload>) })
@@ -40,7 +51,7 @@ internal static class PlatformBuildingBatches
             new[] { typeof(IInteractionMode), typeof(IReadOnlyList<PlaceBuildingPayload>), typeof(int).MakeByRefType() })
             ?? throw new MissingMethodException(action.FullName, "TryPlaceBuildings");
         harmony.Patch(child, prefix: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(BeginChild)));
-        _fastRestore = !Environment.GetCommandLineArgs().Contains(OriginalBuildingRestoreArgument, StringComparer.Ordinal);
+        _fastRestore = !args.Contains(OriginalBuildingRestoreArgument, StringComparer.Ordinal);
         if (_fastRestore)
         {
             MethodInfo state = AccessTools.DeclaredMethod(action, "PreparePlacePayloadWithIslandId")
@@ -70,7 +81,7 @@ internal static class PlatformBuildingBatches
     private static void Begin(ActionModifyIsland __instance, ActionModifyIsland.Payload ___Data, out BuildingBatch? __state)
     {
         __state = _active;
-        _active = ___Data.Delete.Count == 0 && ___Data.Place.Count >= PlatformsPerBatch
+        _active = ___Data.Delete.Count == 0 && ___Data.Place.Count >= MinimumPlatforms
             ? new BuildingBatch(__instance) : null;
     }
 
@@ -185,11 +196,17 @@ internal static class PlatformBuildingBatches
         private int _platforms;
         private readonly HashSet<SimulationNode> _neighbors = new();
 
-        internal BuildingBatch(ActionModifyIsland action) => Action = action;
+        private readonly int _batchSize;
+
+        internal BuildingBatch(ActionModifyIsland action)
+        {
+            Action = action;
+            _batchSize = action.Data.Place.Count >= BatchSize ? BatchSize : MinimumPlatforms;
+        }
 
         internal void BeginPlatform()
         {
-            if (_platforms == PlatformsPerBatch)
+            if (_platforms == _batchSize)
                 Flush();
             if (_platforms == 0)
                 _scope = ((IBunchEditor)Action.Map).StartBunchEdit();

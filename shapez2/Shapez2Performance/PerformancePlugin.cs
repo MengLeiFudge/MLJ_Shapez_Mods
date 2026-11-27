@@ -235,6 +235,8 @@ internal sealed class PerformanceRuntime : IDisposable
                 InstallPatch(IslandBuildingRemoval.Install, "整平台拆除的区块建筑索引");
             if (!args.Contains(BuildingEditOverhead.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(BuildingEditOverhead.Install, "建筑动画队列和放置条件");
+            if (!args.Contains(PlatformActionOverhead.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(PlatformActionOverhead.Install, "平台放置与拆除的撤销数据");
             if (!args.Contains(BuildingCountNotifications.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(BuildingCountNotifications.Install, "批量建筑计数通知");
             if (!args.Contains(FluidTickAllocation.DisableArgument, StringComparer.Ordinal))

@@ -313,17 +313,21 @@ internal static class BuildingEditOverhead
         {
             if (!__instance.Map.TryGetBuilding(in item.BuildingId, out var building))
                 throw new InvalidOperationException($"Could not find building {item.BuildingId} for deletion.");
-            byte[] state = EmptyStateBlob;
-            if (building.State.As<ISimulationState>() != null)
-            {
-                building.State.Sync(visitor);
-                state = ReadUndoData(stream);
-                stream.SetLength(0);
-            }
+            var state = SerializeUndoState(building, stream, visitor);
             entries.Add(new PlaceBuildingPayload(building, state, visitor.Version, forceAllowPlace: true));
         }
         __result = entries;
         return false;
+    }
+
+    internal static byte[] SerializeUndoState(BuildingModel building, MemoryStream stream, BinarySerializationVisitor visitor)
+    {
+        if (building.State.As<ISimulationState>() == null)
+            return EmptyStateBlob;
+        building.State.Sync(visitor);
+        var state = ReadUndoData(stream);
+        stream.SetLength(0);
+        return state;
     }
 
     private static bool RestoreNonEmptyState(BuildingModel __0, PlaceBuildingPayload __1) =>

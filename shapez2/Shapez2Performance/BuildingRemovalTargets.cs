@@ -67,8 +67,8 @@ internal sealed class BuildingRemovalTargets
     private void Scan()
     {
         var chunks = _countChunks ? new Dictionary<GlobalChunkCoordinate, int>() : null;
-        var belts = _trackBelts ? new HashSet<GlobalTileCoordinate>() : null;
-        var signals = _trackSignals ? new HashSet<SimulationStateContainer>() : null;
+        HashSet<GlobalTileCoordinate>? belts = null;
+        HashSet<SimulationStateContainer>? signals = null;
         foreach (var target in _action.Data.Delete)
         {
             if (!Map.TryGetBuilding(in target.BuildingId, out var building))
@@ -83,10 +83,10 @@ internal sealed class BuildingRemovalTargets
                 chunks.TryGetValue(chunk, out int count);
                 chunks[chunk] = count + 1;
             }
-            if (belts != null && building.State.Is<ConveyorSimulationState>())
-                belts.Add(building.Transform.Position);
-            if (signals != null && NetworkBuildingObservers.HasSignalJunction(in building))
-                signals.Add(building.State);
+            if (_trackBelts && building.State.Is<ConveyorSimulationState>())
+                (belts ??= new()).Add(building.Transform.Position);
+            if (_trackSignals && NetworkBuildingObservers.HasSignalJunction(in building))
+                (signals ??= new()).Add(building.State);
         }
         ChunkCounts = chunks;
         ConveyorPositions = belts;

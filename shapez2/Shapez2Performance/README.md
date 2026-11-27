@@ -51,6 +51,8 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 - `--mlj-perf-check-conveyor-delete` 核对跨平台传送带及撤销时的货物。`--mlj-perf-check-signal-delete` 核对断线、整拆和撤销。它与 `--mlj-perf-verify-blueprint-edits` 一起使用时，可测单平台纯十字电线样本的「选中相连建筑」。
 - `--mlj-perf-check-blueprint-codec` 核对平台蓝图与纯建筑蓝图的导出、重读，以及原版序列化器生成的 JSON 能否直接解析。
 - `--mlj-perf-check-bulk-building-delete` 测保留平台的建筑拆除与撤销。加 `--mlj-perf-check-partial-building-delete` 可核对保留建筑的顺序，并检查选区只移除已拆建筑。
+- `--mlj-perf-check-platform-delete` 配合 `--mlj-perf-verify-blueprint-edits` 核对整平台拆除后的选区和蓝图积分退款。
+- `[blueprint benchmark gc]` 记录各操作前后的回收次数和托管内存。`--mlj-perf-benchmark-collect` 在编辑计时前主动回收，单独记录回收耗时。`--mlj-perf-platform-batch=16`、`64` 或 `128` 可对照大蓝图的合批上限。
 - 手动对照时按网络结构挑样本，分别测大型连通网、许多小网、跨平台连接和局部拆除。纯建筑和平台蓝图也分别测。控制台命令 `debug.performance-chart` 可切换原版性能图。
 
 </details>
@@ -65,6 +67,7 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | 蓝图库、剪贴板导入、平台预览 | `--mlj-perf-original-blueprint-library`、`--mlj-perf-original-clipboard-paste`、`--mlj-perf-original-platform-preview` |
 | 存档 ZIP 压缩、解压和缓冲 | `--mlj-perf-original-save-compression`、`--mlj-perf-original-save-archive-buffers` |
 | 平台建筑合批、拆除及渲染缓存 | `--mlj-perf-original-platform-batches`、`--mlj-perf-original-blueprint-removal`、`--mlj-perf-original-platform-render-cache` |
+| 平台放置和拆除的撤销数据、整拆时的选区 | `--mlj-perf-original-platform-action-overhead` |
 | 传送带批量建造和整条拆除 | `--mlj-perf-original-conveyor-placement`、`--mlj-perf-original-conveyor-removal` |
 | 密集区块的模拟和预测渲染、建筑动画注销 | `--mlj-perf-original-render-removal` |
 | 信号线路更新、放置、拆除、选中相连建筑 | `--mlj-perf-original-signal-building-changes`、`--mlj-perf-original-signal-network-placement`、`--mlj-perf-original-signal-network-removal`、`--mlj-perf-original-signal-network-tiles` |
@@ -97,7 +100,7 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | 沙盒进档。蓝图库改为按需读取 | 首次游戏更新 **19.81–19.95 → 2.57–2.73 秒** |
 | 旧档 `v215`。415 个平台、296,902 座建筑 | 首次游戏更新原版 **20.37–20.76 秒**，启用模组约 **14–15 秒**。两种保存快照均通过重读 |
 | 同一旧档保存 | 手动落盘 **1.43–1.81 秒**，同步保存 **0.95–1.22 秒** |
-| 7,735 个平台、439,539 座建筑的蓝图 | 关闭阶段采样的一轮完整回放中，放置 **13.87 秒**，只拆建筑 **7.04 秒**，整平台拆除 **8.54 秒** |
+| 7,735 个平台、439,539 座建筑的蓝图 | 两组均在计时前主动回收。放置 **13.24 → 10.93 秒**，重做 **11.64 → 10.09 秒**，主动整拆 **6.75 → 6.63 秒** |
 | 同一大蓝图首次粘贴 | 首个可用预览由 **2.79 秒**降至 **0.98 秒**。其中后台读取由 **1.99 秒**降至 **0.37 秒**，主线程生成由 **0.43 秒**降至 **0.24 秒** |
 | 同一大蓝图导出 | 由上一轮 **3.64 秒**降至 **0.56 秒**，通过原版解码和重读校验 |
 | 同一大蓝图的近景移动 | 原版最长一帧 **2.03 秒**，占地预览三轮峰值 **30–39 毫秒** |
