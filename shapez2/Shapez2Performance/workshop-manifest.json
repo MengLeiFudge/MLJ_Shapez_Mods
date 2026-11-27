@@ -1,6 +1,6 @@
 {
   "Title": "Shapez 2 Performance",
-  "Description": "Performance optimizations for large factories, blueprints and saves. Most optimizations target Shapez 2 1.2.0-rc3. Subscribe to HarmonyX and its required items before starting the game.",
+  "Description": "Reduces waits when loading and saving, moving large blueprints, and building or removing networks. On Shapez 2 1.2.0-rc3, placing a 439,539-building blueprint went from 142 s to about 11 s. Removing 8,748 wires went from 65 s to about 95 ms. Subscribe to HarmonyX and its required items before starting the game.",
   "Author": "MengLei",
   "GameVersionSupportRange": "=1.2.0",
   "AffectsSaveGames": false,

@@ -22,6 +22,8 @@ internal enum Stage
     FindConnectableNodes, RecomputeClusterOrder,
     ImportLibraryBlueprint, ParseBlueprintContent, ResolveBlueprintDefinitions,
     SaveCurrent, SerializeSave, SerializeMap, SaveSimulationUpdate, WriteSaveArchive,
+    QuitCallback, PrepareForShutdown, DisposeSession, DisposeGraph, DisposeMap,
+    DisposeDraw, DisposeExpiringResources, AnalyticsQuit, DisposeSessionGc,
     RemoveMapIsland, RemoveMapBuilding, RemoveLayoutBuilding, NotifyRemovedBuilding,
     UnregisterBuildingSimulation, RemoveSimulationNode, SyncEntityState,
     AddMapBuilding, ValidateBuildingAction, RestoreBuildingActionState,
@@ -48,16 +50,19 @@ internal static class TimingProbe
         if (!Stages.TryGetValue(__originalMethod, out Stage stage))
             return;
 
-        if (_active != null)
-        {
-            __state = new Sample(stage, isRoot: false);
-        }
-        else if (stage is Stage.ReadFile or Stage.InitWorld or Stage.InitHud or Stage.SaveCurrent or Stage.WriteSaveArchive)
+        if (_active == null && stage is Stage.ReadFile or Stage.InitWorld or Stage.InitHud or Stage.SaveCurrent or Stage.WriteSaveArchive
+            or Stage.QuitCallback or Stage.PrepareForShutdown or Stage.DisposeSession or Stage.AnalyticsQuit)
         {
             _active = new Report();
             __state = new Sample(stage, isRoot: true);
         }
+        else
+        {
+            __state = StartStage(stage);
+        }
     }
+
+    internal static Sample StartStage(Stage stage) => _active == null ? default : new Sample(stage, isRoot: false);
 
     internal static void StartTick(object __instance, out Sample __state)
     {
@@ -97,6 +102,8 @@ internal static class TimingProbe
             return;
 
         WriteReport(report, __state.Stage, __exception);
+        if (__state.Stage == Stage.QuitCallback)
+            ExitTiming.Mark("QuitCallback 结束");
         Array.Clear(report.Measurements, 0, report.Measurements.Length);
         report.Label = null;
     }
