@@ -25,35 +25,30 @@ import image22 from './hyperIn.png';
 import image23 from './hyperOut.png';
 import image24 from './target1.png';
 import image25 from './target2.png';
-import image26 from './analyzePiece.png';
-import image27 from './analyzeColor.png';
-import image28 from './analyzeSeam.png';
-import image29 from './simulateRotate.png';
-import image30 from './simulatePaint.png';
-import image31 from './simulateTemplateCut.png';
-import image32 from './simulateTemplateErase.png';
-import image33 from './simulateSeamCut.png';
-import image34 from './simulateSeamErase.png';
-import image35 from './nand.png';
-import image36 from './nor.png';
-import image37 from './xnor.png';
-import image38 from './simulateTrimLeft.png';
-import image39 from './simulateTrimRight.png';
-import image40 from './maskColor.png';
-import image41 from './maskPiece.png';
-import image42 from './maskSeams.png';
-import image43 from './maskAnd.png';
-import image44 from './maskOr.png';
-import image45 from './maskNot.png';
-import image46 from './makeSeams.png';
-import image47 from './safeSeams.png';
-import image48 from './compareGreater.png';
-import image49 from './compareLess.png';
-import image50 from './tunnel1.png';
-import image51 from './tunnel2.png';
-import image52 from './makeTrimLeft.png';
-import image53 from './makeTrimRight.png';
-import image54 from './restoreCorners.png';
+import image26 from './simulateRotateCW.png';
+import image27 from './simulateRotateCCW.png';
+import image28 from './simulatePaint.png';
+import image29 from './simulateTemplateCut.png';
+import image30 from './simulateTemplateErase.png';
+import image31 from './nand.png';
+import image32 from './nor.png';
+import image33 from './xnor.png';
+import image34 from './maskColor.png';
+import image35 from './maskPiece.png';
+import image36 from './maskSeams.png';
+import image37 from './maskAnd.png';
+import image38 from './maskOr.png';
+import image39 from './maskNot.png';
+import image40 from './makeSeams.png';
+import image41 from './safeSeams.png';
+import image42 from './maskContains.png';
+import image43 from './compareGreater.png';
+import image44 from './compareLess.png';
+import image45 from './tunnel1.png';
+import image46 from './tunnel2.png';
+import image47 from './makeTrimLeft.png';
+import image48 from './makeTrimRight.png';
+import image49 from './geometryTemplate.png';
 export const USAGE_IMAGES: Readonly<Record<string, string>> = {
     seamCut: image0,
     seamErase: image1,
@@ -81,33 +76,28 @@ export const USAGE_IMAGES: Readonly<Record<string, string>> = {
     hyperOut: image23,
     target1: image24,
     target2: image25,
-    analyzePiece: image26,
-    analyzeColor: image27,
-    analyzeSeam: image28,
-    simulateRotate: image29,
-    simulatePaint: image30,
-    simulateTemplateCut: image31,
-    simulateTemplateErase: image32,
-    simulateSeamCut: image33,
-    simulateSeamErase: image34,
-    nand: image35,
-    nor: image36,
-    xnor: image37,
-    simulateTrimLeft: image38,
-    simulateTrimRight: image39,
-    maskColor: image40,
-    maskPiece: image41,
-    maskSeams: image42,
-    maskAnd: image43,
-    maskOr: image44,
-    maskNot: image45,
-    makeSeams: image46,
-    safeSeams: image47,
-    compareGreater: image48,
-    compareLess: image49,
-    tunnel1: image50,
-    tunnel2: image51,
-    makeTrimLeft: image52,
-    makeTrimRight: image53,
-    restoreCorners: image54,
+    simulateRotateCW: image26,
+    simulateRotateCCW: image27,
+    simulatePaint: image28,
+    simulateTemplateCut: image29,
+    simulateTemplateErase: image30,
+    nand: image31,
+    nor: image32,
+    xnor: image33,
+    maskColor: image34,
+    maskPiece: image35,
+    maskSeams: image36,
+    maskAnd: image37,
+    maskOr: image38,
+    maskNot: image39,
+    makeSeams: image40,
+    safeSeams: image41,
+    maskContains: image42,
+    compareGreater: image43,
+    compareLess: image44,
+    tunnel1: image45,
+    tunnel2: image46,
+    makeTrimLeft: image47,
+    makeTrimRight: image48,
+    geometryTemplate: image49,
 };

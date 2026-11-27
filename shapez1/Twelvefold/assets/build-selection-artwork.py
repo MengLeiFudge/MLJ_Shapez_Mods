@@ -21,6 +21,7 @@ TOOLS = {
     'safeSeams': ('virtual_processor-painter', (48, 62, 97, 108), (35, 85), 'safe'),
     'compareGreater': ('comparator', (49, 83, 97, 120), (35, 102), '>'),
     'compareLess': ('comparator', (49, 83, 97, 120), (35, 102), '<'),
+    'maskContains': ('comparator', (48, 83, 96, 120), (35, 102), '⊇'),
 }
 SELECTED = set(sys.argv[2:]) or set(TOOLS)
 if not SELECTED <= TOOLS.keys():

@@ -1,4 +1,4 @@
-"""选区切角与补角器复用原版虚拟染色机身，只替换中央功能符号。"""
+"""选区切角与片型模板复用原版虚拟染色机身，只替换中央功能符号。"""
 from math import sin, cos, pi
 from pathlib import Path
 from PIL import Image, ImageDraw
@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw
 ASSETS = Path(__file__).resolve().parent
 OUTPUT = ASSETS / 'twelvefold'
 SCALE = 4
-NODES = {'makeTrimLeft': 'left', 'makeTrimRight': 'right', 'restoreCorners': 'restore'}
+NODES = {'makeTrimLeft': 'left', 'makeTrimRight': 'right', 'geometryTemplate': 'template'}
 
 
 def glyph(size, mode, blueprint=False, background=(0, 0, 0, 0)):
@@ -23,14 +23,16 @@ def glyph(size, mode, blueprint=False, background=(0, 0, 0, 0)):
     apex = point(0, 96)
     arc = [point(96 * sin(i * pi / 180), 96 - 96 * cos(i * pi / 180)) for i in range(31)]
     outline = [apex, *arc, apex]
-    draw.polygon(outline, fill=fill if mode == 'restore' else light)
+    draw.polygon(outline, fill=light)
     if mode in ('left', 'right'):
         endpoints = [point(0, 48), arc[-1]] if mode == 'left' else [arc[0], point(24, 96 - 48 * cos(pi / 6))]
         draw.polygon([apex, *endpoints], fill=fill)
         draw.line(endpoints, fill=ink, width=width)
     else:
-        draw.line([point(57, 67), point(79, 67)], fill=ink, width=width)
-        draw.line([point(68, 56), point(68, 78)], fill=ink, width=width)
+        # 原片型图案旁用选区中的有色角和无色角表示筛选。
+        draw.polygon([apex, point(0, 48), point(24, 96 - 48 * cos(pi / 6))], fill=fill)
+        for y, color in [(31, fill), (63, light)]:
+            draw.rounded_rectangle([point(57, y), point(79, y + 22)], radius=4 * scale, fill=color, outline=ink, width=width)
     draw.line(outline, fill=ink, width=width, joint='curve')
     return image.resize(size, Image.Resampling.LANCZOS)
 

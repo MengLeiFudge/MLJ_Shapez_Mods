@@ -27,20 +27,14 @@ export const LOGISTICS: readonly LogisticsSpec[] = [
 export const NODES: readonly NodeSpec[] = [
     { kind: "target1", inputs: [], outputs: ["shape"], label: "R" },
     { kind: "target2", inputs: [], outputs: ["shape"], label: "RⅡ" },
-    { kind: "analyzePiece", inputs: ["shape"], outputs: ["shape"], label: "◇" },
-    { kind: "analyzeColor", inputs: ["shape"], outputs: ["color"], label: "●" },
-    { kind: "analyzeSeam", inputs: ["shape"], outputs: ["boolean"], label: "│" },
-    { kind: "simulateRotate", inputs: ["shape"], outputs: ["shape"], label: "↷" },
+    { kind: "simulateRotateCW", inputs: ["shape"], outputs: ["shape"], label: "+30°" },
+    { kind: "simulateRotateCCW", inputs: ["shape"], outputs: ["shape"], label: "−30°" },
     { kind: "simulatePaint", inputs: ["shape", "color"], outputs: ["shape"], label: "RGB" },
     { kind: "simulateTemplateCut", inputs: ["shape", "template"], outputs: ["shape"], label: "Q+│" },
     { kind: "simulateTemplateErase", inputs: ["shape", "template"], outputs: ["shape"], label: "│−◇" },
-    { kind: "simulateSeamCut", inputs: ["shape"], outputs: ["shape"], label: "│+" },
-    { kind: "simulateSeamErase", inputs: ["shape"], outputs: ["shape"], label: "│−" },
     { kind: "nand", inputs: ["boolean", "boolean"], outputs: ["boolean"], label: "NAND" },
     { kind: "nor", inputs: ["boolean", "boolean"], outputs: ["boolean"], label: "NOR" },
     { kind: "xnor", inputs: ["boolean", "boolean"], outputs: ["boolean"], label: "XNOR" },
-    { kind: "simulateTrimLeft", inputs: ["shape"], outputs: ["shape"], label: "◩ L" },
-    { kind: "simulateTrimRight", inputs: ["shape"], outputs: ["shape"], label: "R ◪" },
     { kind: "maskColor", inputs: ["shape", "color"], outputs: ["shape"], label: "●" },
     { kind: "maskPiece", inputs: ["shape", "shape"], outputs: ["shape"], label: "◇" },
     { kind: "maskSeams", inputs: ["shape"], outputs: ["shape"], label: "│" },
@@ -51,14 +45,15 @@ export const NODES: readonly NodeSpec[] = [
     { kind: "safeSeams", inputs: ["shape", "shape"], outputs: ["shape"], label: "≤8" },
     { kind: "makeTrimLeft", inputs: ["shape", "shape"], outputs: ["shape"], label: "◇◩L" },
     { kind: "makeTrimRight", inputs: ["shape", "shape"], outputs: ["shape"], label: "R◪◇" },
-    { kind: "restoreCorners", inputs: ["shape", "shape"], outputs: ["shape"], label: "◇→E" },
+    { kind: "geometryTemplate", inputs: ["shape", "shape"], outputs: ["shape"], label: "◇" },
+    { kind: "maskContains", inputs: ["shape", "shape"], outputs: ["boolean"], label: "⊇" },
     { kind: "compareGreater", inputs: ["quantity", "quantity"], outputs: ["boolean"], label: ">" },
     { kind: "compareLess", inputs: ["quantity", "quantity"], outputs: ["boolean"], label: "<" },
 ];
 
-const COMPACT_NODES = ["maskColor", "maskAnd", "maskOr", "makeSeams", "safeSeams", "makeTrimLeft", "makeTrimRight", "restoreCorners"];
+const COMPACT_NODES = ["maskColor", "maskAnd", "maskOr", "makeSeams", "safeSeams", "makeTrimLeft", "makeTrimRight", "geometryTemplate"];
 const labels: Record<string, string> = { templateCut: "Q+│", templateErase: "│−◇", seamCut: "│+", seamErase: "│−", trimLeft: "◩ L", trimRight: "R ◪", rotate: "+30°", rotateCCW: "−30°", rotate2: "+60°", rotateMinus2: "−60°", rotate3: "+90°", rotateMinus3: "−90°", rotate4: "+120°", rotateMinus4: "−120°", rotate5: "+150°", rotateMinus5: "−150°", rotate6: "180°", paint: "8" };
-const OPPOSITE_IDS: Record<string, string> = { trimLeft: "trimRight", trimRight: "trimLeft", simulateTrimLeft: "simulateTrimRight", simulateTrimRight: "simulateTrimLeft", makeTrimLeft: "makeTrimRight", makeTrimRight: "makeTrimLeft", compareGreater: "compareLess", compareLess: "compareGreater", rotate: "rotateCCW", rotateCCW: "rotate", rotate2: "rotateMinus2", rotateMinus2: "rotate2", rotate3: "rotateMinus3", rotateMinus3: "rotate3", rotate4: "rotateMinus4", rotateMinus4: "rotate4", rotate5: "rotateMinus5", rotateMinus5: "rotate5" };
+const OPPOSITE_IDS: Record<string, string> = { trimLeft: "trimRight", trimRight: "trimLeft", simulateRotateCW: "simulateRotateCCW", simulateRotateCCW: "simulateRotateCW", makeTrimLeft: "makeTrimRight", makeTrimRight: "makeTrimLeft", compareGreater: "compareLess", compareLess: "compareGreater", rotate: "rotateCCW", rotateCCW: "rotate", rotate2: "rotateMinus2", rotateMinus2: "rotate2", rotate3: "rotateMinus3", rotateMinus3: "rotate3", rotate4: "rotateMinus4", rotateMinus4: "rotate4", rotate5: "rotateMinus5", rotateMinus5: "rotate5" };
 /** 每个数字键固定选择首项，其余项使用原版的切换变体按键。 */
 export interface ToolbarGroup { digit: number; buildings: readonly string[] }
 export const CLASSIC_GROUPS: Record<"regular" | "wires", readonly ToolbarGroup[]> = {
@@ -79,11 +74,12 @@ export const CLASSIC_GROUPS: Record<"regular" | "wires", readonly ToolbarGroup[]
         { digit: 2, buildings: ["wireTunnel", "wireTunnelStraight", "wireTunnelCorner"] },
         { digit: 3, buildings: ["nativeConstant", "target1", "target2"] },
         { digit: 4, buildings: ["nativeAnd", "nand", "nativeOr", "nor", "nativeNot", "nativeXor", "xnor"] },
-        { digit: 5, buildings: ["simulateRotate", "simulateSeamCut", "simulateSeamErase", "simulateTrimLeft", "simulateTrimRight", "simulatePaint", "simulateTemplateCut", "simulateTemplateErase"] },
-        { digit: 6, buildings: ["analyzePiece", "analyzeColor", "analyzeSeam", "maskColor", "maskPiece", "maskSeams"] },
-        { digit: 7, buildings: ["maskAnd", "maskOr", "maskNot", "makeSeams", "safeSeams", "makeTrimLeft", "makeTrimRight", "restoreCorners"] },
-        { digit: 8, buildings: ["nativeCompare", "compareGreater", "compareLess"] },
+        { digit: 5, buildings: ["maskAnd", "maskOr", "maskNot"] },
+        { digit: 6, buildings: ["maskColor", "maskPiece", "maskSeams", "safeSeams"] },
+        { digit: 7, buildings: ["geometryTemplate", "makeSeams", "makeTrimLeft", "makeTrimRight"] },
+        { digit: 8, buildings: ["nativeCompare", "maskContains", "compareGreater", "compareLess"] },
         { digit: 9, buildings: ["nativeTransistor"] },
+        { digit: 0, buildings: ["simulateRotateCW", "simulateRotateCCW", "simulatePaint", "simulateTemplateCut", "simulateTemplateErase"] },
     ],
 };
 export const SHARED_TOOLS = ["storage", "reader", "lever", "nativeFilter", "nativeDisplay", "itemProducer"] as const;
@@ -119,7 +115,7 @@ export const BUILDINGS: readonly BuildingEntry[] = [
     ...MACHINES.map(machine),
     ...LOGISTICS.map(spec => ({ id: spec.kind, metaId: `tf_logistics_${spec.kind}`, variant: "default", kind: "logistics" as const, logistics: spec, layer: "regular" as const, key: `machine.${spec.kind}`, tip: `tip.${spec.kind}`, label: spec.label, width: 1, height: spec.height ?? 1, inputs: spec.inputs, outputs: spec.outputs, signals: spec.signal ? [port("template", "left")] : [] })),
     ...NODES.map(spec => {
-        const gate = ["nand", "nor", "xnor", "maskAnd", "maskOr", "compareGreater", "compareLess"].includes(spec.kind);
+        const gate = ["nand", "nor", "xnor", "maskAnd", "maskOr", "maskContains", "compareGreater", "compareLess"].includes(spec.kind);
         const sideInput = spec.inputs.length === 2 && !gate;
         return { id: spec.kind, metaId: `tf_node_${spec.kind}${COMPACT_NODES.includes(spec.kind) ? "_compact" : ""}`, variant: "default", kind: "circuit" as const, node: spec, layer: "wires" as const, key: `node.${spec.kind}`,
             tip: `tip.${spec.kind}`, label: spec.label,

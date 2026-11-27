@@ -1442,13 +1442,13 @@
     }
   },
   {
-    "id": "analyzePiece",
+    "id": "simulateRotateCW",
     "columns": 5,
     "rows": 5,
     "layer": "wires",
     "placements": [
       {
-        "building": "analyzePiece",
+        "building": "simulateRotateCW",
         "cell": "C3"
       },
       {
@@ -1459,7 +1459,7 @@
         "building": "nativeConstant",
         "cell": "C5",
         "rotation": 0,
-        "signal": "EragdbnwEragdbnwEragdbnw"
+        "signal": "EragdbnwEueueueueueueueu"
       },
       {
         "building": "wire",
@@ -1484,13 +1484,13 @@
     }
   },
   {
-    "id": "analyzeColor",
+    "id": "simulateRotateCCW",
     "columns": 5,
     "rows": 5,
     "layer": "wires",
     "placements": [
       {
-        "building": "analyzeColor",
+        "building": "simulateRotateCCW",
         "cell": "C3"
       },
       {
@@ -1501,91 +1501,7 @@
         "building": "nativeConstant",
         "cell": "C5",
         "rotation": 0,
-        "signal": "EragdbnwEragdbnwEragdbnw"
-      },
-      {
-        "building": "wire",
-        "cell": "C2"
-      },
-      {
-        "building": "nativeDisplay",
-        "cell": "C1"
-      },
-      {
-        "building": "nativeDisplay",
-        "cell": "B4",
-        "rotation": 270
-      }
-    ],
-    "feeds": [],
-    "seconds": 1.8,
-    "view": {
-      "x": -1,
-      "y": -0.5,
-      "size": 6
-    }
-  },
-  {
-    "id": "analyzeSeam",
-    "columns": 5,
-    "rows": 5,
-    "layer": "wires",
-    "placements": [
-      {
-        "building": "analyzeSeam",
-        "cell": "C3"
-      },
-      {
-        "building": "wire",
-        "cell": "C4"
-      },
-      {
-        "building": "nativeConstant",
-        "cell": "C5",
-        "rotation": 0,
-        "signal": "EragdbnwEragdbnwEragdbnw"
-      },
-      {
-        "building": "wire",
-        "cell": "C2"
-      },
-      {
-        "building": "nativeDisplay",
-        "cell": "C1"
-      },
-      {
-        "building": "nativeDisplay",
-        "cell": "B4",
-        "rotation": 270
-      }
-    ],
-    "feeds": [],
-    "seconds": 1.8,
-    "view": {
-      "x": -1,
-      "y": -0.5,
-      "size": 6
-    }
-  },
-  {
-    "id": "simulateRotate",
-    "columns": 5,
-    "rows": 5,
-    "layer": "wires",
-    "placements": [
-      {
-        "building": "simulateRotate",
-        "cell": "C3"
-      },
-      {
-        "building": "wire",
-        "cell": "C4"
-      },
-      {
-        "building": "nativeConstant",
-        "cell": "C5",
-        "rotation": 0,
-        "signal": "seamed"
+        "signal": "EragdbnwEueueueueueueueu"
       },
       {
         "building": "wire",
@@ -1781,90 +1697,6 @@
     }
   },
   {
-    "id": "simulateSeamCut",
-    "columns": 5,
-    "rows": 5,
-    "layer": "wires",
-    "placements": [
-      {
-        "building": "simulateSeamCut",
-        "cell": "C3"
-      },
-      {
-        "building": "wire",
-        "cell": "C4"
-      },
-      {
-        "building": "nativeConstant",
-        "cell": "C5",
-        "rotation": 0,
-        "signal": "raw"
-      },
-      {
-        "building": "wire",
-        "cell": "C2"
-      },
-      {
-        "building": "nativeDisplay",
-        "cell": "C1"
-      },
-      {
-        "building": "nativeDisplay",
-        "cell": "B4",
-        "rotation": 270
-      }
-    ],
-    "feeds": [],
-    "seconds": 1.8,
-    "view": {
-      "x": -1,
-      "y": -0.5,
-      "size": 6
-    }
-  },
-  {
-    "id": "simulateSeamErase",
-    "columns": 5,
-    "rows": 5,
-    "layer": "wires",
-    "placements": [
-      {
-        "building": "simulateSeamErase",
-        "cell": "C3"
-      },
-      {
-        "building": "wire",
-        "cell": "C4"
-      },
-      {
-        "building": "nativeConstant",
-        "cell": "C5",
-        "rotation": 0,
-        "signal": "Erererererererererererer"
-      },
-      {
-        "building": "wire",
-        "cell": "C2"
-      },
-      {
-        "building": "nativeDisplay",
-        "cell": "C1"
-      },
-      {
-        "building": "nativeDisplay",
-        "cell": "B4",
-        "rotation": 270
-      }
-    ],
-    "feeds": [],
-    "seconds": 1.8,
-    "view": {
-      "x": -1,
-      "y": -0.5,
-      "size": 6
-    }
-  },
-  {
     "id": "nand",
     "columns": 5,
     "rows": 5,
@@ -2032,90 +1864,6 @@
     "view": {
       "x": -0.5,
       "y": -1,
-      "size": 6
-    }
-  },
-  {
-    "id": "simulateTrimLeft",
-    "columns": 5,
-    "rows": 5,
-    "layer": "wires",
-    "placements": [
-      {
-        "building": "simulateTrimLeft",
-        "cell": "C3"
-      },
-      {
-        "building": "wire",
-        "cell": "C4"
-      },
-      {
-        "building": "nativeConstant",
-        "cell": "C5",
-        "rotation": 0,
-        "signal": "seamed"
-      },
-      {
-        "building": "wire",
-        "cell": "C2"
-      },
-      {
-        "building": "nativeDisplay",
-        "cell": "C1"
-      },
-      {
-        "building": "nativeDisplay",
-        "cell": "B4",
-        "rotation": 270
-      }
-    ],
-    "feeds": [],
-    "seconds": 1.8,
-    "view": {
-      "x": -1,
-      "y": -0.5,
-      "size": 6
-    }
-  },
-  {
-    "id": "simulateTrimRight",
-    "columns": 5,
-    "rows": 5,
-    "layer": "wires",
-    "placements": [
-      {
-        "building": "simulateTrimRight",
-        "cell": "C3"
-      },
-      {
-        "building": "wire",
-        "cell": "C4"
-      },
-      {
-        "building": "nativeConstant",
-        "cell": "C5",
-        "rotation": 0,
-        "signal": "seamed"
-      },
-      {
-        "building": "wire",
-        "cell": "C2"
-      },
-      {
-        "building": "nativeDisplay",
-        "cell": "C1"
-      },
-      {
-        "building": "nativeDisplay",
-        "cell": "B4",
-        "rotation": 270
-      }
-    ],
-    "feeds": [],
-    "seconds": 1.8,
-    "view": {
-      "x": -1,
-      "y": -0.5,
       "size": 6
     }
   },
@@ -2546,6 +2294,63 @@
     }
   },
   {
+    "id": "maskContains",
+    "columns": 5,
+    "rows": 5,
+    "layer": "wires",
+    "placements": [
+      {
+        "building": "maskContains",
+        "cell": "C3"
+      },
+      {
+        "building": "wire",
+        "cell": "B3"
+      },
+      {
+        "building": "nativeConstant",
+        "cell": "A3",
+        "rotation": 90,
+        "signal": "EragdbnwEueueueueueueueu"
+      },
+      {
+        "building": "wire",
+        "cell": "D3"
+      },
+      {
+        "building": "nativeConstant",
+        "cell": "E3",
+        "rotation": 270,
+        "signal": "eueweueweueueueueueueueu"
+      },
+      {
+        "building": "wire",
+        "cell": "C2"
+      },
+      {
+        "building": "nativeDisplay",
+        "cell": "C1"
+      },
+      {
+        "building": "nativeDisplay",
+        "cell": "B4",
+        "rotation": 180
+      },
+      {
+        "building": "nativeDisplay",
+        "cell": "D4",
+        "rotation": 180
+      }
+    ],
+    "feeds": [],
+    "seconds": 1.8,
+    "view": {
+      "x": -0.5,
+      "y": -1,
+      "size": 6
+    }
+  },
+  {
     "id": "compareGreater",
     "columns": 5,
     "rows": 5,
@@ -2858,13 +2663,13 @@
     }
   },
   {
-    "id": "restoreCorners",
+    "id": "geometryTemplate",
     "columns": 5,
     "rows": 5,
     "layer": "wires",
     "placements": [
       {
-        "building": "restoreCorners",
+        "building": "geometryTemplate",
         "cell": "C3"
       },
       {
@@ -2875,7 +2680,7 @@
         "building": "nativeConstant",
         "cell": "C5",
         "rotation": 0,
-        "signal": "EragdbnwEragdbnwEragdbnw"
+        "signal": "EragdbnwEueueueueueueueu"
       },
       {
         "building": "wire",
@@ -2885,7 +2690,7 @@
         "building": "nativeConstant",
         "cell": "E3",
         "rotation": 270,
-        "signal": "eueweueweueweueweueweuew"
+        "signal": "eueweueweueueueueueueueu"
       },
       {
         "building": "wire",

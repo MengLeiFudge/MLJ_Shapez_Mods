@@ -1,6 +1,6 @@
-"""沿用既有旋转器的原版素材和角标样式，补齐 ±120°、±150° 图片。"""
+"""沿用原版旋转机身，添加实体角标及两台定角虚拟旋转机。"""
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 ASSETS = Path(__file__).resolve().parent
 SCALE = 4
@@ -18,3 +18,14 @@ for name, steps in VARIANTS:
             fill=(46, 145, 192, 255) if suffix else (100, 102, 110, 255),
         )
         image.resize((192, 192), Image.Resampling.LANCZOS).save(ASSETS / 'twelvefold' / (name + suffix + '.png'))
+
+
+for name, ccw in [('simulateRotateCW', False), ('simulateRotateCCW', True)]:
+    for suffix in ['', '-blueprint']:
+        with Image.open(ASSETS / 'vanilla' / f'virtual_processor-rotater{suffix}.png') as original:
+            image = original.convert('RGBA')
+        # 只反转圆形箭头，上下信号口及指示灯沿用原版。
+        if ccw:
+            box = (54, 84, 90, 119)
+            image.paste(ImageOps.mirror(image.crop(box)), box[:2])
+        image.save(ASSETS / 'twelvefold' / f'{name}{suffix}.png')

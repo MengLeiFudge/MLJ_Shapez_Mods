@@ -68,7 +68,11 @@ function ordinary(entry: BuildingEntry): Scene {
     entry.outputs.forEach((port, index) => connect(scene, port, 2, 2, true, index));
     signals(scene, entry, 2, 2);
     if (entry.id === 'seamCut') scene.feeds[0]!.item = 'raw';
-    if (entry.id === 'simulateSeamCut') scene.placements.find(placement => placement.building === 'nativeConstant')!.signal = 'raw';
+    if (entry.id === 'geometryTemplate' || entry.id === 'maskContains') {
+        const inputs = scene.placements.filter(placement => placement.building === 'nativeConstant');
+        inputs[0]!.signal = 'EragdbnwEueueueueueueueu';
+        inputs[1]!.signal = 'eueweueweueueueueueueueu';
+    }
     if (entry.id === 'split') scene.feeds[0]!.item = [example(0), example(1), example(2)];
     return scene;
 }

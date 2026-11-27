@@ -60,8 +60,8 @@ Shapez Industries 原目录：D:\project\shapez\shapez-industries\res\sprites\�
 ## 原版加工与功能图标（0.2.7）
 
 - `vanilla/painter.png`、`painter-blueprint.png`：从上述原版图集提取的 288×144 原像素图片，对应实体渗染机的左入、右上入色、右出接口。
-- `vanilla/virtual_processor-painter.png`、`virtual_processor-rotater.png` 及对应 `-blueprint.png`：原版图集 `sprites/buildings/` 与 `sprites/blueprints/`，144×144，逐字节复制提取文件。分别用于一格虚拟渗染和虚拟旋转，菜单使用已有原版 painter／rotater 专用图标。
-- 图形分析与逻辑门分类直接引用原版 `building_icons/analyzer.png`、`logic_gate.png` 样式。分析器、圆内 R 和各门的专用菜单符号由 `src/game/catalog-icons.ts` 按建筑ID逐项登记，沿用既有SVG路径与原版灰蓝配色；菜单使用原版 70% 图片区域与留白。I／II 与角度由工具栏独立叠加。
+- `vanilla/virtual_processor-painter.png`、`virtual_processor-rotater.png` 及对应 `-blueprint.png` 逐字节取自原版图集 `sprites/buildings/` 与 `sprites/blueprints/`，各 144×144。分别用作虚拟渗染机与定角虚拟旋转机身原型。
+- 圆内 R 与各门的专用菜单符号由 `src/game/catalog-icons.ts` 逐项登记，沿用既有SVG路径与原版灰蓝配色。
 - 两色导线都使用原版 wire 菜单图标；不再绘制蓝线专用图标。
 - 0.6.3引入Wires+的直线／拐角导线隧道及用途图片，具体来源和提取步骤见下文；未引入其余电线扩展。
 
@@ -71,9 +71,6 @@ Shapez Industries 原目录：D:\project\shapez\shapez-industries\res\sprites\�
 
 | twelvefold/ 下文件 | 原型 | 局部替换 |
 | --- | --- | --- |
-| analyzePiece、analyzeColor、analyzeSeam | virtual_processor-rotater.png | 中央片型／色滴／接缝标识，矩形 (51,61)–(93,122) 内按机身内侧遮罩替换 |
-| simulateSeamCut、simulateSeamErase、simulateTrimLeft、simulateTrimRight | virtual_processor-rotater.png | 同一区域内的径向缝／闭合箭头／30° 角切削标识 |
-| simulateSwap | virtual_processor-painter.png | 标识区域 (62,61)–(114,106)；将顶部输出框逆时针转 90°，复制 (0,45)–(61,99) 区域到左侧 |
 | target1、target2 | constant_signal.png | 圆内 R 与 I／II，矩形 (38,64)–(108,117) |
 | nand、nor、xnor | logic_gate.png、logic_gate-or.png、logic_gate-xor.png | 原标识上方增加反相横线，矩形 (60,62)–(84,67) |
 
@@ -201,11 +198,11 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 
 `twelvefold/hyperline.png`由`python3 Twelvefold/assets/build-hyperline-artwork.py`及Pillow生成：只读取已入库的SI原图`industries/hyperline.png`，保留RGB、尺寸和轮廓，将alpha按255/130同比例提升并限制至255；透明画布仍透明，抗锯齿边缘同比例处理。原SI文件和蓝图不改。超链接三张用途图以及电路切割、消缝两张接法图通过现有原版引擎场景导出器重画；电路信号线接到新的底部端口。
 
-## 选区切角与虚拟补角（0.6.11）
+## 选区切角、片型模板与选区包含
 
-`twelvefold/makeTrimLeft*`、`makeTrimRight*`、`restoreCorners*`共9张素材，由`python3 Twelvefold/assets/build-corner-artwork.py`及Pillow生成。建筑与蓝图直接读取已入库的原版`vanilla/virtual_processor-painter.png`及对应蓝图，各144×144；保留原版机身、顶部显示框、底部输入和侧面输入，只替换中央(48,62)–(97,108)。30°圆扇与半径1/2切线对应E/A/D片型，左右切分明暗表示切掉的区域，补角为完整圆扇加补足符号。配色沿用既有虚拟加工的灰蓝／蓝图蓝，4倍绘制、Lanczos缩小。三张128×128菜单图标仅画对应功能符号，不缩放整张机身。
+`twelvefold/makeTrimLeft*`、`makeTrimRight*`、`geometryTemplate*` 由 `python3 Twelvefold/assets/build-corner-artwork.py` 和 Pillow 生成。机身与蓝图从 `vanilla/virtual_processor-painter.png` 及对应蓝图取 144×144 原图，保留顶部显示框、底部图形口和侧面选区口，只改中央 (48,62)–(97,108)。以 30° 圆扇及切线表示片型，选区切角模板旁的双色方块表示筛选。菜单图标在独立的 128×128 画布绘制功能符号。
 
-三张`tutorials/{makeTrimLeft,makeTrimRight,restoreCorners}.png`从原版引擎导出，总计55张场景图。格子、朝向与两个输入信号见`tools/usage-scenes.json`，演示含E/A/D/N和不同颜色的完整图形与部分选区；调用当前电路实际求值和原版导线／机身绘图。生成流程见`tools/README.md`。
+`python3 Twelvefold/assets/build-selection-artwork.py <原版sprites目录> maskContains` 从原版比较器机身和蓝图生成选区包含，仅把中央 (48,83)–(96,120) 换成 ⊇。该区域在端口镜像时保留原符号方向，菜单图标使用独立的 128×128 画布。
 
 ## 电路层与信号读数（0.6.12）
 
@@ -220,3 +217,9 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 `python3 Twelvefold/assets/build-selection-artwork.py <原版sprites目录> maskAnd maskOr maskNot`只重画这三台的建筑、蓝图和菜单共9张图；机身替换区域保持上表不变。∩／∪／¬按实际字形边界裁切后等比缩放，机身最大边32像素，参照原版与、或、非符号；菜单使用128像素画布的既有80%区域，保留4倍采样和Lanczos缩小。
 
 `borrowed-assets.ts`对带独立接口镜像的虚拟双输入机身登记功能矩形：painter原型为(48,62)–(97,108)，stacker原型为(48,76)–(96,113)。`artwork.ts`先反射原机身与端口，用SVG遮罩移除旧符号区域，再裁切贴回未反射的同一功能区域，保留半透明蓝图的原始透明度，矩形使用crispEdges避免裁切边缘出现细框；实体与蓝图均适用，不新增通用绘图分支。渗染机继续优先使用原版专用镜像。
+
+## 定角虚拟旋转与用途图
+
+`python3 Twelvefold/assets/build-rotation-artwork.py` 读取已入库的 144×144 原版虚拟旋转机身及蓝图，顺时针机型保留原像素，逆时针机型只水平反射箭头所在的 (54,84)–(90,119)。菜单沿用与两个 30° 实体旋转机相同的正反向箭头专用图标。
+
+`tools/usage-scenes.json` 中四个场景分别演示 `geometryTemplate`、`maskContains`、`simulateRotateCW` 和 `simulateRotateCCW`。从原版引擎连接显示器导出输入及结果，输出至 `assets/tutorials/`。复现步骤见[场景导出说明](../tools/README.md)。

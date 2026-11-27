@@ -87,39 +87,26 @@ import tunnelBlueprint3 from "../../assets/industries/smart-tunnel-3-blueprint.p
 import tunnelBlueprint4 from "../../assets/industries/smart-tunnel-4-blueprint.png";
 import tunnelBlueprint5 from "../../assets/industries/smart-tunnel-5-blueprint.png";
 
-import virtualRotate from "../../assets/vanilla/virtual_processor-rotater.png";
-import virtualRotateBlueprint from "../../assets/vanilla/virtual_processor-rotater-blueprint.png";
+import virtualRotateCW from "../../assets/twelvefold/simulateRotateCW.png";
+import virtualRotateCWBlueprint from "../../assets/twelvefold/simulateRotateCW-blueprint.png";
+import virtualRotateCCW from "../../assets/twelvefold/simulateRotateCCW.png";
+import virtualRotateCCWBlueprint from "../../assets/twelvefold/simulateRotateCCW-blueprint.png";
 import virtualPaint from "../../assets/vanilla/virtual_processor-painter.png";
 import virtualPaintBlueprint from "../../assets/vanilla/virtual_processor-painter-blueprint.png";
-import virtualRotateIcon from "../../assets/vanilla/rotater-icon.png";
 import vanillaPainter from "../../assets/vanilla/painter.png";
 import vanillaPainterBlueprint from "../../assets/vanilla/painter-blueprint.png";
 import vanillaPainterMirrored from "../../assets/vanilla/painter-mirrored.png";
 import vanillaPainterMirroredBlueprint from "../../assets/vanilla/painter-mirrored-blueprint.png";
-import analyzePiece from "../../assets/twelvefold/analyzePiece.png";
-import analyzePieceBlueprint from "../../assets/twelvefold/analyzePiece-blueprint.png";
-import analyzeColor from "../../assets/twelvefold/analyzeColor.png";
-import analyzeColorBlueprint from "../../assets/twelvefold/analyzeColor-blueprint.png";
-import analyzeSeam from "../../assets/twelvefold/analyzeSeam.png";
-import analyzeSeamBlueprint from "../../assets/twelvefold/analyzeSeam-blueprint.png";
 import target1 from "../../assets/twelvefold/target1.png";
 import target1Blueprint from "../../assets/twelvefold/target1-blueprint.png";
 import target2 from "../../assets/twelvefold/target2.png";
 import target2Blueprint from "../../assets/twelvefold/target2-blueprint.png";
-import simulateSeamCut from "../../assets/twelvefold/simulateSeamCut.png";
-import simulateSeamCutBlueprint from "../../assets/twelvefold/simulateSeamCut-blueprint.png";
-import simulateSeamErase from "../../assets/twelvefold/simulateSeamErase.png";
-import simulateSeamEraseBlueprint from "../../assets/twelvefold/simulateSeamErase-blueprint.png";
 import nand from "../../assets/twelvefold/nand.png";
 import nandBlueprint from "../../assets/twelvefold/nand-blueprint.png";
 import nor from "../../assets/twelvefold/nor.png";
 import norBlueprint from "../../assets/twelvefold/nor-blueprint.png";
 import xnor from "../../assets/twelvefold/xnor.png";
 import xnorBlueprint from "../../assets/twelvefold/xnor-blueprint.png";
-import simulateTrimLeft from "../../assets/twelvefold/simulateTrimLeft.png";
-import simulateTrimLeftBlueprint from "../../assets/twelvefold/simulateTrimLeft-blueprint.png";
-import simulateTrimRight from "../../assets/twelvefold/simulateTrimRight.png";
-import simulateTrimRightBlueprint from "../../assets/twelvefold/simulateTrimRight-blueprint.png";
 import maskColor from "../../assets/twelvefold/maskColor.png";
 import maskColorBlueprint from "../../assets/twelvefold/maskColor-blueprint.png";
 import maskColorIcon from "../../assets/twelvefold/maskColor-icon.png";
@@ -150,9 +137,12 @@ import makeTrimLeftIcon from "../../assets/twelvefold/makeTrimLeft-icon.png";
 import makeTrimRight from "../../assets/twelvefold/makeTrimRight.png";
 import makeTrimRightBlueprint from "../../assets/twelvefold/makeTrimRight-blueprint.png";
 import makeTrimRightIcon from "../../assets/twelvefold/makeTrimRight-icon.png";
-import restoreCorners from "../../assets/twelvefold/restoreCorners.png";
-import restoreCornersBlueprint from "../../assets/twelvefold/restoreCorners-blueprint.png";
-import restoreCornersIcon from "../../assets/twelvefold/restoreCorners-icon.png";
+import geometryTemplate from "../../assets/twelvefold/geometryTemplate.png";
+import geometryTemplateBlueprint from "../../assets/twelvefold/geometryTemplate-blueprint.png";
+import geometryTemplateIcon from "../../assets/twelvefold/geometryTemplate-icon.png";
+import maskContains from "../../assets/twelvefold/maskContains.png";
+import maskContainsBlueprint from "../../assets/twelvefold/maskContains-blueprint.png";
+import maskContainsIcon from "../../assets/twelvefold/maskContains-icon.png";
 
 import compareGreater from "../../assets/twelvefold/compareGreater.png";
 import compareGreaterBlueprint from "../../assets/twelvefold/compareGreater-blueprint.png";
@@ -180,24 +170,19 @@ export const BORROWED: Readonly<Record<string, { building: string; blueprint?: s
     safeSeams: { building: safeSeams, blueprint: safeSeamsBlueprint, icon: safeSeamsIcon, symbolBox: PAINTER_SYMBOL },
     makeTrimLeft: { building: makeTrimLeft, blueprint: makeTrimLeftBlueprint, icon: makeTrimLeftIcon, symbolBox: PAINTER_SYMBOL },
     makeTrimRight: { building: makeTrimRight, blueprint: makeTrimRightBlueprint, icon: makeTrimRightIcon, symbolBox: PAINTER_SYMBOL },
-    restoreCorners: { building: restoreCorners, blueprint: restoreCornersBlueprint, icon: restoreCornersIcon, symbolBox: PAINTER_SYMBOL },
+    geometryTemplate: { building: geometryTemplate, blueprint: geometryTemplateBlueprint, icon: geometryTemplateIcon, symbolBox: PAINTER_SYMBOL },
 
+    maskContains: { building: maskContains, blueprint: maskContainsBlueprint, icon: maskContainsIcon, symbolBox: [48, 83, 96, 120] },
     compareGreater: { building: compareGreater, blueprint: compareGreaterBlueprint, icon: compareGreaterIcon },
     compareLess: { building: compareLess, blueprint: compareLessBlueprint, icon: compareLessIcon },
 
-    analyzePiece: { building: analyzePiece, blueprint: analyzePieceBlueprint },
-    analyzeColor: { building: analyzeColor, blueprint: analyzeColorBlueprint },
-    analyzeSeam: { building: analyzeSeam, blueprint: analyzeSeamBlueprint },
     target1: { building: target1, blueprint: target1Blueprint },
     target2: { building: target2, blueprint: target2Blueprint },
-    simulateSeamCut: { building: simulateSeamCut, blueprint: simulateSeamCutBlueprint, icon: seamCutIcon },
-    simulateSeamErase: { building: simulateSeamErase, blueprint: simulateSeamEraseBlueprint, icon: seamEraseIcon },
-    simulateTrimLeft: { building: simulateTrimLeft, blueprint: simulateTrimLeftBlueprint, icon: trimLeftIcon },
-    simulateTrimRight: { building: simulateTrimRight, blueprint: simulateTrimRightBlueprint, icon: trimRightIcon },
     nand: { building: nand, blueprint: nandBlueprint },
     nor: { building: nor, blueprint: norBlueprint },
     xnor: { building: xnor, blueprint: xnorBlueprint },
-    simulateRotate: { building: virtualRotate, blueprint: virtualRotateBlueprint, icon: virtualRotateIcon },
+    simulateRotateCW: { building: virtualRotateCW, blueprint: virtualRotateCWBlueprint, icon: rotateIcon },
+    simulateRotateCCW: { building: virtualRotateCCW, blueprint: virtualRotateCCWBlueprint, icon: rotateCCWIcon },
     simulatePaint: { building: virtualPaint, blueprint: virtualPaintBlueprint, icon: paintIcon, symbolBox: PAINTER_SYMBOL },
     simulateTemplateCut: { building: simulateTemplateCut, blueprint: simulateTemplateCutBlueprint, icon: templateCutIcon, symbolBox: PAINTER_SYMBOL },
     simulateTemplateErase: { building: simulateTemplateErase, blueprint: simulateTemplateEraseBlueprint, icon: seamEraseIcon, symbolBox: PAINTER_SYMBOL },

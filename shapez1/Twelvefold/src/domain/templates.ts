@@ -49,10 +49,6 @@ export function trimCorners(shape: Shape, selected: number, side: "left" | "righ
         piece: selected & (1 << i) ? CUT_PIECES[CUT_BITS[slot!.piece] | cuts]! : slot!.piece,
     }))]);
 }
-/** 仅修改图形信号的片型；不向实体加工提供补材料操作。 */
-export function restoreCorners(shape: Shape, selected: number): Shape {
-    return new Shape([shape.layers[0]!.map((slot, i) => ({ ...slot!, piece: selected & (1 << i) ? "E" : slot!.piece }))]);
-}
 /** 仅消除实体确实存在且模板选中的缝，同时清空相邻角；未开缝不会凭空清色。 */
 export function eraseTemplate(shape: Shape, template: Shape): Shape {
     const removed = seamMask(shape) & seamMask(template), cleared = edgeVertices(removed);
