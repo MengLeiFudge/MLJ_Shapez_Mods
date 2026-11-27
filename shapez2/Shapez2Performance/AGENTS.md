@@ -12,13 +12,14 @@
 | 读档和对照采样 | `LoadBenchmark.cs`、`BlueprintBenchmark.cs` | 会话调度与放置、撤销、重做及拆除阶段 |
 | 蓝图库打开与快捷栏 | `OnDemandBlueprintLibrary.cs` | 延迟列目录，按需读取条目或展开绑定路径 |
 | 蓝图文件与后台点选 | `LibraryBlueprintFile.cs`、`BlueprintSelectionLoad.cs`、`PlatformBlueprintWriter.cs` | 列表图标、解析候选、生成游戏对象 |
-| 蓝图编码 | `BlueprintCodec.cs`、`BlueprintEntryJson.cs` | 流式 GZip、带 `$type` / `$values` 的原版条目、未知结构回退 |
+| 蓝图编码 | `BlueprintCodec.cs`、`BlueprintEntryJson.cs` | 流式 GZip、原版类型包装、旧版内嵌图标与通用 JSON 回退 |
 | 存档编码 | `SaveCompression.cs`、`SaveArchiveBuffers.cs` | ZIP 压缩、解压和分段缓冲 |
 | 平台预览与停稳细节 | `PlatformFootprintPreview.cs`、`PlatformDetailPreview.cs`、`PlatformPreviewResearch.cs` | 占地、绘制细节、科技可用性缓存 |
 | 编辑、读档与预测合批 | `PlatformBuildingBatches.cs`、`WorldLoadBatches.cs` | 模拟图批次提交和状态恢复 |
 | 地图建筑事件和按 ID 查询 | `MapBuildingModels.cs` | 用已知建筑实例构造模型，复用所在平台 |
 | 整拆与渲染缓存 | `BlueprintRemoval.cs`、`PlatformRenderInvalidation.cs`、`RenderRemovalIndex.cs` | 占用格删除、渲染失效与密集区块注销 |
 | 大批量建筑编辑 | `BulkMapEdits.cs`、`BuildingEditOverhead.cs`、`BuildingCountNotifications.cs`、`IslandBuildingRemoval.cs` | 动作范围、放置检查、通知与局部拆除 |
+| 纯建筑拆除预扫描 | `BuildingRemovalTargets.cs` | 一次按 ID 读取建筑，供区块列表、传送带和信号拆除共用 |
 | 裁剪和模拟调度 | `CullingIslandIndex.cs`、`PlatformClusterSplit.cs`、`ClusterUpdateSnapshots.cs` | 裁剪顺序、模拟图连通分量和区块枚举 |
 | 信号、管网和传送带索引 | `SignalConnectorIndex.cs`、`FluidConnectorIndex.cs`、`NetworkOccupancy.cs` | 端口、收发对象和占地缓存 |
 | 模拟端口和网络建筑通知 | `FreeConnectorRegistration.cs`、`NetworkBuildingObservers.cs` | 拆除时省掉短暂端口登记，按建筑定义筛选网络观察器 |

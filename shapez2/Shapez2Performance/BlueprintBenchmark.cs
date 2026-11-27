@@ -451,7 +451,7 @@ internal sealed class BlueprintBenchmark
                 (expected is BuildingBlueprint building && (stock as SerializableBuildingBlueprint)?.Entries.Length != building.Entries.Length))
                 throw new InvalidOperationException("原版 JSON 读取的蓝图类型或条目数量不同。");
             string wrapped = JsonConvert.SerializeObject(stockContainer, BlueprintFormat.JsonConfiguration);
-            using var stockReader = new JsonTextReader(new StringReader(wrapped));
+            using var stockReader = new StringReader(wrapped);
             var candidate = new BlueprintCandidate(new(), new(), GameVersionEnvironment.CurrentVersion);
             if (!wrapped.Contains("\"$values\"") ||
                 !BlueprintEntryJson.TryRead(stockReader, GameVersion.Release_1_0_0_feature_freeze, GameVersionEnvironment.CurrentVersion, candidate) ||
@@ -471,8 +471,14 @@ internal sealed class BlueprintBenchmark
                 : expected.Equals(actual);
             if (!same)
                 throw new InvalidOperationException("导出蓝图重读后的平台、建筑或配置不同。");
-            if (!importer.Deserializer.TryDeserializeMetadata(metadata, out _, out var metadataError))
+            if (!importer.Deserializer.TryDeserializeMetadata(metadata, out var parsedMetadata, out var metadataError))
                 throw new InvalidOperationException($"无法读取导出蓝图的元数据。{metadataError.Message}");
+            if (expected is IslandBlueprint stockIslandBlueprint)
+            {
+                var fast = (AnnotatedIslandBlueprint)PlatformBlueprintWriter.Write(importer.Writer, candidate, parsedMetadata);
+                if (!stockIslandBlueprint.Entries.SequenceEqual(fast.IslandBlueprint.Entries, IslandEntryComparer.Instance))
+                    throw new InvalidOperationException("从原版包装直接生成的建筑、配置或边界不同。");
+            }
             _log.LogInfo($"[blueprint benchmark] {expected.GetType().Name} 已通过导出和重读校验。版本 {version}，{output.Length} 字符，导出 {elapsed:F2} 毫秒。");
         }
     }
@@ -484,7 +490,7 @@ internal sealed class BlueprintBenchmark
         public bool Equals(IslandBlueprint.Entry? a, IslandBlueprint.Entry? b) => ReferenceEquals(a, b) ||
             (a != null && b != null && a.Chunk_L.Equals(b.Chunk_L) && a.Rotation == b.Rotation &&
                 a.Definition.Id.Equals(b.Definition.Id) && a.Configuration.AsSpan().SequenceEqual(b.Configuration) &&
-                Equals(a.BuildingBlueprint, b.BuildingBlueprint));
+                Equals(a.BuildingBlueprint?.Bounds, b.BuildingBlueprint?.Bounds) && Equals(a.BuildingBlueprint, b.BuildingBlueprint));
 
         public int GetHashCode(IslandBlueprint.Entry entry) => entry.Chunk_L.GetHashCode();
     }

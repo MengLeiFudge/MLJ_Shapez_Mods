@@ -116,10 +116,10 @@ internal static class RenderRemovalIndex
 
     private static void UnregisterSimulation(ISimulationRenderer renderer, ILocalizedSimulation simulation)
     {
-        if (_batch == null)
-            OriginalUnregister(renderer, simulation);
+        if (_batch is { } batch)
+            batch.GetRemover(renderer)(renderer, simulation);
         else
-            Removers.GetOrAdd(renderer.GetType(), BindRenderer)(renderer, simulation);
+            OriginalUnregister(renderer, simulation);
     }
 
     private static void OriginalUnregister(ISimulationRenderer renderer, ILocalizedSimulation simulation) =>
@@ -282,6 +282,21 @@ internal static class RenderRemovalIndex
     private sealed class Batch
     {
         private readonly Dictionary<IList, object> _indices = new();
+        private readonly Dictionary<ISimulationRenderer, Action<ISimulationRenderer, ILocalizedSimulation>> _removers = new();
+        private ISimulationRenderer? _lastRenderer;
+        private Action<ISimulationRenderer, ILocalizedSimulation> _lastRemover = null!;
+
+        internal Action<ISimulationRenderer, ILocalizedSimulation> GetRemover(ISimulationRenderer renderer)
+        {
+            if (!ReferenceEquals(renderer, _lastRenderer))
+            {
+                if (!_removers.TryGetValue(renderer, out var remove))
+                    _removers.Add(renderer, remove = Removers.GetOrAdd(renderer.GetType(), BindRenderer));
+                _lastRenderer = renderer;
+                _lastRemover = remove;
+            }
+            return _lastRemover;
+        }
 
         internal bool TryRemove<TKey, T>(List<T> list, TKey key, Func<T, TKey> getKey, out T item) where TKey : notnull
         {

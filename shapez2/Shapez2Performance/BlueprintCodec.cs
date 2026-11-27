@@ -25,6 +25,7 @@ internal static class BlueprintCodec
     private static readonly Encoding Utf8WithoutPreamble = new UTF8Encoding(false);
     private static JsonSerializerSettings _originalSettings = null!;
     private static Newtonsoft.Json.Serialization.ISerializationBinder? _originalBinder;
+    [ThreadStatic] internal static bool UsedEntryReader;
 
     internal static void Install(Harmony harmony)
     {
@@ -58,9 +59,10 @@ internal static class BlueprintCodec
             using var compressed = new MemoryStream(Convert.FromBase64String(__0), writable: false);
             if (UseCompactEntries)
             {
-                using var compact = OpenJson(compressed);
+                using var compact = OpenText(compressed);
                 if (BlueprintEntryJson.TryRead(compact, GameVersion.Release_1_0_0_feature_freeze, GameVersionEnvironment.CurrentVersion, __1))
                 {
+                    UsedEntryReader = true;
                     __result = true;
                     return false;
                 }
@@ -102,9 +104,11 @@ internal static class BlueprintCodec
         _originalSettings.TypeNameHandling == TypeNameHandling.All && _originalSettings.Converters.Count == 0 &&
         _originalSettings.ContractResolver == null;
 
-    private static JsonTextReader OpenJson(MemoryStream compressed) => new(new StreamReader(
+    private static JsonTextReader OpenJson(MemoryStream compressed) => new(OpenText(compressed));
+
+    private static StreamReader OpenText(MemoryStream compressed) => new(
         new GZipStream(compressed, CompressionMode.Decompress, leaveOpen: true), SerializationSettings.Encoding,
-        detectEncodingFromByteOrderMarks: false, bufferSize: 16384));
+        detectEncodingFromByteOrderMarks: false, bufferSize: 16384);
 
     private static bool StreamExport(IAnnotatedBlueprint __0, IBlueprintAdditionalDataSerializer<ICustomDataReader> ___CustomDataReader,
         ref string __result)

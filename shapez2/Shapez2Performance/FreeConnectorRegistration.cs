@@ -14,7 +14,7 @@ namespace Shapez2Performance;
 internal static class FreeConnectorRegistration
 {
     internal const string DisableArgument = "--mlj-perf-original-free-connector-registration";
-    private const int MaximumPending = 4096;
+    private const int MinimumCompactionSize = 4096;
     private static AccessTools.FieldRef<SimulationGraph, SocketIndex> _index = null!;
     [ThreadStatic] private static Pending? _pending;
     [ThreadStatic] internal static int Cancelled;
@@ -110,8 +110,8 @@ internal static class FreeConnectorRegistration
 
         internal void Add(SimulationConnectorSocket socket, SimulationNodeConnector connector)
         {
-            if (_entries.Count == MaximumPending)
-                Flush();
+            if (_entries.Count >= MinimumCompactionSize && _offsets.Count <= _entries.Count / 2)
+                Compact();
             if (!_offsets.TryAdd(connector, _entries.Count))
             {
                 Flush();
@@ -132,6 +132,20 @@ internal static class FreeConnectorRegistration
             _offsets.Remove(connector);
             _entries[offset] = default;
             return true;
+        }
+
+        private void Compact()
+        {
+            int next = 0;
+            for (int i = 0; i < _entries.Count; i++)
+            {
+                var entry = _entries[i];
+                if (entry.Connector == SimulationNodeConnector.Invalid)
+                    continue;
+                _entries[next] = entry;
+                _offsets[entry.Connector] = next++;
+            }
+            _entries.RemoveRange(next, _entries.Count - next);
         }
 
         internal void Flush()

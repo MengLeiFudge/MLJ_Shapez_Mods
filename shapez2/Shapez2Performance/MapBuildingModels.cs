@@ -68,8 +68,8 @@ internal static class MapBuildingModels
     }
 
     private static bool IsStock(MapModel model, Map map, IMapLayoutModel layout) =>
-        Environment.CurrentManagedThreadId == _mainThread && model.GetType() == typeof(MapModel) &&
-        map.Layout.GetType() == typeof(MapLayout) && layout.GetType() == typeof(MapLayoutModel);
+        ReferenceEquals(_owner, model) || (Environment.CurrentManagedThreadId == _mainThread && model.GetType() == typeof(MapModel) &&
+        map.Layout.GetType() == typeof(MapLayout) && layout.GetType() == typeof(MapLayoutModel));
 
     private static bool TryCreate(MapModel model, Map map, IMapLayoutModel layout, BuildingId id, in BuildingInstance instance, out BuildingModel building)
     {

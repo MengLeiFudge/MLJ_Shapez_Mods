@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Game.Core.Blueprint;
 using Game.Core.Blueprint.Importer;
@@ -11,6 +12,8 @@ internal static class PlatformBlueprintWriter
 {
     private static readonly AccessTools.FieldRef<BlueprintWriter, IEntityResolver> EntityResolver =
         AccessTools.FieldRefAccess<BlueprintWriter, IEntityResolver>("EntityResolver");
+
+    [ThreadStatic] internal static bool WritingBuildings;
 
     internal static IAnnotatedBlueprint Write(IBlueprintWriter writer, BlueprintCandidate candidate, IBlueprintMetadata metadata)
     {
@@ -40,9 +43,23 @@ internal static class PlatformBlueprintWriter
             IslandCandidateData island = candidate.CandidateIslands[i];
             if (!resolver.TryGetDefinition(island.DefinitionId, out var definition))
                 return writer.Write(candidate, metadata);
-            BuildingBlueprint? buildings = groupedBuildings[i] is { } entries ? new BuildingBlueprint(entries) : null;
+            BuildingBlueprint? buildings = groupedBuildings[i] is { } entries ? BuildBuildings(entries) : null;
             islands[i] = new IslandBlueprint.Entry(definition, island.Transform.Position, island.Transform.Rotation, island.Configuration, buildings);
         }
         return new AnnotatedIslandBlueprint(new IslandBlueprint(islands), metadata);
+    }
+
+    private static BuildingBlueprint BuildBuildings(List<BuildingBlueprint.Entry> entries)
+    {
+        bool previous = WritingBuildings;
+        WritingBuildings = true;
+        try
+        {
+            return new BuildingBlueprint(entries);
+        }
+        finally
+        {
+            WritingBuildings = previous;
+        }
     }
 }

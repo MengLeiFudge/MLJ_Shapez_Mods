@@ -18,7 +18,6 @@ internal static class ConveyorPathRemoval
     private static Action<ConveyorSimulationSystem, ConnectableConveyorSimulation> _deletePath = null!;
     private static Action<ConveyorSimulationSystem, BuildingInstance> _removeTile = null!;
     private static Func<ConveyorSimulationSystem, Dictionary<GlobalTileCoordinate, ConnectableConveyorSimulation>> _getPaths = null!;
-    private static AccessTools.FieldRef<MapModel, Map> _map = null!;
 
     internal static int BatchedPaths { get; private set; }
     internal static int BatchedBuildings { get; private set; }
@@ -30,7 +29,6 @@ internal static class ConveyorPathRemoval
         _removeTile = AccessTools.MethodDelegate<Action<ConveyorSimulationSystem, BuildingInstance>>(Method(pathSystem, "RemoveBuildingFromPath"));
         var paths = AccessTools.FieldRefAccess<ConveyorSimulationSystem, Dictionary<GlobalTileCoordinate, ConnectableConveyorSimulation>>("PathByPosition");
         _getPaths = system => paths(system);
-        _map = AccessTools.FieldRefAccess<MapModel, Map>("Map");
 
         Type patch = typeof(ConveyorPathRemoval);
         var targets = new (MethodInfo Original, string? Prefix, string? Transpiler, string? Finalizer)[]
@@ -83,22 +81,9 @@ internal static class ConveyorPathRemoval
     private static void BeginBuildingAction(ActionModifyBuildings __instance, bool ___UseBunchEditMode, out PlatformRemoval? __state)
     {
         __state = _platform;
-        var data = __instance.Data;
-        if (__state != null || !___UseBunchEditMode || data.Place.Count != 0 || data.Delete.Count < 128 ||
-            __instance.Map.GetType() != typeof(MapModel))
-            return;
-
-        var map = _map((MapModel)__instance.Map);
-        var positions = new HashSet<GlobalTileCoordinate>();
-        foreach (var target in data.Delete)
-        {
-            if (!map.TryGetBuilding(in target.BuildingId, out var building))
-                return;
-            if (building.State.Is<ConveyorSimulationState>() && !positions.Add(building.Transform.Position))
-                return;
-        }
-        if (positions.Count >= MinimumPathLength)
-            _platform = new PlatformRemoval(map.Layout, positions);
+        if (__state == null && ___UseBunchEditMode &&
+            BuildingRemovalTargets.For(__instance) is { ConveyorPositions: { Count: >= MinimumPathLength } positions } targets)
+            _platform = new PlatformRemoval(targets.Map.Layout, positions);
     }
 
     private static void Begin(Map __instance, in IslandId __0, out PlatformRemoval? __state)

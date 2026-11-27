@@ -155,6 +155,7 @@ internal sealed class PerformanceRuntime : IDisposable
 
         if (Application.version == "1.2.0-rc3")
         {
+            InstallPatch(BuildingRemovalTargets.Install, "批量拆除共享建筑预扫描");
             if (!args.Contains(BlueprintRemoval.DisableArgument, StringComparer.Ordinal))
             {
                 try

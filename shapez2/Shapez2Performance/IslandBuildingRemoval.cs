@@ -14,7 +14,6 @@ internal static class IslandBuildingRemoval
 {
     internal const string DisableArgument = "--mlj-perf-original-island-building-list";
     private const int MinimumChunkBuildings = 128;
-    private static AccessTools.FieldRef<MapModel, Map> _map = null!;
     private static AccessTools.FieldRef<Map, ChunkBuildings> _chunks = null!;
     [ThreadStatic] private static Removal? _removal;
 
@@ -24,7 +23,6 @@ internal static class IslandBuildingRemoval
         var deleteBuilding = AccessTools.DeclaredMethod(typeof(Map), nameof(Map.DeleteBuilding));
         var deleteIsland = AccessTools.DeclaredMethod(typeof(Map), nameof(Map.DeleteIsland));
         var action = AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "ExecuteInternal");
-        _map = AccessTools.FieldRefAccess<MapModel, Map>("Map");
         _chunks = AccessTools.FieldRefAccess<Map, ChunkBuildings>("ChunkBuildingsMap");
         harmony.Patch(deleteBuilding, transpiler: new HarmonyMethod(patch, nameof(UseIndexedRemoval)));
         harmony.Patch(deleteIsland, prefix: new HarmonyMethod(patch, nameof(Begin)), finalizer: new HarmonyMethod(patch, nameof(End)));
@@ -42,36 +40,16 @@ internal static class IslandBuildingRemoval
     {
         __state = _removal;
         _removal = null;
-        var data = __instance.Data;
-        if (data.Place.Count != 0 || data.Delete.Count < MinimumChunkBuildings ||
-            __instance.Map.GetType() != typeof(MapModel))
+        if (BuildingRemovalTargets.For(__instance) is not { ChunkCounts: { } counts } targets)
             return;
 
-        var map = _map((MapModel)__instance.Map);
-        var chunks = _chunks(map);
-        var counts = new Dictionary<GlobalChunkCoordinate, int>();
-        var ids = new HashSet<BuildingId>();
-        foreach (var target in data.Delete)
-        {
-            if (!ids.Add(target.BuildingId) || !map.TryGetBuilding(in target.BuildingId, out var building))
-                return;
-            var chunk = building.Transform.Position.ToChunkCoordinate();
-            counts.TryGetValue(chunk, out int count);
-            counts[chunk] = count + 1;
-        }
-
+        var chunks = _chunks(targets.Map);
         var denseChunks = new HashSet<GlobalChunkCoordinate>();
-        var partialChunks = new HashSet<GlobalChunkCoordinate>();
         foreach (var pair in counts)
-        {
-            if (pair.Value < MinimumChunkBuildings || !chunks.TryGetValuesForKey(pair.Key, out var list))
-                continue;
-            denseChunks.Add(pair.Key);
-            if (pair.Value < list.Count)
-                partialChunks.Add(pair.Key);
-        }
+            if (pair.Value >= MinimumChunkBuildings && chunks.TryGetValuesForKey(pair.Key, out _))
+                denseChunks.Add(pair.Key);
         if (denseChunks.Count != 0)
-            _removal = new Removal(chunks, denseChunks, partialChunks);
+            _removal = new Removal(chunks, denseChunks, rememberOrder: true);
     }
 
     private static void End(Removal? __state)
@@ -136,14 +114,14 @@ internal static class IslandBuildingRemoval
         internal readonly ChunkBuildings Chunks;
         internal readonly Dictionary<GlobalChunkCoordinate, Dictionary<BuildingId, int>> Indices = new();
         private readonly HashSet<GlobalChunkCoordinate> _islandChunks;
-        private readonly HashSet<GlobalChunkCoordinate>? _partialChunks;
+        private readonly bool _rememberOrder;
         private readonly Dictionary<GlobalChunkCoordinate, BuildingId[]> _originalOrders = new();
 
-        internal Removal(ChunkBuildings chunks, HashSet<GlobalChunkCoordinate> denseChunks, HashSet<GlobalChunkCoordinate>? partialChunks = null)
+        internal Removal(ChunkBuildings chunks, HashSet<GlobalChunkCoordinate> denseChunks, bool rememberOrder = false)
         {
             Chunks = chunks;
             _islandChunks = denseChunks;
-            _partialChunks = partialChunks;
+            _rememberOrder = rememberOrder;
         }
 
         internal Removal(ChunkBuildings chunks, IslandInstance island) : this(chunks, new HashSet<GlobalChunkCoordinate>())
@@ -156,7 +134,7 @@ internal static class IslandBuildingRemoval
 
         internal void RememberOrder(GlobalChunkCoordinate chunk, List<BuildingId> list)
         {
-            if (_partialChunks?.Contains(chunk) == true && !_originalOrders.ContainsKey(chunk))
+            if (_rememberOrder && !_originalOrders.ContainsKey(chunk))
                 _originalOrders.Add(chunk, list.ToArray());
         }
 

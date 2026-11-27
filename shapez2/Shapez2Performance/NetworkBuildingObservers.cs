@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection.Emit;
-using System.Runtime.CompilerServices;
 using Game.Content.FluidNetwork.Prediction;
 using HarmonyLib;
 
@@ -11,9 +10,12 @@ namespace Shapez2Performance;
 internal static class NetworkBuildingObservers
 {
     internal const string DisableArgument = "--mlj-perf-original-network-building-observers";
-    private static readonly ConditionalWeakTable<BuildingDefinition, Junctions> ByDefinition = new();
-    [ThreadStatic] private static BuildingDefinition? _lastDefinition;
-    [ThreadStatic] private static Junctions? _lastJunctions;
+    [ThreadStatic] private static Dictionary<IBuildingConnectorData, Junctions>? _byConnectors;
+    [ThreadStatic] private static IBuildingConnectorData? _lastConnectors;
+    [ThreadStatic] private static Junctions _lastJunctions;
+    [ThreadStatic] private static SignalNetworkSystem? _signalObserver;
+    [ThreadStatic] private static IBuildingObserverSimulationSystem? _fluidObserver;
+    [ThreadStatic] private static (SignalNetworkSystem? System, SimulationStateContainer? State) _checkedSignal;
 
     internal static void Install(Harmony harmony)
     {
@@ -62,56 +64,101 @@ internal static class NetworkBuildingObservers
 
     private static void OnAdded(IBuildingObserverSimulationSystem system, in BuildingInstance building, IReadOnlyMapLayout layout)
     {
-        if (ShouldNotify(system, in building) || (system.GetType() == typeof(SignalNetworkSystem) && SignalNetworkRemoval.HasPending))
+        if (IsSignalObserver(system))
+        {
+            if (HasSignalJunction(in building))
+                NotifySignal((SignalNetworkSystem)system, in building, layout, added: true);
+            else if (SignalNetworkRemoval.HasPending)
+                system.BuildingWasAdded(in building, layout);
+        }
+        else if (ShouldNotifyFluid(system, in building))
             system.BuildingWasAdded(in building, layout);
     }
 
     private static void OnRemoved(IBuildingObserverSimulationSystem system, in BuildingInstance building, IReadOnlyMapLayout layout)
     {
-        if (ShouldNotify(system, in building))
+        if (IsSignalObserver(system))
+        {
+            if (HasSignalJunction(in building))
+                NotifySignal((SignalNetworkSystem)system, in building, layout, added: false);
+        }
+        else if (ShouldNotifyFluid(system, in building))
             system.BuildingWillBeRemoved(in building, layout);
     }
 
-    private static bool ShouldNotify(IBuildingObserverSimulationSystem system, in BuildingInstance building)
+    private static bool IsSignalObserver(IBuildingObserverSimulationSystem system)
     {
-        var type = system.GetType();
-        if (type == typeof(SignalNetworkSystem))
-            return HasSignalJunction(in building);
-        if (type == typeof(FluidNetworkSimulationSystem) || type == typeof(FluidNetworkPredictionSimulationSystem))
-            return building.Definition is not BuildingDefinition definition || definition.GetType() != typeof(BuildingDefinition) || GetJunctions(definition).Fluid;
+        if (ReferenceEquals(system, _signalObserver))
+            return true;
+        if (system is not SignalNetworkSystem signal || signal.GetType() != typeof(SignalNetworkSystem))
+            return false;
+        _signalObserver = signal;
         return true;
     }
 
+    private static bool ShouldNotifyFluid(IBuildingObserverSimulationSystem system, in BuildingInstance building)
+    {
+        if (!ReferenceEquals(system, _fluidObserver))
+        {
+            if (system is not (FluidNetworkSimulationSystem or FluidNetworkPredictionSimulationSystem))
+                return true;
+            Type type = system.GetType();
+            if (type != typeof(FluidNetworkSimulationSystem) && type != typeof(FluidNetworkPredictionSimulationSystem))
+                return true;
+            _fluidObserver = system;
+        }
+        return building.Definition is not BuildingDefinition definition || (GetJunctions(definition.ConnectorData) & Junctions.Fluid) != 0;
+    }
+
     internal static bool HasSignalJunction(in BuildingInstance building) =>
-        building.Definition is not BuildingDefinition definition || definition.GetType() != typeof(BuildingDefinition) || GetJunctions(definition).Signal;
+        building.Definition is not BuildingDefinition definition || (GetJunctions(definition.ConnectorData) & Junctions.Signal) != 0;
 
-    private static Junctions GetJunctions(BuildingDefinition definition)
+    private static void NotifySignal(SignalNetworkSystem system, in BuildingInstance building, IReadOnlyMapLayout layout, bool added)
     {
-        if (!ReferenceEquals(_lastDefinition, definition))
+        var previous = _checkedSignal;
+        _checkedSignal = (system, building.State);
+        try
         {
-            _lastJunctions = ByDefinition.GetValue(definition, static owner => new Junctions(owner.ConnectorData));
-            _lastDefinition = definition;
+            if (added)
+                system.BuildingWasAdded(in building, layout);
+            else
+                system.BuildingWillBeRemoved(in building, layout);
         }
-        return _lastJunctions!;
-    }
-
-    private sealed class Junctions
-    {
-        internal readonly bool Signal;
-        internal readonly bool Fluid;
-
-        internal Junctions(IBuildingConnectorData data)
+        finally
         {
-            if (data.GetType() != typeof(BuildingConnectorData))
-            {
-                Signal = Fluid = true;
-                return;
-            }
-            foreach (var connector in data.AllBuildingConnectors)
-            {
-                Signal |= connector is BuildingSignalJunction;
-                Fluid |= connector is BuildingFluidJunction;
-            }
+            _checkedSignal = previous;
         }
     }
+
+    internal static bool WasSignalChecked(SignalNetworkSystem system, in BuildingInstance building) =>
+        ReferenceEquals(_checkedSignal.System, system) && ReferenceEquals(_checkedSignal.State, building.State);
+
+    private static Junctions GetJunctions(IBuildingConnectorData data)
+    {
+        if (!ReferenceEquals(_lastConnectors, data))
+        {
+            var cache = _byConnectors ??= new Dictionary<IBuildingConnectorData, Junctions>();
+            if (!cache.TryGetValue(data, out _lastJunctions))
+            {
+                _lastJunctions = Junctions.Signal | Junctions.Fluid;
+                if (data.GetType() == typeof(BuildingConnectorData))
+                {
+                    _lastJunctions = 0;
+                    foreach (var connector in data.AllBuildingConnectors)
+                    {
+                        if (connector is BuildingSignalJunction) _lastJunctions |= Junctions.Signal;
+                        if (connector is BuildingFluidJunction) _lastJunctions |= Junctions.Fluid;
+                    }
+                }
+                if (cache.Count == 1024)
+                    cache.Clear();
+                cache.Add(data, _lastJunctions);
+            }
+            _lastConnectors = data;
+        }
+        return _lastJunctions;
+    }
+
+    [Flags]
+    private enum Junctions : byte { Signal = 1, Fluid = 2 }
 }

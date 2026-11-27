@@ -76,7 +76,8 @@ internal static class SignalBuildingChanges
         return body;
     }
 
-    private static bool HasJunctions(in BuildingInstance __0) => NetworkBuildingObservers.HasSignalJunction(in __0);
+    private static bool HasJunctions(SignalNetworkSystem __instance, in BuildingInstance __0) =>
+        NetworkBuildingObservers.WasSignalChecked(__instance, in __0) || NetworkBuildingObservers.HasSignalJunction(in __0);
 
     private static void KeepOccupiedChunks(ref bool ___HasValidChunks) => ___HasValidChunks = true;
 

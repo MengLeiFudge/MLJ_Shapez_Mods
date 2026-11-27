@@ -162,7 +162,7 @@ internal static class ClipboardBlueprintLoad
         blueprint = PlatformBlueprintWriter.Write(importer.Writer, candidate, metadata);
         if (_cacheEnabled && exception == null && blueprint is AnnotatedIslandBlueprint platformBlueprint)
             _lastPaste = (request.Owner, importer, text, platformBlueprint, version);
-        TimingProbe.Log?.LogInfo($"[blueprint clipboard] 粘贴到生成蓝图 {request.Timer.Elapsed.TotalMilliseconds:F2} 毫秒，后台解析 {request.ReadMilliseconds:F2} 毫秒，主线程生成 {timer.Elapsed.TotalMilliseconds:F2} 毫秒。");
+        TimingProbe.Log?.LogInfo($"[blueprint clipboard] 粘贴到生成蓝图 {request.Timer.Elapsed.TotalMilliseconds:F2} 毫秒，后台解析 {request.ReadMilliseconds:F2} 毫秒（{(request.UsedEntryReader ? "快速条目读取" : "通用 JSON 读取")}），主线程生成 {timer.Elapsed.TotalMilliseconds:F2} 毫秒。");
         return true;
     }
 
@@ -179,6 +179,7 @@ internal static class ClipboardBlueprintLoad
         internal BlueprintCandidate? Candidate;
         internal BlueprintException? Error;
         internal double ReadMilliseconds;
+        internal bool UsedEntryReader;
 
         internal Request(HUDBlueprintHistory owner, IBlueprintImporter importer, string text)
         {
@@ -190,6 +191,7 @@ internal static class ClipboardBlueprintLoad
         internal void Read()
         {
             var timer = Stopwatch.StartNew();
+            BlueprintCodec.UsedEntryReader = false;
             try
             {
                 if (Importer.Disassembler.TryDisassembleBlueprint(Text, out string content, out Metadata, out Version, out Error))
@@ -201,6 +203,7 @@ internal static class ClipboardBlueprintLoad
             }
             finally
             {
+                UsedEntryReader = BlueprintCodec.UsedEntryReader;
                 ReadMilliseconds = timer.Elapsed.TotalMilliseconds;
             }
         }
