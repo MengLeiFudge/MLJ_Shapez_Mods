@@ -4,6 +4,7 @@ using System.Reflection;
 using Core.Events;
 using Core.Events.Logging;
 using Core.Logging;
+using Game.Core.BunchEditing;
 using Game.Core.Coordinates;
 using Game.Core.Map.Simulation;
 using HarmonyLib;
@@ -13,7 +14,9 @@ namespace Shapez2Performance;
 internal static class SignalNetworkRemoval
 {
     internal const string DisableArgument = "--mlj-perf-original-signal-network-removal";
-    private const int MinimumJunctions = 128;
+    private const int MinimumJunctions = 2;
+    private const int MinimumUnbatchedJunctions = 128;
+    private static AccessTools.FieldRef<MapLayout, HashSet<BunchEditScope>> _editHandles = null!;
     [ThreadStatic] private static Removal? _active;
     private delegate void Split(SignalNetworkSystem system, in SignalNetworkJunction junction);
     private static Split _split = null!;
@@ -33,11 +36,13 @@ internal static class SignalNetworkRemoval
         _networks = AccessTools.FieldRefAccess<SignalNetworkSystem, HashSet<ConnectableSignalNetwork>>("_Networks");
         _destroying = AccessTools.FieldRefAccess<SignalNetworkSystem, MultiRegisterEvent<IConnectableSimulation>>("OnBeforeSimulationDestroyed");
         _logger = AccessTools.FieldRefAccess<SignalNetworkSystem, ILogger>("Logger");
+        _editHandles = AccessTools.FieldRefAccess<MapLayout, HashSet<BunchEditScope>>("BunchEditHandles");
         var targets = new (MethodInfo Original, string? Prefix, string? Finalizer)[]
         {
             (split, nameof(DeferSplit), null),
             (Method(typeof(Map), nameof(Map.DeleteIsland)), nameof(BeginIsland), nameof(Finish)),
             (Method(typeof(ActionModifyBuildings), "ExecuteInternal"), nameof(BeginBuildings), nameof(Finish)),
+            (Method(typeof(MapLayout), nameof(MapLayout.FinishBunchEdit)), nameof(BeforeEndEdit), null),
             (Method(system, nameof(SignalNetworkSystem.TryGetTileSimulation)), nameof(BeforeLookup), null),
             (Method(system, nameof(SignalNetworkSystem.BuildingWasAdded)), nameof(BeforeAdd), null),
         };
@@ -71,8 +76,10 @@ internal static class SignalNetworkRemoval
     {
         __state = _active;
         _active?.Flush();
-        _active = __instance.TryGetIsland(in __0, out var island) && __instance.GetBuildingsCount(__0) >= MinimumJunctions
-            ? new Removal(__instance.Layout, island.State, null) : null;
+        var layout = __instance.Layout;
+        int minimum = IsBatching(layout) ? MinimumJunctions : MinimumUnbatchedJunctions;
+        _active = __instance.TryGetIsland(in __0, out var island) && __instance.GetBuildingsCount(__0) >= minimum
+            ? new Removal(layout, island.State, null, allowSmallNetworks: true) : null;
     }
 
     private static void BeginBuildings(ActionModifyBuildings __instance, out Removal? __state)
@@ -81,7 +88,18 @@ internal static class SignalNetworkRemoval
         if (BuildingRemovalTargets.For(__instance) is not { SignalStates: { } states } targets)
             return;
         _active?.Flush();
-        _active = states.Count == 0 ? null : new Removal(targets.Map.Layout, null, states);
+        _active = states.Count == 0 ? null : new Removal(targets.Map.Layout, null, states, allowSmallNetworks: __instance.Data.Place.Count == 0);
+    }
+
+    private static bool IsBatching(IReadOnlyMapLayout layout) => layout is MapLayout map && _editHandles(map).Count != 0;
+
+    private static void BeforeEndEdit(MapLayout __instance, BunchEditScope __0)
+    {
+        if (_active is not { HasPending: true } removal || !ReferenceEquals(removal.Layout, __instance))
+            return;
+        var handles = _editHandles(__instance);
+        if (handles.Count == 1 && handles.Contains(__0))
+            removal.Flush();
     }
 
     private static void Finish(Removal? __state)
@@ -122,7 +140,8 @@ internal static class SignalNetworkRemoval
 
     private sealed class Removal
     {
-        private readonly IReadOnlyMapLayout _layout;
+        internal readonly IReadOnlyMapLayout Layout;
+        private readonly bool _allowSmallNetworks;
         private readonly SimulationStateContainer? _island;
         private readonly HashSet<SimulationStateContainer>? _buildings;
         private readonly Dictionary<ConnectableSignalNetwork, List<SignalNetworkJunction>?> _pending = new();
@@ -130,9 +149,11 @@ internal static class SignalNetworkRemoval
         private int _pendingCount;
         private bool _flushing;
 
-        internal Removal(IReadOnlyMapLayout layout, SimulationStateContainer? island, HashSet<SimulationStateContainer>? buildings)
+        internal Removal(IReadOnlyMapLayout layout, SimulationStateContainer? island, HashSet<SimulationStateContainer>? buildings,
+            bool allowSmallNetworks)
         {
-            _layout = layout;
+            Layout = layout;
+            _allowSmallNetworks = allowSmallNetworks;
             _island = island;
             _buildings = buildings;
         }
@@ -146,7 +167,9 @@ internal static class SignalNetworkRemoval
         {
             if (_flushing || (_system != null && !ReferenceEquals(_system, system)) ||
                 !_byPivot(system).TryGetValue(junction.Pivots[0], out var network) ||
-                network.Junctions.Count < MinimumJunctions || !Includes(in junction.Building))
+                network.Junctions.Count < MinimumJunctions ||
+                (network.Junctions.Count < MinimumUnbatchedJunctions && (!_allowSmallNetworks || !IsBatching(Layout))) ||
+                !Includes(in junction.Building))
                 return false;
 
             if (!_pending.TryGetValue(network, out var junctions))
@@ -159,6 +182,7 @@ internal static class SignalNetworkRemoval
                     whole = false;
                     break;
                 }
+                // 局部拆网保留原版逐次断开与重接的顺序。
                 junctions = whole ? new List<SignalNetworkJunction>(network.Junctions.Count) : null;
                 _pending.Add(network, junctions);
             }
@@ -185,7 +209,7 @@ internal static class SignalNetworkRemoval
             if (_buildings != null)
                 return _buildings.Contains(building.State);
             var chunk = building.Transform.Position.ToChunkCoordinate();
-            return _layout.TryGetIsland(in chunk, out var owner) && ReferenceEquals(owner.State, _island);
+            return Layout.TryGetIsland(in chunk, out var owner) && ReferenceEquals(owner.State, _island);
         }
 
         internal void Flush()

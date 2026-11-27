@@ -28,6 +28,9 @@ internal enum Stage
     UnregisterBuildingSimulation, RemoveSimulationNode, SyncEntityState,
     AddMapBuilding, ValidateBuildingAction, RestoreBuildingActionState,
     RegisterSignalBuilding, UnregisterSignalBuilding, CommitSimulationEdits,
+    NotifyMapDrawer, NotifyBuildingConflicts, UnregisterNotches, UnregisterStaticBuildings,
+    UnregisterBuildingAnimations, TerminateBuildingOffer, ConcealBuilding,
+    UnregisterSimulationRendering, UnregisterPredictionRendering,
 }
 
 internal static class TimingProbe

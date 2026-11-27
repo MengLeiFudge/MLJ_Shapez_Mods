@@ -88,6 +88,15 @@ internal sealed class PerformanceRuntime : IDisposable
         (Stage.RegisterSignalBuilding, "SignalNetworkSystem, Game.Content", "BuildingWasAdded", 2),
         (Stage.UnregisterSignalBuilding, "SignalNetworkSystem, Game.Content", "BuildingWillBeRemoved", 2),
         (Stage.CommitSimulationEdits, "Simulator, Game.Core.Map.Simulation", "FinishBunchEdit", 0),
+        (Stage.NotifyMapDrawer, "MapDrawer, SPZGameAssembly", "UnregisterBuilding", 1),
+        (Stage.NotifyBuildingConflicts, "HUDBuildingConflictIndicatorsVisualization, SPZGameAssembly", "OnBuildingRemoved", 1),
+        (Stage.UnregisterNotches, "Game.Core.Rendering.Islands.Notches.IslandNotchesDrawer, SPZGameAssembly", "UnregisterBuilding", 1),
+        (Stage.UnregisterStaticBuildings, "Game.Core.Rendering.Islands.Chunks.IslandStaticBuildingsDrawer, SPZGameAssembly", "UnregisterBuilding", 1),
+        (Stage.UnregisterBuildingAnimations, "Game.Core.Rendering.Buildings.BuildingSimpleAnimationDrawer, SPZGameAssembly", "UnregisterBuilding", 1),
+        (Stage.TerminateBuildingOffer, "Simulator, Game.Core.Map.Simulation", "TerminateBuildingOffer", 3),
+        (Stage.ConcealBuilding, "Simulator, Game.Core.Map.Simulation", "ConcealBuilding", 2),
+        (Stage.UnregisterSimulationRendering, "SimulationsDrawer, SPZGameAssembly", "RemoveSimulation", 1),
+        (Stage.UnregisterPredictionRendering, "PredictionsDrawer, SPZGameAssembly", "RemoveSimulation", 1),
     };
 
     private const string OriginalExitUnpatchArgument = "--mlj-perf-original-exit-unpatch";
