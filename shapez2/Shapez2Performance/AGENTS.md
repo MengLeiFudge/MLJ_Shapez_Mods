@@ -9,7 +9,7 @@
 | 补丁目标、开关和适配版本 | `PerformancePlugin.cs` 的 `Targets`、`PerformanceRuntime.Start` | 测点按声明类型、方法名与参数个数唯一匹配 |
 | 加载与卸载 | `PerformanceEntrypoints.cs` | 分别接 BepInEx 和游戏 `IMod` 生命周期 |
 | 游戏程序集引用与编译 | `Shapez2Performance.csproj`、[Workshop 构建](../README.md#发布到-steam-创意工坊) | 两套构建分别引用各渠道的 HarmonyX |
-| 读档和对照采样 | `LoadBenchmark.cs`、`BlueprintBenchmark.cs` | 会话调度与放置、撤销、重做及拆除阶段 |
+| 读档和对照采样 | `LoadBenchmark.cs`、`BlueprintBenchmark.cs`、`RuntimeBenchmark.cs` | 会话调度、蓝图操作和持续运行计时 |
 | 蓝图库打开与快捷栏 | `OnDemandBlueprintLibrary.cs` | 延迟列目录，按需读取条目或展开绑定路径 |
 | 蓝图文件与后台点选 | `LibraryBlueprintFile.cs`、`BlueprintSelectionLoad.cs`、`PlatformBlueprintWriter.cs` | 列表图标、解析候选、生成游戏对象 |
 | 蓝图编码 | `BlueprintCodec.cs`、`BlueprintEntryJson.cs` | 流式 GZip、原版类型包装、旧版内嵌图标与通用 JSON 回退 |

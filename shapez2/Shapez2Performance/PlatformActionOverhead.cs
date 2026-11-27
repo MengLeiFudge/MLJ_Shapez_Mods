@@ -23,6 +23,7 @@ internal static class PlatformActionOverhead
     private delegate bool PlaceBuilding(ActionModifyBuildings action, PlaceBuildingPayload payload, out BuildingId id);
     private static PlaceBuilding _placeBuilding = null!;
     [ThreadStatic] private static ActionModifyBuildings? _placementChild;
+    [ThreadStatic] private static int _islandRevision;
 
     internal static void Install(Harmony harmony)
     {
@@ -40,7 +41,11 @@ internal static class PlatformActionOverhead
         harmony.Patch(AccessTools.DeclaredMethod(island, "PreparePlacePayloadWithIslandIdAndRemoveData"),
             prefix: new HarmonyMethod(patch, nameof(PreparePlacement)));
         harmony.Patch(AccessTools.DeclaredMethod(island, "ExecuteDelete"),
-            prefix: new HarmonyMethod(patch, nameof(DeletePlatforms)));
+            prefix: new HarmonyMethod(patch, nameof(DeletePlatforms)) { priority = Priority.Last });
+        var movedIsland = new HarmonyMethod(patch, nameof(InvalidateIslandOrigin));
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(Map), nameof(Map.CreateIsland),
+            new[] { typeof(IIslandDefinition), typeof(GlobalChunkTransform), typeof(IslandId), typeof(IIslandConfiguration) }), prefix: movedIsland);
+        harmony.Patch(AccessTools.DeclaredMethod(typeof(Map), nameof(Map.DeleteIsland)), prefix: movedIsland);
     }
 
     private static bool UsesStockMap(IMapModel map) => map.GetType() == typeof(MapModel) && map.Layout.GetType() == typeof(MapLayout);
@@ -99,24 +104,25 @@ internal static class PlatformActionOverhead
 
         // 平台动作持有撤销数据，等批次提交后再恢复原始建筑状态。
         var map = _map((MapModel)action.Map);
+        var island = new IslandOrigin();
         using (action.Map.StartBunchEdit())
             foreach (var payload in action.Data.Place)
-                PlaceOnPlatform(action, map, in payload);
+                PlaceOnPlatform(action, map, in payload, ref island);
         reverse = null;
         return true;
     }
 
-    private static void PlaceOnPlatform(ActionModifyBuildings action, Map map, in PlaceBuildingPayload payload)
+    private static void PlaceOnPlatform(ActionModifyBuildings action, Map map, in PlaceBuildingPayload payload, ref IslandOrigin island)
     {
         // 常规建筑占据原点格，可省去 MapModel 创建后再次构造模型的查询。
         if (payload.Definition is not BuildingDefinition definition || !MapBuildingModels.HasOrigin(definition) ||
-            !map.TryGetIsland(in payload.IslandId, out var island))
+            !island.TryGet(map, in payload.IslandId))
         {
             _placeBuilding(action, payload, out _);
             return;
         }
 
-        var transform = payload.Transform_I.ToGlobal(in island.Transform.Position);
+        var transform = payload.Transform_I.ToGlobal(in island.Position);
         try
         {
             if (payload.BuildingId is { } id)
@@ -127,6 +133,27 @@ internal static class PlatformActionOverhead
         catch (MapCannotCreateBuildingException exception)
         {
             Core.DebugLogger.Error?.LogException(exception);
+        }
+    }
+
+    private static void InvalidateIslandOrigin() => _islandRevision++;
+
+    private struct IslandOrigin
+    {
+        internal GlobalChunkCoordinate Position;
+        private IslandId? _id;
+        private int _revision;
+
+        internal bool TryGet(Map map, in IslandId id)
+        {
+            if (_revision == _islandRevision && _id == id)
+                return true;
+            if (!map.TryGetIsland(in id, out var island))
+                return false;
+            _id = id;
+            _revision = _islandRevision;
+            Position = island.Transform.Position;
+            return true;
         }
     }
 

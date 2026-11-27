@@ -37,6 +37,7 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | 想测什么 | 追加参数 |
 | --- | --- |
 | 手动保存、落盘、退出和重读 | `--mlj-perf-save-check`。只指定一个存档副本。退出后可按日志中的会话 ID 找到快照 |
+| 持续运行的帧率和模拟速度 | `--mlj-perf-runtime-benchmark`、`--mlj-perf-no-profile`。用一个存档副本，保持游戏窗口和存档镜头不动。游戏以 1 倍速预热 10 秒，再采样 30 秒。在日志搜索 `[runtime benchmark]` |
 | 打开蓝图库并点选 | `--mlj-perf-blueprint-library="目录/样本.spz2bp"`。相对蓝图库根目录，样本小于 256 KiB |
 | 平台蓝图预览、放置和撤销 | `--mlj-perf-blueprint="D:\样本\平台蓝图.spz2bp"`。只指定一个沙盒副本，确保 `(80, 80, 0)` 附近有空地 |
 | Ctrl+V 到首个可用预览 | 在平台蓝图采样中加 `--mlj-perf-clipboard-preview` |

@@ -27,6 +27,7 @@ internal sealed class LoadBenchmark : IDisposable
     private readonly List<string> _savePaths;
     private readonly Queue<string> _blueprintPaths;
     private BlueprintBenchmark? _blueprint;
+    private readonly RuntimeBenchmark? _runtime;
     private readonly bool _stayInLastSession;
     private readonly bool _saveCheck = Environment.GetCommandLineArgs().Contains(SaveCheckArgument, StringComparer.Ordinal);
     private int _savedIslands;
@@ -39,12 +40,13 @@ internal sealed class LoadBenchmark : IDisposable
     private int _index;
     private string? _sessionUid;
 
-    private LoadBenchmark(PerformanceLog log, string[] savePaths, string[] blueprintPaths, bool stayInLastSession)
+    private LoadBenchmark(PerformanceLog log, string[] savePaths, string[] blueprintPaths, bool stayInLastSession, RuntimeBenchmark? runtime)
     {
         _stayInLastSession = stayInLastSession;
         _log = log;
         _savePaths = new(savePaths);
         _blueprintPaths = new(blueprintPaths);
+        _runtime = runtime;
         if (_blueprintPaths.TryDequeue(out string? blueprintPath))
             _blueprint = new BlueprintBenchmark(log, blueprintPath);
     }
@@ -77,6 +79,11 @@ internal sealed class LoadBenchmark : IDisposable
             if (Environment.GetCommandLineArgs().Contains(SaveCheckArgument, StringComparer.Ordinal) &&
                 (paths.Length != 1 || blueprintPaths.Length != 0))
                 throw new ArgumentException("保存采样只接受一个 .spz2 存档副本。");
+            bool runtimeSample = Environment.GetCommandLineArgs().Contains(RuntimeBenchmark.Argument, StringComparer.Ordinal);
+            if (runtimeSample && (paths.Length != 1 || blueprintPaths.Length != 0 ||
+                Environment.GetCommandLineArgs().Any(arg => arg == SaveCheckArgument || arg.StartsWith(LibraryArgument, StringComparison.Ordinal))))
+                throw new ArgumentException("持续运行采样只接受一个 .spz2 存档副本。");
+            var runtime = runtimeSample ? new RuntimeBenchmark(harmony, log) : null;
 
             Type menu = typeof(MainMenuOrchestrator);
             Type session = typeof(GameSessionOrchestrator);
@@ -88,7 +95,7 @@ internal sealed class LoadBenchmark : IDisposable
             harmony.Patch(menuTick, postfix: new HarmonyMethod(typeof(LoadBenchmark), nameof(ObserveMenu)));
             harmony.Patch(sessionTick, postfix: new HarmonyMethod(typeof(LoadBenchmark), nameof(ObserveSession)));
             bool stay = Environment.GetCommandLineArgs().Contains(StayArgument, StringComparer.Ordinal);
-            _active = new LoadBenchmark(log, paths, blueprintPaths, stay);
+            _active = new LoadBenchmark(log, paths, blueprintPaths, stay, runtime);
             log.LogInfo($"[load benchmark] 已安排 {paths.Length} 次读档。");
             return _active;
         }
@@ -203,7 +210,27 @@ internal sealed class LoadBenchmark : IDisposable
             return;
         }
 
-        if (_phase != Phase.Sampling || ++_sessionFrames < SessionFrames)
+        if (_phase != Phase.Sampling)
+            return;
+        if (_runtime != null)
+        {
+            try
+            {
+                if (_runtime.Advance(session))
+                {
+                    if (_stayInLastSession)
+                        _phase = Phase.Complete;
+                    else
+                        ReturnToMenu(navigator);
+                }
+            }
+            catch (Exception error)
+            {
+                Stop(error.GetBaseException().Message);
+            }
+            return;
+        }
+        if (++_sessionFrames < SessionFrames)
             return;
 
         string? libraryEntry = _index == 0 ? Environment.GetCommandLineArgs()
@@ -325,11 +352,13 @@ internal sealed class LoadBenchmark : IDisposable
     {
         _phase = Phase.Complete;
         _blueprint?.Stop();
+        _runtime?.Stop();
         _log.LogError($"[load benchmark] {message}");
     }
 
     public void Dispose()
     {
+        _runtime?.Stop();
         _active = null;
     }
 }
