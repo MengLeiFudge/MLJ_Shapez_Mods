@@ -17,14 +17,16 @@ node shapez2/publish.mjs deliver-qq
 
 ## 发布到 Thunderstore
 
-在仓库根目录运行。准备 Node.js 22.18.0 或更高版本和 .NET SDK，把 `Shapez2ManagedDir` 设为游戏的 `Managed` 目录。用 `dotnet tool install -g tcli` 安装 Thunderstore CLI，并确认 `tcli` 位于 `PATH`。[Thunderstore CLI](https://github.com/thunderstore-io/thunderstore-cli)
+在 Windows 上从仓库根目录运行。准备 Node.js 22.18.0 或更高版本和 .NET SDK，把 `Shapez2ManagedDir` 设为游戏的 `Managed` 目录。用 `dotnet tool install tcli --version 0.2.4 --tool-path build/shapez2-publish/tools` 安装项目本地的 Thunderstore CLI。脚本也支持 `PATH` 中的 `tcli`。[Thunderstore CLI](https://github.com/thunderstore-io/thunderstore-cli)
 
 ```powershell
-node shapez2/publish.mjs pack-thunderstore --team MyTeam
-node shapez2/publish.mjs publish-thunderstore --team MyTeam
+node shapez2/publish.mjs pack-thunderstore --team MengLei
+node shapez2/publish.mjs publish-thunderstore --team MengLei
 ```
 
-`pack-thunderstore` 生成 ZIP。`publish-thunderstore` 还会上传，运行前将所选团队的服务账号令牌设为 `TCLI_AUTH_TOKEN`。两条命令都从项目文件读取版本并执行 Release 构建，输出到 `build/shapez2-publish/thunderstore-*/out/`。可用 `--icon` 换成自备的 256×256 PNG。上传成功后，TCLI 会输出下载地址。
+两条命令都从项目文件读取版本并执行 Release 构建，ZIP 在 `build/shapez2-publish/thunderstore-*/out/`。可用 `--icon` 指定 256×256 PNG 图标。
+
+`publish-thunderstore` 和 DSP 的 `AfterBuildEvent` 共用 Windows 环境变量 `THUNDERSTORE_API_TOKEN`。脚本优先读用户环境，再读系统环境，并把令牌传给 TCLI 子进程。上传前检查精确版本是否已存在，并沿用现有的 Shapez 2 社区分类。上传后核对版本激活状态和社区分类。脱敏回执保存在同一构建目录的 `receipt.json`。
 
 ## 发布到 Steam 创意工坊
 

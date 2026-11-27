@@ -1,9 +1,11 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { copyFile, mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { committedSource, publishQq, zipContentHash } from "./qq-publish.mjs";
+import { prepareThunderstore, publishThunderstore } from "./thunderstore-publish.mjs";
 
 const workspace = fileURLToPath(new URL("../", import.meta.url));
 const output = path.join(workspace, "build", "shapez2-publish");
@@ -62,8 +64,6 @@ async function thunderstore(command, args) {
     const { values: { team, icon } } = parseArgs({ args, options: { team: { type: "string" }, icon: { type: "string" } } });
     if (!team || !/^[A-Za-z0-9_]+$/.test(team)) throw new Error("请用 --team 指定 Thunderstore 团队名");
     if (icon !== undefined && path.extname(icon).toLowerCase() !== ".png") throw new Error("--icon 需要 256×256 PNG 图标");
-    if (command === "publish-thunderstore" && !process.env.TCLI_AUTH_TOKEN?.trim())
-        throw new Error("请设置所选 Thunderstore 团队的 TCLI_AUTH_TOKEN");
 
     const stage = await releaseDirectory("thunderstore");
     const iconPath = icon ? path.resolve(icon) : fileURLToPath(new URL("./thunderstore-icon.png", import.meta.url));
@@ -71,11 +71,15 @@ async function thunderstore(command, args) {
     await copyFile(path.join(project, "README.md"), path.join(stage, "README.md"));
     const { version, dll } = buildBepInEx();
     await copyFile(dll, path.join(stage, "Shapez2Performance.dll"));
+    const name = "Shapez2Performance";
+    const release = command === "publish-thunderstore" ? await prepareThunderstore(team, name, version) : null;
+    const bundledCli = path.join(output, "tools", process.platform === "win32" ? "tcli.exe" : "tcli");
+    const cli = existsSync(bundledCli) ? bundledCli : "tcli";
 
     const config = path.join(stage, "thunderstore.toml");
     await writeFile(config, `[package]
 namespace = "${team}"
-name = "Shapez2Performance"
+name = "${name}"
 versionNumber = "${version}"
 description = "Shorter waits for saves, large blueprints, and bulk edits. Measured on Shapez 2 1.2.0-rc3: placement for a 439,539-building blueprint went from 142s to about 11s."
 websiteUrl = "https://github.com/MengLeiFudge/MLJ_Shapez_Mods"
@@ -98,13 +102,13 @@ repository = "https://thunderstore.io"
 communities = ["shapez-2"]
 
 [publish.categories]
-shapez-2 = ["mods"]
+shapez-2 = ${JSON.stringify(release?.categories ?? ["mods"])}
 `);
-    run("tcli", ["build", "--config-path", config]);
-    const zip = path.join(stage, "out", `${team}-Shapez2Performance-${version}.zip`);
+    run(cli, ["build", "--config-path", config]);
+    const zip = path.join(stage, "out", `${team}-${name}-${version}.zip`);
     if (!(await stat(zip)).isFile()) throw new Error(`Thunderstore ZIP 不存在：${zip}`);
     console.log(`Thunderstore 打包完成：${zip}`);
-    if (command === "publish-thunderstore") run("tcli", ["publish", "--config-path", config, "--file", zip]);
+    if (release) await publishThunderstore(cli, config, zip, release);
 }
 
 async function packWorkshop() {
