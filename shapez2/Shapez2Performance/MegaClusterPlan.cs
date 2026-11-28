@@ -1,0 +1,330 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using Game.Buildings.BeltPort;
+using Game.Content.Features.Signals;
+using Game.Content.Features.Signals.Connections;
+using Game.Content.Features.Signals.Conductor;
+using Game.Content.Features.Signals.Simulation;
+using Game.Content.Features.SpacePaths;
+using Game.Core.Map.Simulation.Clustering;
+using Game.Core.Simulation.Buffers;
+using HarmonyLib;
+
+namespace Shapez2Performance;
+
+internal sealed class MegaClusterPlan
+{
+    internal const int MinimumNodes = 4096;
+    private const int MinimumBlock = 512;
+    private const int MaximumBlocks = 8;
+
+    // 中心交付、火车、全局信道以及其他未列出的模拟留在主干。
+    private static readonly HashSet<string> LocalTypes = new(StringComparer.Ordinal)
+    {
+        "BeltFilterSimulation", "BeltLift1LayerSimulation", "BeltLift2LayerSimulation", "BeltPortReceiverDisabledSimulation",
+        "BeltPortTransferSimulation", "BeltReaderSimulation", "ConstantSignalSimulation", "CrystalGeneratorSimulation",
+        "DisplaySimulation", "FluidNetworkSimulation", "FluidPortTransferSimulation", "FullCutterSimulation",
+        "Game.Content.AtomicBuildings.Splitters.OverflowSplitterSimulation", "Game.Content.BuildingPath.Simulation.ConveyorPathSimulation",
+        "HalvesSwapperSimulation", "ItemProducerSimulation", "LogicGateAndSimulation", "LogicGateCompareSimulation", "LogicGateIfSimulation",
+        "LogicGateNotSimulation", "LogicGateOrSimulation", "LogicGateXOrSimulation", "MergerSimulation", "MixerSimulation", "PinPusherSimulation",
+        "PipeGateSimulation", "RotatorSimulation", "SignalNetworkSimulation", "SignalPortTransferSimulation", "SpaceBeltPortReceiverSimulation",
+        "SpaceBeltPortSenderSimulation", "SpaceFluidPortReceiverSimulation", "SpaceFluidPortSenderSimulation", "SpacePathInputBufferSimulation",
+        "SpacePathOutputBufferSimulation", "Splitter1To2Simulation", "Splitter1To3Simulation", "SplitterTShapeSimulation", "StackerSimulation",
+        "TopmostPainterSimulation", "Virtual1In1OutSimulation", "Virtual1In2OutSimulation", "Virtual2In1OutSimulation", "Virtual2In2OutSimulation",
+    };
+
+    internal readonly SimulationNode[] Main;
+    internal readonly SimulationNode[][] Blocks;
+
+    private MegaClusterPlan(SimulationNode[] main, SimulationNode[][] blocks)
+    {
+        Main = main;
+        Blocks = blocks;
+    }
+
+    internal static MegaClusterPlan? Build(SimulationCluster cluster, List<SimulationNode> order)
+    {
+        var graph = new Dependencies(order.Count);
+        var signalEdges = new List<(int From, int To, ISignalProvider Provider, ISignalReceiver Receiver)>();
+        var signalInputs = new Dictionary<ISignalReceiver, int>(ByReference.Instance);
+        var signalOutputs = new Dictionary<ISignalProvider, int>(ByReference.Instance);
+        var buffers = new Dictionary<object, (int First, int Inputs, int Outputs)>(ByReference.Instance);
+        var lanes = new LaneOwners(graph, buffers);
+        for (int i = 0; i < order.Count; i++)
+        {
+            SimulationNode node = order[i];
+            if (node == null || node.UpdateIndex != i || node.Cluster != cluster) return null;
+            var simulation = node.Simulation.Simulation;
+            Type type = simulation.GetType();
+            if (node.Updatable != null && (type.Assembly != typeof(BeltFilterSimulation).Assembly || !LocalTypes.Contains(type.FullName)))
+                graph.Pin(i);
+            lanes.Node = i;
+            if (simulation is IItemReceiver or IItemProvider) lanes.Add(simulation);
+            if (simulation is IItemSimulation items)
+            {
+                for (int j = 0; j < items.NumItemReceivers; j++) lanes.Add(items.GetItemReceiver(j));
+                for (int j = 0; j < items.NumItemProviders; j++) lanes.Add(items.GetItemProvider(j));
+                items.TraverseLanes(lanes);
+            }
+            if (simulation is IItemBundleSimulation bundles) bundles.TraverseLanes(lanes);
+            if (simulation is IBeltSimulationWithBufferInput input) AddBuffer(input.BufferInput, output: false, i);
+            if (simulation is IBeltSimulationWithBufferOutput output) AddBuffer(output.BufferOutput, output: true, i);
+            if (simulation is ISignalSimulation signals)
+            {
+                for (int j = 0; j < signals.NumSignalReceivers; j++)
+                    JoinOwners(signals.GetSignalReceiver(j), i, signalInputs);
+                for (int j = 0; j < signals.NumSignalProviders; j++)
+                    JoinOwners(signals.GetSignalProvider(j), i, signalOutputs);
+            }
+
+            for (int j = 0; j < node.Connectors.Count; j++)
+            {
+                var edge = node.Connectors[j];
+                var connector = node.Simulation.GetConnector(j);
+                if (connector is IItemReceiverConnector receiver) lanes.Add(receiver.Receiver);
+                if (connector is IItemProviderConnector provider) lanes.Add(provider.Provider);
+                if (connector is ISignalReceiverConnector signalInput) JoinOwners(signalInput.Receiver, i, signalInputs);
+                if (connector is ISignalProviderConnector signalOutput) JoinOwners(signalOutput.Provider, i, signalOutputs);
+                if (edge.ConnectedNode is not { } other) continue;
+                if (other.Cluster != cluster) return null;
+                int to = other.UpdateIndex;
+                if ((uint)to >= (uint)order.Count || order[to] != other) return null;
+                if (to <= i) continue;
+                var counterpart = edge.ConnectedConnector;
+                if (connector is ISignalProviderConnector p && p.Provider is SignalConductorOutput &&
+                    counterpart is ISignalReceiverConnector r && r.Receiver is SignalConductorInput buffer &&
+                    ReferenceEquals(p.Provider.Next, buffer) &&
+                    !(counterpart is ISignalProviderConnector reverse && connector is ISignalReceiverConnector target && ReferenceEquals(reverse.Provider.Next, target.Receiver)))
+                {
+                    graph.Edge(i, to);
+                    signalEdges.Add((i, to, p.Provider, buffer));
+                }
+                else graph.Tie(i, to);
+            }
+        }
+        // 同簇收发端按缓冲对象合并。只有一端的原版缓冲沿用世界图的跨簇队列。
+        foreach (var buffer in buffers.Values)
+            if (buffer.Inputs > 1 || buffer.Outputs > 1)
+                graph.Pin(buffer.First);
+
+        var forward = new HashSet<ISignalProvider>(ByReference.Instance);
+        foreach (var edge in signalEdges)
+        {
+            graph.Tie(edge.To, signalInputs[edge.Receiver]);
+            forward.Add(edge.Provider);
+        }
+        foreach (var (provider, from) in signalOutputs)
+        {
+            if (provider.Next is not { } receiver || forward.Contains(provider)) continue;
+            if (!signalInputs.TryGetValue(receiver, out int to)) return null;
+            graph.Tie(from, to);
+        }
+        if (!lanes.CloseEdges()) return null;
+        int[]? parts = graph.FindBlocks();
+        if (parts == null) return null;
+
+        var groups = Enumerable.Range(0, parts.Max() + 1).Select(_ => new List<SimulationNode>()).ToArray();
+        for (int i = 0; i < parts.Length; i++) groups[parts[i]].Add(order[i]);
+        int boundaries = signalEdges.Count(e => parts[e.From] != parts[e.To]);
+        if (boundaries == 0 || signalEdges.Any(e => parts[e.From] != parts[e.To] && parts[e.From] != 0))
+            return null;
+        return new MegaClusterPlan(groups[0].ToArray(), groups.Skip(1).OrderByDescending(g => g.Count).Select(g => g.ToArray()).ToArray());
+
+        void JoinOwners<T>(T? key, int nodeIndex, Dictionary<T, int> owners) where T : class
+        {
+            if (key == null) { graph.Pin(nodeIndex); return; }
+            if (owners.TryGetValue(key, out int prior)) graph.Tie(nodeIndex, prior);
+            else owners.Add(key, nodeIndex);
+        }
+        void AddBuffer(object? key, bool output, int index)
+        {
+            if (key is not SimulationBuffer<IBeltItem>) { graph.Pin(index); return; }
+            if (buffers.TryGetValue(key, out var entry)) graph.Tie(index, entry.First);
+            else entry.First = index;
+            buffers[key] = (entry.First, entry.Inputs + (output ? 0 : 1), entry.Outputs + (output ? 1 : 0));
+        }
+    }
+
+    private sealed class LaneOwners : IItemLaneTraverser
+    {
+        private readonly Dependencies _graph;
+        private readonly Dictionary<object, (int First, int Inputs, int Outputs)> _buffers;
+
+        internal LaneOwners(Dependencies graph, Dictionary<object, (int First, int Inputs, int Outputs)> buffers)
+        {
+            _graph = graph;
+            _buffers = buffers;
+        }
+
+        private static readonly AccessTools.FieldRef<SplittingItemDistributor, IItemReceiver[]> Outputs =
+            AccessTools.FieldRefAccess<SplittingItemDistributor, IItemReceiver[]>("NextLanes");
+        private static readonly AccessTools.FieldRef<SimulationBufferItemReceiver, ISimulationBufferInput<IBeltItem>> Buffer =
+            AccessTools.FieldRefAccess<SimulationBufferItemReceiver, ISimulationBufferInput<IBeltItem>>("BufferInput");
+        internal int Node;
+        private readonly Dictionary<object, int> _owners = new(ByReference.Instance);
+        private readonly Dictionary<IItemProvider, int> _providers = new(ByReference.Instance);
+
+        public void Traverse(IItemLane lane) => Add(lane);
+
+        internal void Add(object? endpoint)
+        {
+            if (endpoint == null) return;
+            if (_owners.TryGetValue(endpoint, out int owner)) _graph.Tie(Node, owner);
+            else _owners.Add(endpoint, Node);
+            if (endpoint is IItemProvider provider) _providers[provider] = Node;
+        }
+
+        internal bool CloseEdges()
+        {
+            foreach (var (provider, from) in _providers)
+            {
+                if (provider.NextLane is not { } target) continue;
+                if (_owners.TryGetValue(target, out int to)) _graph.Tie(from, to);
+                else if (target is SplittingItemDistributor split)
+                {
+                    foreach (IItemReceiver downstream in Outputs(split))
+                        if (_owners.TryGetValue(downstream, out int owner)) _graph.Tie(from, owner);
+                        else return false;
+                }
+                else if (target is SimulationBufferItemReceiver adapter && _buffers.TryGetValue(Buffer(adapter), out var buffer))
+                    _graph.Tie(from, buffer.First);
+                else return false;
+            }
+            return true;
+        }
+    }
+
+    private sealed class ByReference : IEqualityComparer<object>
+    {
+        internal static readonly ByReference Instance = new();
+        bool IEqualityComparer<object>.Equals(object? x, object? y) => ReferenceEquals(x, y);
+        int IEqualityComparer<object>.GetHashCode(object obj) => RuntimeHelpers.GetHashCode(obj);
+    }
+
+    private sealed class Dependencies
+    {
+        private readonly List<int>?[] _out;
+        private readonly List<int>?[] _in;
+        private readonly bool[] _pinned;
+
+        internal Dependencies(int size)
+        {
+            _out = new List<int>?[size];
+            _in = new List<int>?[size];
+            _pinned = new bool[size];
+        }
+
+        internal void Pin(int i) => _pinned[i] = true;
+        internal void Tie(int a, int b) { if (a != b) { Edge(a, b); Edge(b, a); } }
+        internal void Edge(int a, int b) { (_out[a] ??= new List<int>(4)).Add(b); (_in[b] ??= new List<int>(4)).Add(a); }
+
+        internal int[]? FindBlocks()
+        {
+            // 把相互依赖的节点收进同一个强连通分量，再只切出没有回写的末端支路。
+            int size = _out.Length;
+            var visited = new bool[size];
+            var order = new List<int>(size);
+            var stack = new Stack<(int Node, int Next)>();
+            for (int root = 0; root < size; root++)
+            {
+                if (visited[root]) continue;
+                visited[root] = true;
+                stack.Push((root, 0));
+                while (stack.TryPop(out var cursor))
+                {
+                    var edges = _out[cursor.Node];
+                    if (edges == null || cursor.Next == edges.Count) { order.Add(cursor.Node); continue; }
+                    stack.Push((cursor.Node, cursor.Next + 1));
+                    int next = edges[cursor.Next];
+                    if (visited[next]) continue;
+                    visited[next] = true;
+                    stack.Push((next, 0));
+                }
+            }
+            var components = new List<Component>();
+            var componentOf = Enumerable.Repeat(-1, size).ToArray();
+            var reverse = new Stack<int>();
+            for (int i = order.Count - 1; i >= 0; i--)
+            {
+                int root = order[i];
+                if (componentOf[root] >= 0) continue;
+                int id = components.Count;
+                var component = new Component();
+                components.Add(component);
+                componentOf[root] = id;
+                reverse.Push(root);
+                while (reverse.TryPop(out int node))
+                {
+                    component.Count++;
+                    component.Pinned |= _pinned[node];
+                    if (_in[node] is not { } edges) continue;
+                    foreach (int next in edges)
+                    {
+                        if (componentOf[next] >= 0) continue;
+                        componentOf[next] = id;
+                        reverse.Push(next);
+                    }
+                }
+            }
+            for (int i = 0; i < size; i++)
+            {
+                int id = componentOf[i];
+                if (_out[i] is not { } edges) continue;
+                foreach (int j in edges)
+                {
+                    int target = componentOf[j];
+                    if (target != id) (components[id].Outgoing ??= new HashSet<int>()).Add(target);
+                }
+            }
+
+            var candidates = Enumerable.Range(0, components.Count).Where(i => components[i].Count >= MinimumBlock)
+                .OrderByDescending(i => components[i].Count);
+            int blocks = 0;
+            int limit = size / 5;
+            var pending = new Stack<int>();
+            var closure = new HashSet<int>();
+            foreach (int seed in candidates)
+            {
+                if (components[seed].Block != 0) continue;
+                pending.Clear();
+                closure.Clear();
+                pending.Push(seed);
+                int weight = 0;
+                bool valid = true;
+                while (pending.TryPop(out int i))
+                {
+                    if (!closure.Add(i)) continue;
+                    Component c = components[i];
+                    weight += c.Count;
+                    if (c.Pinned || c.Block != 0 || weight > limit) { valid = false; break; }
+                    if (c.Outgoing != null)
+                        foreach (int next in c.Outgoing) pending.Push(next);
+                }
+                if (!valid) continue;
+                blocks++;
+                foreach (int member in closure) components[member].Block = blocks;
+                if (blocks == MaximumBlocks) break;
+            }
+            if (blocks < 2) return null;
+
+            // 前驱的全部下游都在同一支路时，可以一并移入支路。
+            for (int i = components.Count - 1; i >= 0; i--)
+            {
+                Component c = components[i];
+                if (c.Pinned || c.Block != 0 || c.Outgoing == null) continue;
+                int block = components[c.Outgoing.First()].Block;
+                if (block != 0 && c.Outgoing.All(j => components[j].Block == block)) c.Block = block;
+            }
+            return componentOf.Select(c => components[c].Block).ToArray();
+        }
+
+        private sealed class Component
+        {
+            internal int Count, Block;
+            internal bool Pinned;
+            internal HashSet<int>? Outgoing;
+        }
+    }
+}
