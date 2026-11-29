@@ -217,6 +217,8 @@ internal sealed class PerformanceRuntime : IDisposable
             }
             if (!args.Contains(SaveCompression.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(SaveCompression.Install, "存档快速压缩");
+            if (!args.Contains(SaveSerialization.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(SaveSerialization.Install, "存档状态数据块写入");
             InstallPatch(PendingSaveOnExit.Install, "退出时等待已提交的保存");
             if (!args.Contains(WindowsAccessibilityOnExit.OriginalArgument, StringComparer.Ordinal))
                 WindowsAccessibilityOnExit.Install(Logger);
@@ -228,6 +230,8 @@ internal sealed class PerformanceRuntime : IDisposable
                     skipExitCollect ? "退出进程时省略会话强制回收" : "会话强制回收计时");
             if (!args.Contains(WorldLoadBatches.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(WorldLoadBatches.Install, "读档和预测模拟合批");
+            if (!args.Contains(PredictionLayoutCopy.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(PredictionLayoutCopy.Install, "预测地图初始复制");
             if (!args.Contains(WorldLoadBatches.RestoreModelDisableArgument, StringComparer.Ordinal))
                 InstallPatch(WorldLoadBatches.InstallRestorePlacement, "存档建筑恢复");
             InstallPatch(TrainBlueprintConfiguration.Install, "蓝图车站默认配置修复");

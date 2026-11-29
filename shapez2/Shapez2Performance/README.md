@@ -48,6 +48,7 @@
 <details>
 <summary>其他对照与样本差异</summary>
 
+- `v13` 单独对照模拟簇排序、预测地图初始化和状态数据块写入，读档到首次更新从 19.50 降到 18.03 秒，自动保存的主线程用时从 1.03 降到 0.32 秒。自动保存使用游戏现有流程，后台写盘另计。
 - CMAM 更早一次与原版框选的对照中，单层和全层拖动的整帧 P95 分别从 880 降到 185 毫秒、从 1,996 降到 257 毫秒。保持选区时，近景从 1,599 降到 98 毫秒，远景从 432 降到 81 毫秒。
 - 巨型蓝图在两组均于计时前主动回收时，放置从 13.24 秒降到 10.93 秒，重做从 11.64 秒降到 10.09 秒，只拆建筑从 5.97 秒降到 5.79 秒，整平台拆除从 6.75 秒降到 6.63 秒。对照组保留此前的优化。
 - `0020 Wire Remove Test` 最大的连通电线网有 2,916 段。开启占地索引后，游戏的「选中相连建筑」从 438 毫秒降到 11.5 毫秒。
@@ -64,7 +65,8 @@
 - **建造和拆除**会合并部分模拟更新，包括密集电线、整段传送带和密集区块内的渲染注销。撤销和重做照常可用。旧蓝图里的火车卸货站或转运站缺少筛选配置时，使用该站的游戏默认值。
 - **工厂运行**时复用未变化的模拟簇列表，合流器预测减少临时列表。大型世界簇缓存按原顺序排列的更新对象。可切分的世界簇先更新串行主干，再并行处理单向信号分支。主干内若有足够大的独立分支，会在末端分支前增加一次并行更新。各部分沿用原来的步长，跨簇端口仍由游戏的并发缓冲处理。单线程模拟和物品流动预测沿用原版调度。
 - **太空传送带**堵塞时保留已接收的货物，等下游空出来再送走。卸货站的解包频率和每次模拟时长沿用原版。
-- **保存**使用更快的压缩，存档可能略大。退出时会等已提交的保存写完。
+- **读档**减少世界图和预测图的模拟簇排序开销。预测地图初始化时可复用基础地图的占地索引内容。
+- **保存**减少主线程写入建筑状态的开销，并使用更快的 ZIP 压缩。存档可能略大，退出时会等已提交的保存写完。
 - **退出到桌面**时，模组会提前注销 Unity 的 Windows 辅助功能接口，避免窗口销毁时崩溃。此修复适用于已验证的 Windows 版 Unity 6000.3.19f1。
 
 ## 构建和安装
@@ -131,6 +133,8 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | 恢复原版的部分 | 游戏启动参数 |
 | --- | --- |
 | 读档与预测批次、模拟图排序 | `--mlj-perf-original-load-batches`、`--mlj-perf-original-graph` |
+| 模拟簇排序时的临时集合归还与单节点快路径 | `--mlj-perf-original-graph-scratch-disposal`、`--mlj-perf-original-graph-single-node` |
+| 预测地图逐建筑、逐平台重建占地索引 | `--mlj-perf-original-prediction-layout-copy` |
 | 大型世界模拟簇的并行更新 | `--mlj-perf-original-mega-cluster-parallel` |
 | 大簇从节点逐个读取更新对象 | `--mlj-perf-original-mega-node-loop` |
 | 大簇保留原先的串行主干与一次并行更新 | `--mlj-perf-original-mega-main-stages` |
@@ -138,6 +142,7 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | 大型建筑选区与纯建筑蓝图的分桶绘制 | `--mlj-perf-original-building-selection-draw` |
 | 蓝图库、剪贴板导入、平台预览 | `--mlj-perf-original-blueprint-library`、`--mlj-perf-original-clipboard-paste`、`--mlj-perf-original-platform-preview` |
 | 存档 ZIP 压缩、解压和缓冲 | `--mlj-perf-original-save-compression`、`--mlj-perf-original-save-archive-buffers` |
+| 保存状态数据块的长度回填 | `--mlj-perf-original-save-blob-writing` |
 | 平台建筑合批、拆除及渲染缓存 | `--mlj-perf-original-platform-batches`、`--mlj-perf-original-blueprint-removal`、`--mlj-perf-original-platform-render-cache` |
 | 平台放置和拆除的撤销数据、整拆时的选区 | `--mlj-perf-original-platform-action-overhead` |
 | 传送带批量建造和整条拆除 | `--mlj-perf-original-conveyor-placement`、`--mlj-perf-original-conveyor-removal` |

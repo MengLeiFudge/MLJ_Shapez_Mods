@@ -13,10 +13,12 @@
 | 蓝图库打开与快捷栏 | `OnDemandBlueprintLibrary.cs` | 延迟列目录，按需读取条目或展开绑定路径 |
 | 蓝图文件与后台点选 | `LibraryBlueprintFile.cs`、`BlueprintSelectionLoad.cs`、`PlatformBlueprintWriter.cs` | 列表图标、解析候选、生成游戏对象 |
 | 蓝图编码 | `BlueprintCodec.cs`、`BlueprintEntryJson.cs` | 流式 GZip、原版类型包装、旧版内嵌图标与通用 JSON 回退 |
-| 存档编码 | `SaveCompression.cs`、`SaveArchiveBuffers.cs` | ZIP 压缩、解压和分段缓冲 |
+| 存档编码 | `SaveSerialization.cs`、`SaveCompression.cs`、`SaveArchiveBuffers.cs` | 状态数据块长度回填、ZIP 压缩与分段缓冲 |
 | 平台预览与停稳细节 | `PlatformFootprintPreview.cs`、`PlatformDetailPreview.cs`、`PlatformPreviewResearch.cs` | 占地、绘制细节、科技可用性缓存 |
 | 大型建筑选区与纯建筑蓝图绘制 | `BuildingSelectionArea.cs`、`BuildingSelectionRendering.cs`、`BuildingSelectionSpatialIndex.cs` | 区块命中缓存、分桶绘制与边缘接口帽 |
 | 编辑、读档与预测合批 | `PlatformBuildingBatches.cs`、`WorldLoadBatches.cs` | 模拟图批次提交和状态恢复 |
+| 预测地图初始化 | `PredictionLayoutCopy.cs` | 从仅追加的原版底图复制占地字典，保留地图实例与枚举顺序 |
+| 模拟簇排序 | `ClearTraversalSet.cs` | 临时集合归还和无连接单节点快路径 |
 | 地图建筑事件和按 ID 查询 | `MapBuildingModels.cs` | 用已知建筑实例构造模型，复用所在平台 |
 | 整拆与渲染缓存 | `BlueprintRemoval.cs`、`PlatformRenderInvalidation.cs`、`RenderRemovalIndex.cs` | 占用格删除、渲染失效与密集区块注销 |
 | 平台建造和拆除动作 | `PlatformActionOverhead.cs` | 子动作执行、撤销数据和选区 |
@@ -39,6 +41,8 @@
 - `BlueprintAutoCopy` 允许后台编码，主线程只写入仍有效且剪贴板未变化的结果。
 - 平台预览区分占地、停稳细节和确认放置。显示警告与实际校验分别保留，确认前须有可见预览及新点击。强制覆盖保留预览阶段的接驳与替换规则。
 - 新平台建筑在恢复序列化状态前提交批次。整平台拆除应保留建筑移除通知与撤销数据。
+- 读档与预测初始化保留原有合批边界、簇拓扑与节点顺序。预测布局使用独立字典，存在增删覆盖或底图索引曾移除条目时沿用原版枚举。
+- 保存状态数据块保留原版检查点、长度编码与回调顺序。直接回填仅用于原版二进制写入器与内存流。
 - 传送带待建路径在读货物状态、查询待建格或结束批次时提交。环路与接入旧带的路径沿用原版逐段处理。
 - 模拟和预测渲染从 `SimulationsDrawer`、`PredictionsDrawer` 分发，按实际渲染器绑定独立委托。Mono 会共享部分闭泛型方法的机器码。
 - 平台动作负责撤销记录与建筑状态恢复。建筑子动作保留放置权限检查，渲染失效和计数通知共享外层批次。
