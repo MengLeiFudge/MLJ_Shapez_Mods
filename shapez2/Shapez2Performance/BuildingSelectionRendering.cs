@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using Core.Collections;
 using Core.Collections.Scoped;
 using Game.Core.Coordinates;
 using Game.Placement.Data;
@@ -10,13 +11,18 @@ using UnityEngine;
 
 namespace Shapez2Performance;
 
-internal static class BuildingSelectionRendering
+internal static partial class BuildingSelectionRendering
 {
     internal const string DisableArgument = "--mlj-perf-original-building-selection-draw";
     private const int MinimumBuildings = 512;
     // 地面收发口的原版指示器会查找最多五格外的候选收发口。
     private const float IndicatorMargin = 12f;
     private static readonly ConditionalWeakTable<IBuildingDefinition, Ports> PortCache = new();
+    private static readonly ConditionalWeakTable<HashSet<BuildingModel>, SpatialIndex<BuildingModel>> Selections = new();
+    private static readonly ConditionalWeakTable<List<SmartBuildingBlueprintRenderer.DrawData>, SpatialIndex<SmartBuildingBlueprintRenderer.DrawData>> Blueprints = new();
+    private static AccessTools.FieldRef<Selection<BuildingModel>, HashSet<BuildingModel>> _entries = null!;
+    private static AccessTools.FieldRef<HashSet<BuildingModel>, int> _selectionVersion = null!;
+    private static AccessTools.FieldRef<List<SmartBuildingBlueprintRenderer.DrawData>, int> _blueprintVersion = null!;
     private static AccessTools.FieldRef<BuildingPlacementIndicatorDrawer, ITutorialHighlightProvider> _tutorial = null!;
     private static DrawPart _drawPart = null!;
     private static DrawPort _drawPort = null!;
@@ -31,6 +37,9 @@ internal static class BuildingSelectionRendering
         Type renderer = typeof(SmartBuildingBlueprintRenderer);
         Type selection = typeof(HUDBuildingMassSelection);
         Type byRefEntry = typeof(SmartBuildingBlueprintRenderer.DrawData).MakeByRefType();
+        _entries = AccessTools.FieldRefAccess<Selection<BuildingModel>, HashSet<BuildingModel>>("_Entries");
+        _selectionVersion = AccessTools.FieldRefAccess<HashSet<BuildingModel>, int>("_version");
+        _blueprintVersion = AccessTools.FieldRefAccess<List<SmartBuildingBlueprintRenderer.DrawData>, int>("_version");
         _tutorial = AccessTools.FieldRefAccess<BuildingPlacementIndicatorDrawer, ITutorialHighlightProvider>("TutorialHighlightProvider");
         _drawPart = AccessTools.MethodDelegate<DrawPart>(AccessTools.DeclaredMethod(renderer, "DrawBlueprintPart",
             new[] { typeof(FrameDrawOptions), typeof(IMeshReference), typeof(MaterialReference), byRefEntry, typeof(GlobalTilePivot).MakeByRefType() }));
@@ -58,29 +67,58 @@ internal static class BuildingSelectionRendering
     private static bool DrawSelection(FrameDrawOptions options, IReadOnlyCollection<BuildingModel> selection,
         PlacementAllowability allowability, BuildingPlacementIndicatorDrawer drawer)
     {
-        bool indicators = options.LOD.BuildingLOD <= 3 && !_tutorial(drawer).IsHUDPartHidden(TutorialHUDPartType.BuildingPlacementIndicators);
-        if (selection.Count < MinimumBuildings && indicators)
+        var entries = selection is Selection<BuildingModel> current ? _entries(current) : selection as HashSet<BuildingModel>;
+        if (entries == null || entries.GetType() != typeof(HashSet<BuildingModel>))
             return true;
-        if (selection.Count == 0)
-            return false;
+        if (entries.Count < MinimumBuildings)
+        {
+            Selections.Remove(entries);
+            AreaSelections.Remove(entries);
+            return true;
+        }
         if (options.Viewport.MainCamera == null)
             return true;
 
+        bool indicators = options.LOD.BuildingLOD <= 3 && !_tutorial(drawer).IsHUDPartHidden(TutorialHUDPartType.BuildingPlacementIndicators);
+
+        int version = _selectionVersion(entries);
         using var visible = ScopedList<SmartBuildingBlueprintRenderer.DrawData>.Get();
         using var placements = indicators ? new OverlappingPlacementData() : null;
+        using var visibleOccupancy = ScopedHashSet.Get<GlobalTileCoordinate>();
         var region = new VisibleRegion(options);
-        int index = 0;
-        foreach (BuildingModel building in selection)
+        HashSet<GlobalTileCoordinate>? occupied = null;
+        if (AreaSelections.TryGetValue(entries, out var area) && area.Version == version)
         {
-            GlobalTileTransform transform = building.Transform;
-            if (region.Includes(building.Definition, transform.Position))
-                visible.Add(new SmartBuildingBlueprintRenderer.DrawData(building.Definition, in transform, allowability));
-            if (placements != null && region.Includes(building.Definition, transform.Position, IndicatorMargin))
+            float radius = region.GetMaxRadius(area.Definitions) + (indicators ? IndicatorMargin : 0f);
+            foreach (var slice in area.Slices)
             {
-                var descriptor = new BuildingDescriptor(building.Definition, transform, building.Configuration, building.State);
-                placements.AddBuildingPlacement(new BuildingPlacement(descriptor, allowability, index));
+                if (!region.IncludesChunk(slice.Bounds, radius))
+                    continue;
+                int order = slice.FirstIndex;
+                foreach (var building in slice.Buildings)
+                    AddBuilding(building, order++);
             }
-            index++;
+            if (region.DrawPorts)
+            {
+                FindAreaOccupancy(area.Map, entries, visible, visibleOccupancy);
+                occupied = visibleOccupancy;
+            }
+        }
+        else
+        {
+            var index = Selections.GetValue(entries, static _ => new());
+            index.Refresh(entries, version, static building => (building.Definition, building.Transform));
+            index.PrepareVisible(region, indicators);
+            foreach (int order in index.Visible)
+            {
+                var building = index.Entries[order];
+                visible.Add(new SmartBuildingBlueprintRenderer.DrawData(building.Definition, building.Transform, allowability));
+            }
+            if (placements != null)
+                foreach (int order in index.Indicators)
+                    placements.AddBuildingPlacement(new BuildingPlacement(index.Entries[order].ToDescriptor(), allowability, order));
+            if (region.DrawPorts)
+                occupied = index.GetOccupiedTiles();
         }
         if (placements != null)
         {
@@ -88,35 +126,71 @@ internal static class BuildingSelectionRendering
             try { drawer.Draw(options); }
             finally { drawer.SetNewPlacementData(null, default); }
         }
-        DrawVisible(options, visible, region);
+        DrawVisible(options, visible, region, occupied);
         return false;
+
+        void AddBuilding(BuildingModel building, int order)
+        {
+            GlobalTileTransform transform = building.Transform;
+            float distance = region.DistanceToEdge(building.Definition, transform.Position);
+            if (distance >= 0f)
+                visible.Add(new SmartBuildingBlueprintRenderer.DrawData(building.Definition, in transform, allowability));
+            if (placements != null && distance >= -IndicatorMargin)
+                placements.AddBuildingPlacement(new BuildingPlacement(building.ToDescriptor(), allowability, order));
+        }
     }
 
     private static bool DrawBlueprint(FrameDrawOptions __0, IList<SmartBuildingBlueprintRenderer.DrawData> __1, MaterialReference? __2)
     {
-        if (__1.Count < MinimumBuildings || __2 != null || __0.Viewport.MainCamera == null)
+        if (__1.GetType() != typeof(List<SmartBuildingBlueprintRenderer.DrawData>))
             return true;
+        var entries = (List<SmartBuildingBlueprintRenderer.DrawData>)__1;
+        if (entries.Count < MinimumBuildings)
+        {
+            Blueprints.Remove(entries);
+            return true;
+        }
+        if (__2 != null || __0.Viewport.MainCamera == null)
+            return true;
+        var index = Blueprints.GetValue(entries, static _ => new());
+        index.Refresh(entries, _blueprintVersion(entries), static entry => (entry.Definition, entry.Transform));
         using var visible = ScopedList<SmartBuildingBlueprintRenderer.DrawData>.Get();
         var region = new VisibleRegion(__0);
-        for (int i = 0; i < __1.Count; i++)
-        {
-            var entry = __1[i];
-            if (region.Includes(entry.Definition, entry.Transform.Position))
-                visible.Add(entry);
-        }
-        DrawVisible(__0, visible, region);
+        index.PrepareVisible(region, indicators: false);
+        foreach (int order in index.Visible)
+            visible.Add(index.Entries[order]);
+        DrawVisible(__0, visible, region, region.DrawPorts ? index.GetOccupiedTiles() : null);
         return false;
     }
 
-    private static void DrawVisible(FrameDrawOptions options, IList<SmartBuildingBlueprintRenderer.DrawData> entries, VisibleRegion region)
+    private static void FindAreaOccupancy(MapModel map, HashSet<BuildingModel> selection,
+        List<SmartBuildingBlueprintRenderer.DrawData> visible, HashSet<GlobalTileCoordinate> occupied)
     {
-        using var occupied = region.DrawPorts ? ScopedHashSet.Get<GlobalTileCoordinate>() : null;
-        if (occupied != null)
+        // 待选内容每次拖动都在变，只检查可见建筑的接口帽会用到的格子。
+        foreach (var entry in visible)
         {
-            foreach (var entry in entries)
-                foreach (TileVector tile in entry.Definition.CustomData.Get<IBuildingConnectorData>().Tiles)
-                    occupied.Add(tile.ToGlobal(in entry.Transform));
+            Ports ports = PortCache.GetValue(entry.Definition, static definition => new Ports(definition.CustomData.Get<IBuildingConnectorData>()));
+            Add(ports.Inputs, entry.Transform);
+            Add(ports.Outputs, entry.Transform);
+            Add(ports.Fluid, entry.Transform);
+            Add(ports.Signal, entry.Transform);
         }
+
+        void Add<T>(List<T> ports, GlobalTileTransform transform) where T : BuildingBaseIO
+        {
+            foreach (var port in ports)
+            {
+                var pivot = port.Pivot(in transform);
+                var position = (pivot + (TileVector)pivot.Direction).Position;
+                if (map.TryGetBuilding(position, out var building) && selection.Contains(building))
+                    occupied.Add(position);
+            }
+        }
+    }
+
+    private static void DrawVisible(FrameDrawOptions options, IList<SmartBuildingBlueprintRenderer.DrawData> entries,
+        VisibleRegion region, HashSet<GlobalTileCoordinate>? occupied)
+    {
         for (int i = 0; i < entries.Count; i++)
         {
             var entry = entries[i];
@@ -142,6 +216,7 @@ internal static class BuildingSelectionRendering
     private sealed class VisibleRegion
     {
         private readonly Plane[] _planes;
+        internal Plane[] Planes => _planes;
         private readonly int _lod;
         private readonly float _capRadius;
         private readonly Dictionary<IBuildingDefinition, (IMeshReference? Mesh, float Radius)> _definitions = new();
@@ -202,15 +277,48 @@ internal static class BuildingSelectionRendering
             return _lastEntry = entry;
         }
 
-        internal bool Includes(IBuildingDefinition definition, GlobalTileCoordinate position, float margin = 0)
+        internal bool HasSameRadii(VisibleRegion previous, IEnumerable<IBuildingDefinition> definitions)
         {
-            float radius = Lookup(definition).Radius + margin;
-            Vector3 center = position.ToCenter_W();
-            foreach (Plane plane in _planes)
-                if (plane.GetDistanceToPoint(center) < -radius)
+            if (_lod != previous._lod)
+                return false;
+            foreach (var definition in definitions)
+                if (Lookup(definition).Radius != previous.Lookup(definition).Radius)
                     return false;
             return true;
         }
+
+        internal float GetMaxRadius(IEnumerable<IBuildingDefinition> definitions)
+        {
+            float radius = 0f;
+            foreach (var definition in definitions)
+                radius = Math.Max(radius, Lookup(definition).Radius);
+            return radius;
+        }
+
+        internal float DistanceToEdge(IBuildingDefinition definition, GlobalTileCoordinate position)
+        {
+            float radius = Lookup(definition).Radius;
+            Vector3 center = position.ToCenter_W();
+            float minimum = float.PositiveInfinity;
+            foreach (Plane plane in _planes)
+            {
+                float distance = plane.GetDistanceToPoint(center);
+                if (distance < minimum)
+                    minimum = distance;
+                if (minimum < -radius - IndicatorMargin)
+                    break;
+            }
+            return minimum + radius;
+        }
+
+        internal bool IncludesChunk(Bounds bounds, float margin)
+        {
+            if (float.IsPositiveInfinity(margin))
+                return true;
+            bounds.Expand(2f * (margin + 1f));
+            return GeometryUtility.TestPlanesAABB(_planes, bounds);
+        }
+
     }
 
     private static float Distance(GlobalTileCoordinate tile) =>

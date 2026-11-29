@@ -10,9 +10,9 @@ namespace Shapez2Performance;
 internal static class BuildingSelectionArea
 {
     internal const string DisableArgument = "--mlj-perf-original-building-selection-area";
-    private static readonly ConditionalWeakTable<Map, CrossChunkBuildings> Crossings = new();
+    private static readonly ConditionalWeakTable<MapModel, AreaCache> Areas = new();
     private static Func<HUDPart, Player> _player = null!;
-    private static Action<HUDBuildingMassSelection, BuildingModel, HashSet<BuildingModel>> _tryAdd = null!;
+    private static AccessTools.FieldRef<HUDBuildingMassSelection, IInteractionMode> _interaction = null!;
     private static AccessTools.FieldRef<MapModel, Map> _map = null!;
     private static AccessTools.FieldRef<Map, Dictionary<BuildingId, BuildingInstance>> _buildings = null!;
     private static AccessTools.FieldRef<Dictionary<BuildingId, BuildingInstance>, int> _version = null!;
@@ -21,8 +21,7 @@ internal static class BuildingSelectionArea
     {
         var type = typeof(HUDBuildingMassSelection);
         _player = AccessTools.MethodDelegate<Func<HUDPart, Player>>(AccessTools.PropertyGetter(typeof(HUDPart), "Player"));
-        _tryAdd = AccessTools.MethodDelegate<Action<HUDBuildingMassSelection, BuildingModel, HashSet<BuildingModel>>>(
-            AccessTools.DeclaredMethod(type, "TryAddBuildingToAreaSelection"));
+        _interaction = AccessTools.FieldRefAccess<HUDBuildingMassSelection, IInteractionMode>("InteractionMode");
         _map = AccessTools.FieldRefAccess<MapModel, Map>("Map");
         _buildings = AccessTools.FieldRefAccess<Map, Dictionary<BuildingId, BuildingInstance>>("BuildingsById");
         _version = AccessTools.FieldRefAccess<Dictionary<BuildingId, BuildingInstance>, int>("_version");
@@ -32,7 +31,10 @@ internal static class BuildingSelectionArea
 
     private static bool Compute(HUDBuildingMassSelection __instance, GlobalTileCoordinate __0, GlobalTileCoordinate __1, HashSet<BuildingModel> __2)
     {
-        if (_player(__instance).CurrentMap is not MapModel model || model.GetType() != typeof(MapModel) || model.Layout.GetType() != typeof(MapLayout))
+        Player player = _player(__instance);
+        IInteractionMode interaction = _interaction(__instance);
+        if (player.CurrentMap is not MapModel model || model.GetType() != typeof(MapModel) || model.Layout.GetType() != typeof(MapLayout) ||
+            interaction.GetType() != typeof(BaseMapInteractionMode))
             return true;
         GlobalTileBounds area = GlobalTileBounds.From(__0, __1);
         GlobalChunkBounds chunks = area.ToChunkBounds();
@@ -44,10 +46,10 @@ internal static class BuildingSelectionArea
 
         Map map = _map(model);
         var buildings = _buildings(map);
-        var crossings = Crossings.GetValue(map, static _ => new CrossChunkBuildings());
-        crossings.Refresh(buildings, _version(buildings));
+        var cache = Areas.GetValue(model, static model => new AreaCache(model));
+        var slices = cache.Begin(__2);
+        cache.Refresh(buildings, _version(buildings), interaction, player);
         var fullChunkSize = new TileDimensions(20, 20, model.MaxBuildingLayer + 1);
-        using var hits = ScopedList<(GlobalTileCoordinate Tile, BuildingId Id, BuildingInstance Instance, bool Anchored)>.Get();
         for (int x = chunks.Min.x; x <= chunks.Max.x; x++)
         for (int y = chunks.Min.y; y <= chunks.Max.y; y++)
         {
@@ -64,90 +66,254 @@ internal static class BuildingSelectionArea
             GlobalTileCoordinate max = intersection.Max;
             max.z = (short)(max.z / 20 * 20 + Math.Min(intersection.Max.BuildingLayer(), model.MaxBuildingLayer));
             intersection = intersection.WithMax(max);
-            var anchored = island.GetChunkBuildings(chunk);
-            // 原版完整区块分支以锚点列表为准，并沿用列表次序。
-            if (chunks.Min.x < x && chunks.Min.y < y && intersection.Dimensions == fullChunkSize)
+            var entries = cache.GetChunk(chunk, island);
+            // 完整区块走原版锚点顺序，其余区块走首次命中的格子顺序。
+            bool full = chunks.Min.x < x && chunks.Min.y < y && intersection.Dimensions == fullChunkSize;
+            var matches = full ? entries.Anchored : cache.GetHits(chunk, entries, intersection);
+            if (matches.Count == 0)
+                continue;
+            int order = __2.Count;
+            if (slices == null)
             {
-                foreach (BuildingId id in anchored)
-                    AddAnchored(id, buildings[id], island);
+                __2.UnionWith(matches);
                 continue;
             }
-
-            foreach (BuildingId id in anchored)
-                AddHit(id, intersection, anchored: true);
-            if (crossings.ByChunk.TryGetValue(chunk, out var neighbors))
-                foreach (BuildingId id in neighbors)
-                    AddHit(id, intersection, anchored: false);
-            // 边界和单层原版按 x、y、z 扫格，保留第一次命中的顺序。
-            hits.Sort(static (a, b) => Compare(a.Tile, b.Tile));
-            foreach (var hit in hits)
+            if (cache.HasOutgoing(chunk) || (!full && entries.Incoming != null))
             {
-                if (hit.Anchored)
-                    AddAnchored(hit.Id, hit.Instance, island);
-                else if (model.TryGetBuilding(hit.Tile, out var building))
-                    _tryAdd(__instance, building, __2);
+                // 跨块建筑可能已经由其他区块首次加入选区。
+                List<BuildingModel>? unique = null;
+                for (int i = 0; i < matches.Count; i++)
+                {
+                    var building = matches[i];
+                    if (__2.Add(building))
+                    {
+                        unique?.Add(building);
+                    }
+                    else if (unique == null)
+                    {
+                        unique = new List<BuildingModel>(matches.Count - 1);
+                        for (int j = 0; j < i; j++)
+                            unique.Add(matches[j]);
+                    }
+                }
+                var added = unique ?? matches;
+                if (added.Count != 0)
+                    slices.Add(new BuildingSelectionRendering.AreaSlice(chunk, added, order, includesCrossings: !full && entries.Incoming != null));
             }
-            hits.Clear();
+            else
+            {
+                __2.UnionWith(matches);
+                slices.Add(new BuildingSelectionRendering.AreaSlice(chunk, matches, order, includesCrossings: false));
+            }
         }
+        if (slices != null)
+            cache.Publish(__2);
         return false;
+    }
 
-        void AddAnchored(BuildingId id, BuildingInstance instance, IslandModel island)
+    private sealed class AreaCache
+    {
+        private readonly MapModel _model;
+        private readonly Dictionary<GlobalChunkCoordinate, ChunkEntries> _chunks = new();
+        private readonly Dictionary<(IBuildingDefinition, IslandDefinitionId), bool> _selectable = new();
+        private readonly HashSet<IBuildingDefinition> _definitions = new();
+        private Dictionary<GlobalChunkCoordinate, List<GlobalTileCoordinate>>? _crossings;
+        private readonly HashSet<GlobalChunkCoordinate> _outgoing = new();
+        private Dictionary<BuildingId, BuildingInstance> _buildings = null!;
+        private IInteractionMode _interaction = null!;
+        private Player _player = null!;
+        private int? _version;
+
+        internal AreaCache(MapModel model) => _model = model;
+
+        private readonly List<BuildingSelectionRendering.AreaSlice> _slices = new();
+        private HashSet<BuildingModel>? _publishedSelection;
+
+        internal List<BuildingSelectionRendering.AreaSlice>? Begin(HashSet<BuildingModel> selection)
         {
-            var building = new BuildingModel(in id, new BuildingInstanceModel(instance, island.Instance), island);
-            _tryAdd(__instance, building, __2);
+            // 绘制只借用最近一次框选的区块列表。下一次计算前解除借用，边界命中列表可以直接复用。
+            if (_publishedSelection != null)
+                BuildingSelectionRendering.DiscardArea(_publishedSelection);
+            _publishedSelection = null;
+            _slices.Clear();
+            return BuildingSelectionRendering.CanCacheArea && selection.Count == 0 ? _slices : null;
         }
 
-        void AddHit(BuildingId id, GlobalTileBounds intersection, bool anchored)
+        internal void Publish(HashSet<BuildingModel> selection)
         {
-            BuildingInstance building = buildings[id];
-            GlobalTileCoordinate? first = null;
-            foreach (TileVector offset in building.Definition.CustomData.Get<IBuildingConnectorData>().Tiles)
+            BuildingSelectionRendering.CacheArea(selection, _model, GetDefinitions(), _slices);
+            _publishedSelection = selection;
+        }
+
+        internal void Refresh(Dictionary<BuildingId, BuildingInstance> buildings, int version, IInteractionMode interaction, Player player)
+        {
+            if (_version != version || !ReferenceEquals(_buildings, buildings))
             {
-                GlobalTileCoordinate tile = offset.ToGlobal(in building.Transform);
-                if (intersection.Includes(tile) && (!first.HasValue || Compare(tile, first.Value) < 0))
-                    first = tile;
+                _crossings = null;
+                _outgoing.Clear();
+                _chunks.Clear();
             }
-            if (first.HasValue)
-                hits.Add((first.Value, id, building, anchored));
+            if (!ReferenceEquals(_interaction, interaction) || !ReferenceEquals(_player, player))
+            {
+                _selectable.Clear();
+                _definitions.Clear();
+                _chunks.Clear();
+            }
+            _buildings = buildings;
+            _interaction = interaction;
+            _player = player;
+            _version = version;
+        }
+
+        internal ChunkEntries GetChunk(GlobalChunkCoordinate chunk, IslandModel island)
+        {
+            if (_chunks.TryGetValue(chunk, out var entries) && entries.IslandId == island.Id)
+                return entries;
+            var ids = island.GetChunkBuildings(chunk);
+            var anchored = new List<BuildingModel>(ids is ICollection<BuildingId> collection ? collection.Count : 0);
+            var islandDefinition = island.Definition.Id;
+            foreach (BuildingId id in ids)
+            {
+                BuildingInstance building = _buildings[id];
+                if (CanSelect(building.Definition, islandDefinition))
+                    anchored.Add(new BuildingModel(in id, new BuildingInstanceModel(building, island.Instance), island));
+            }
+            return _chunks[chunk] = new ChunkEntries(island.Id, anchored);
+        }
+
+        internal List<BuildingModel> GetHits(GlobalChunkCoordinate chunk, ChunkEntries entries, GlobalTileBounds area)
+        {
+            if (entries.Tiles == null)
+            {
+                var tiles = new List<(GlobalTileCoordinate Position, int Index)>(entries.Anchored.Count);
+                for (int i = 0; i < entries.Anchored.Count; i++)
+                {
+                    var building = entries.Anchored[i];
+                    var transform = building.Transform;
+                    var offsets = building.Definition.CustomData.Get<IBuildingConnectorData>().Tiles;
+                    if (offsets.Length == 1 && offsets[0].Equals(default(TileVector)))
+                    {
+                        tiles.Add((transform.Position, i));
+                        continue;
+                    }
+                    foreach (var offset in offsets)
+                    {
+                        var tile = offset.ToGlobal(in transform);
+                        if (tile.ToChunkCoordinate().Equals(chunk))
+                            tiles.Add((tile, i));
+                    }
+                }
+                var crossings = _crossings ??= FindCrossings();
+                if (crossings.TryGetValue(chunk, out var neighbors))
+                {
+                    var incoming = new List<BuildingModel>(neighbors.Count);
+                    foreach (var tile in neighbors)
+                    {
+                        if (!_model.TryGetBuilding(tile, out var building) || !CanSelect(building.Definition, building.Island.Definition.Id))
+                            continue;
+                        tiles.Add((tile, entries.Anchored.Count + incoming.Count));
+                        incoming.Add(building);
+                    }
+                    entries.Incoming = incoming;
+                }
+                tiles.Sort(static (a, b) => Compare(a.Position, b.Position));
+                entries.Tiles = tiles;
+            }
+            return entries.GetHits(area);
+        }
+
+        internal bool HasOutgoing(GlobalChunkCoordinate chunk)
+        {
+            _crossings ??= FindCrossings();
+            return _outgoing.Contains(chunk);
+        }
+
+        internal IBuildingDefinition[] GetDefinitions()
+        {
+            var definitions = new IBuildingDefinition[_definitions.Count];
+            _definitions.CopyTo(definitions);
+            return definitions;
+        }
+
+        private bool CanSelect(IBuildingDefinition definition, IslandDefinitionId island)
+        {
+            var key = (definition, island);
+            if (!_selectable.TryGetValue(key, out bool selectable))
+            {
+                selectable = _interaction.IsBuildingSelectable(_player, definition.CustomData.Get<IBuildingDefinitionGroup>().Id, island) &&
+                    (!definition.CustomData.TryGet<IEntityInteractionConfig>(out var config) || config.Removable);
+                _selectable.Add(key, selectable);
+                if (selectable)
+                    _definitions.Add(definition);
+            }
+            return selectable;
+        }
+
+        private Dictionary<GlobalChunkCoordinate, List<GlobalTileCoordinate>> FindCrossings()
+        {
+            var crossings = new Dictionary<GlobalChunkCoordinate, List<GlobalTileCoordinate>>();
+            foreach (var building in _buildings.Values)
+            {
+                var offsets = building.Definition.CustomData.Get<IBuildingConnectorData>().Tiles;
+                if (offsets.Length == 1 && offsets[0].Equals(default(TileVector)))
+                    continue;
+                var anchor = building.Transform.Position.ToChunkCoordinate();
+                foreach (var offset in offsets)
+                {
+                    var tile = offset.ToGlobal(in building.Transform);
+                    var chunk = tile.ToChunkCoordinate();
+                    if (chunk.Equals(anchor))
+                        continue;
+                    _outgoing.Add(anchor);
+                    if (!crossings.TryGetValue(chunk, out var tiles))
+                        crossings.Add(chunk, tiles = new());
+                    tiles.Add(tile);
+                }
+            }
+            return crossings;
+        }
+    }
+
+    private sealed class ChunkEntries
+    {
+        internal readonly IslandId IslandId;
+        internal readonly List<BuildingModel> Anchored;
+        internal List<(GlobalTileCoordinate Position, int Index)>? Tiles;
+        internal List<BuildingModel>? Incoming;
+        private readonly List<BuildingModel> _hits = new();
+        private GlobalTileBounds? _area;
+
+        internal ChunkEntries(IslandId islandId, List<BuildingModel> anchored)
+        {
+            IslandId = islandId;
+            Anchored = anchored;
+        }
+
+        internal List<BuildingModel> GetHits(GlobalTileBounds area)
+        {
+            if (_area.HasValue && _area.Value.Equals(area))
+                return _hits;
+            using var seen = ScopedHashSet<BuildingId>.Get();
+            _hits.Clear();
+            foreach (var (tile, index) in Tiles!)
+            {
+                if (!area.Includes(tile))
+                    continue;
+                var building = index < Anchored.Count ? Anchored[index] : Incoming![index - Anchored.Count];
+                if (seen.Add(building.Id))
+                    _hits.Add(building);
+            }
+            _area = area;
+            return _hits;
         }
     }
 
     private static int Compare(GlobalTileCoordinate a, GlobalTileCoordinate b)
     {
         int x = a.x.CompareTo(b.x);
-        if (x != 0) return x;
+        if (x != 0)
+            return x;
         int y = a.y.CompareTo(b.y);
         return y != 0 ? y : a.z.CompareTo(b.z);
-    }
-
-    private sealed class CrossChunkBuildings
-    {
-        internal readonly Dictionary<GlobalChunkCoordinate, List<BuildingId>> ByChunk = new();
-        private int? _version;
-
-        internal void Refresh(Dictionary<BuildingId, BuildingInstance> buildings, int version)
-        {
-            if (_version == version)
-                return;
-            ByChunk.Clear();
-            foreach (var (id, building) in buildings)
-            {
-                var offsets = building.Definition.CustomData.Get<IBuildingConnectorData>().Tiles;
-                if (offsets.Length == 1 && offsets[0].Equals(default(TileVector)))
-                    continue;
-                var anchor = building.Transform.Position.ToChunkCoordinate();
-                foreach (TileVector offset in offsets)
-                {
-                    var chunk = offset.ToGlobal(in building.Transform).ToChunkCoordinate();
-                    if (chunk == anchor)
-                        continue;
-                    if (!ByChunk.TryGetValue(chunk, out var entries))
-                        ByChunk.Add(chunk, entries = new List<BuildingId>());
-                    if (entries.Count == 0 || !entries[^1].Equals(id))
-                        entries.Add(id);
-                }
-            }
-            _version = version;
         }
-    }
 }

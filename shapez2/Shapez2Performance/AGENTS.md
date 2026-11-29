@@ -15,7 +15,7 @@
 | 蓝图编码 | `BlueprintCodec.cs`、`BlueprintEntryJson.cs` | 流式 GZip、原版类型包装、旧版内嵌图标与通用 JSON 回退 |
 | 存档编码 | `SaveCompression.cs`、`SaveArchiveBuffers.cs` | ZIP 压缩、解压和分段缓冲 |
 | 平台预览与停稳细节 | `PlatformFootprintPreview.cs`、`PlatformDetailPreview.cs`、`PlatformPreviewResearch.cs` | 占地、绘制细节、科技可用性缓存 |
-| 大型建筑选区与纯建筑蓝图绘制 | `BuildingSelectionArea.cs`、`BuildingSelectionRendering.cs` | 占用格框选、镜头裁剪与边缘接口帽 |
+| 大型建筑选区与纯建筑蓝图绘制 | `BuildingSelectionArea.cs`、`BuildingSelectionRendering.cs`、`BuildingSelectionSpatialIndex.cs` | 区块命中缓存、分桶绘制与边缘接口帽 |
 | 编辑、读档与预测合批 | `PlatformBuildingBatches.cs`、`WorldLoadBatches.cs` | 模拟图批次提交和状态恢复 |
 | 地图建筑事件和按 ID 查询 | `MapBuildingModels.cs` | 用已知建筑实例构造模型，复用所在平台 |
 | 整拆与渲染缓存 | `BlueprintRemoval.cs`、`PlatformRenderInvalidation.cs`、`RenderRemovalIndex.cs` | 占用格删除、渲染失效与密集区块注销 |
@@ -43,6 +43,8 @@
 - 模拟和预测渲染从 `SimulationsDrawer`、`PredictionsDrawer` 分发，按实际渲染器绑定独立委托。Mono 会共享部分闭泛型方法的机器码。
 - 平台动作负责撤销记录与建筑状态恢复。建筑子动作保留放置权限检查，渲染失效和计数通知共享外层批次。
 - 裁剪列表和地图区块在批量拆除后保留幸存对象的原始顺序。
+- 建筑框选缓存随地图建筑字典版本失效。按原版保留完整区块的建筑顺序，以及边界和锁层区块的首次占格命中顺序。
+- 建筑选区和纯建筑蓝图按集合版本刷新绘制索引。可见模型与指示器按原集合顺序提交，接口帽遮挡仍检查镜头外的占格。
 - 批量拆除的空闲端口按原顺序回填。在模拟图读端口索引前刷新，节点被拆除时撤销待登记项。
 - 性能优化须保持原版电路时序。调度变更应逐信号 tick 对照原版，核对信号读取、输出和缓冲状态；拆建优化还须保留幸存电路的断开、重接与撤销行为。
 - 对照采样使用存档副本，保持游戏版本、模组、样本与相机条件一致。入口与各场景步骤见 [对照采样](README.md#对照采样)。
