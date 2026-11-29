@@ -21,7 +21,7 @@
 | 模拟簇排序 | `ClearTraversalSet.cs` | 临时集合归还和无连接单节点快路径 |
 | 地图建筑事件和按 ID 查询 | `MapBuildingModels.cs` | 用已知建筑实例构造模型，复用所在平台 |
 | 整拆与渲染缓存 | `BlueprintRemoval.cs`、`PlatformRenderInvalidation.cs`、`RenderRemovalIndex.cs` | 占用格删除、渲染失效与密集区块注销 |
-| 平台建造和拆除动作 | `PlatformActionOverhead.cs` | 子动作执行、撤销数据和选区 |
+| 平台动作与批量建筑重建 | `PlatformActionOverhead.cs` | 子动作执行、撤销数据、选区与独立建筑状态恢复 |
 | 大批量建筑编辑 | `BulkMapEdits.cs`、`BuildingEditOverhead.cs`、`BuildingCountNotifications.cs`、`IslandBuildingRemoval.cs` | 动作范围、放置检查、通知与局部拆除 |
 | 纯建筑拆除预扫描 | `BuildingRemovalTargets.cs` | 一次按 ID 读取建筑，供区块列表、传送带和信号拆除共用 |
 | 裁剪和模拟调度 | `CullingIslandIndex.cs`、`PlatformClusterSplit.cs`、`ClusterUpdateSnapshots.cs` | 裁剪顺序、模拟图连通分量和区块枚举 |
@@ -46,6 +46,7 @@
 - 传送带待建路径在读货物状态、查询待建格或结束批次时提交。环路与接入旧带的路径沿用原版逐段处理。
 - 模拟和预测渲染从 `SimulationsDrawer`、`PredictionsDrawer` 分发，按实际渲染器绑定独立委托。Mono 会共享部分闭泛型方法的机器码。
 - 平台动作负责撤销记录与建筑状态恢复。建筑子动作保留放置权限检查，渲染失效和计数通知共享外层批次。
+- 独立建筑动作使用游戏分配或载荷指定的建筑 ID 生成撤销条目。状态恢复先按原序提交待建传送带，空状态仅在目标建筑也没有状态时省略反序列化。
 - 裁剪列表和地图区块在批量拆除后保留幸存对象的原始顺序。
 - 建筑框选缓存随地图建筑字典版本失效。按原版保留完整区块的建筑顺序，以及边界和锁层区块的首次占格命中顺序。
 - 建筑选区和纯建筑蓝图按集合版本刷新绘制索引。可见模型与指示器按原集合顺序提交，接口帽遮挡仍检查镜头外的占格。

@@ -11,6 +11,7 @@ using Game.Core.Blueprint;
 using Game.Core.Blueprints;
 using Game.Core.Coordinates;
 using Game.Core.Serialization;
+using Game.Core.Simulation;
 using HarmonyLib;
 
 namespace Shapez2Performance;
@@ -18,10 +19,13 @@ namespace Shapez2Performance;
 internal static class PlatformActionOverhead
 {
     internal const string DisableArgument = "--mlj-perf-original-platform-action-overhead";
+    internal const string OriginalBulkPlacementArgument = "--mlj-perf-original-bulk-building-placement";
+    internal const string OriginalBulkRestoreArgument = "--mlj-perf-original-bulk-building-restore";
     private static AccessTools.FieldRef<MapModel, Map> _map = null!;
     private static Func<PlayerAction, PlayerAction, IInteractionMode, bool> _executeChild = null!;
     private delegate bool PlaceBuilding(ActionModifyBuildings action, PlaceBuildingPayload payload, out BuildingId id);
     private static PlaceBuilding _placeBuilding = null!;
+    private static Action<BuildingModel, PlaceBuildingPayload> _deserializeState = null!;
     [ThreadStatic] private static ActionModifyBuildings? _placementChild;
     [ThreadStatic] private static int _islandRevision;
 
@@ -38,6 +42,17 @@ internal static class PlatformActionOverhead
             transpiler: new HarmonyMethod(patch, nameof(TrackPlacementChild)));
         harmony.Patch(AccessTools.DeclaredMethod(building, "ExecuteInternal"),
             transpiler: new HarmonyMethod(patch, nameof(SkipChildUndo)) { priority = Priority.Last });
+        string[] args = Environment.GetCommandLineArgs();
+        if (!args.Contains(OriginalBulkPlacementArgument, StringComparer.Ordinal))
+            harmony.Patch(AccessTools.DeclaredMethod(building, "ExecuteInternal"),
+                transpiler: new HarmonyMethod(patch, nameof(PlaceIndependentBuildings)) { priority = Priority.Last });
+        if (!args.Contains(OriginalBulkRestoreArgument, StringComparer.Ordinal))
+        {
+            _deserializeState = AccessTools.MethodDelegate<Action<BuildingModel, PlaceBuildingPayload>>(
+                AccessTools.DeclaredMethod(building, "DeserializeBuildingState"));
+            harmony.Patch(AccessTools.DeclaredMethod(building, nameof(ActionModifyBuildings.ApplySerializedState)),
+                prefix: new HarmonyMethod(patch, nameof(RestoreIndependentBuildings)) { priority = Priority.Last });
+        }
         harmony.Patch(AccessTools.DeclaredMethod(island, "PreparePlacePayloadWithIslandIdAndRemoveData"),
             prefix: new HarmonyMethod(patch, nameof(PreparePlacement)));
         harmony.Patch(AccessTools.DeclaredMethod(island, "ExecuteDelete"),
@@ -96,6 +111,48 @@ internal static class PlatformActionOverhead
         return body;
     }
 
+    private static IEnumerable<CodeInstruction> PlaceIndependentBuildings(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
+    {
+        var body = instructions.ToList();
+        var createList = AccessTools.Constructor(typeof(List<DeleteBuildingPayload>), Type.EmptyTypes);
+        var place = AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "TryPlaceBuilding");
+        int allocation = body.FindIndex(op => op.opcode == OpCodes.Newobj && Equals(op.operand, createList));
+        int call = body.FindIndex(op => op.Calls(place));
+        if (allocation < 0 || call <= allocation || body.FindLastIndex(op => op.Calls(place)) != call ||
+            body[allocation].blocks.Count != 0 || body[call].blocks.Count != 0)
+            throw new InvalidOperationException("找不到独立建筑动作的放置循环。");
+
+        var map = generator.DeclareLocal(typeof(Map));
+        var island = generator.DeclareLocal(typeof(IslandOrigin));
+        var placeOnMap = AccessTools.DeclaredMethod(typeof(PlatformActionOverhead), nameof(PlaceOnMap));
+        var placeInstruction = body[call];
+        body.InsertRange(call, new[]
+        {
+            new CodeInstruction(OpCodes.Ldloc, map).MoveLabelsFrom(placeInstruction),
+            new CodeInstruction(OpCodes.Ldloca, island),
+        });
+        placeInstruction.opcode = OpCodes.Call;
+        placeInstruction.operand = placeOnMap;
+
+        var listInstruction = body[allocation];
+        body.InsertRange(allocation, new[]
+        {
+            new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(listInstruction),
+            CodeInstruction.Call(typeof(PlatformActionOverhead), nameof(GetBulkPlacementMap)),
+            new CodeInstruction(OpCodes.Stloc, map),
+            new CodeInstruction(OpCodes.Ldarg_0),
+            CodeInstruction.Call(typeof(PlatformActionOverhead), nameof(AllocateReverseDeletes)),
+        });
+        body.Remove(listInstruction);
+        return body;
+    }
+
+    private static Map? GetBulkPlacementMap(ActionModifyBuildings action) =>
+        action.Data.Place.Count >= BulkMapEdits.MinimumBuildings && action.GetType() == typeof(ActionModifyBuildings) && UsesStockMap(action.Map)
+            ? _map((MapModel)action.Map) : null;
+
+    private static List<DeleteBuildingPayload> AllocateReverseDeletes(ActionModifyBuildings action) => new(action.Data.Place.Count);
+
     private static bool PlaceChildBuildings(ActionModifyBuildings action, ref IPlayerAction? reverse)
     {
         if (!ReferenceEquals(action, _placementChild) || action.Data.Delete.Count != 0 ||
@@ -107,33 +164,78 @@ internal static class PlatformActionOverhead
         var island = new IslandOrigin();
         using (action.Map.StartBunchEdit())
             foreach (var payload in action.Data.Place)
-                PlaceOnPlatform(action, map, in payload, ref island);
+                PlaceOnMap(action, payload, out _, map, ref island);
         reverse = null;
         return true;
     }
 
-    private static void PlaceOnPlatform(ActionModifyBuildings action, Map map, in PlaceBuildingPayload payload, ref IslandOrigin island)
+    private static bool PlaceOnMap(ActionModifyBuildings action, PlaceBuildingPayload payload, out BuildingId id, Map? map, ref IslandOrigin island)
     {
         // 常规建筑占据原点格，可省去 MapModel 创建后再次构造模型的查询。
-        if (payload.Definition is not BuildingDefinition definition || !MapBuildingModels.HasOrigin(definition) ||
+        if (map == null || payload.Definition is not BuildingDefinition definition || !MapBuildingModels.HasOrigin(definition) ||
             !island.TryGet(map, in payload.IslandId))
-        {
-            _placeBuilding(action, payload, out _);
-            return;
-        }
+            return _placeBuilding(action, payload, out id);
 
         var transform = payload.Transform_I.ToGlobal(in island.Position);
         try
         {
-            if (payload.BuildingId is { } id)
-                map.CreateBuilding(definition, in transform, in id, payload.Configuration);
+            if (payload.BuildingId is { } restored)
+            {
+                map.CreateBuilding(definition, in transform, in restored, payload.Configuration);
+                id = restored;
+            }
             else
-                map.CreateBuilding(definition, in transform, payload.Configuration);
+                id = map.CreateBuilding(definition, in transform, payload.Configuration);
+            return true;
         }
         catch (MapCannotCreateBuildingException exception)
         {
             Core.DebugLogger.Error?.LogException(exception);
+            id = BuildingId.Invalid;
+            return false;
         }
+    }
+
+    private static bool RestoreIndependentBuildings(IMapModel __0, IReadOnlyCollection<PlaceBuildingPayload> __1)
+    {
+        if (__1.Count < BulkMapEdits.MinimumBuildings || !UsesStockMap(__0))
+            return true;
+
+        var map = _map((MapModel)__0);
+        IslandId? islandId = null;
+        IslandModel island = default;
+        int revision = _islandRevision;
+        foreach (var item in __1)
+        {
+            if (item.SerializedState == null)
+                continue;
+            if (item.IslandId != islandId || revision != _islandRevision)
+            {
+                if (!__0.TryGetIsland(item.IslandId, out island))
+                {
+                    islandId = null;
+                    continue;
+                }
+                islandId = item.IslandId;
+                revision = _islandRevision;
+            }
+
+            BuildingModel building;
+            if (item.BuildingId is { } id)
+            {
+                if (BuildingEditOverhead.IsEmptyUndoState(item.SerializedState) &&
+                    (!map.TryGetBuilding(in id, out var instance) || instance.State.As<ISimulationState>() == null))
+                    continue;
+                if (!__0.TryGetBuilding(in id, out building))
+                    continue;
+            }
+            else if (!island.TryGetBuilding(in item.Transform_I.Position, out building) ||
+                building.Definition != item.Definition || !building.Transform_I.Equals(item.Transform_I))
+                continue;
+
+            _deserializeState(building, item);
+        }
+        return false;
     }
 
     private static void InvalidateIslandOrigin() => _islandRevision++;
