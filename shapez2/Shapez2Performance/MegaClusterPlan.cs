@@ -12,6 +12,7 @@ using Game.Content.AtomicIslands.Conveyors;
 using Game.Content.AtomicIslands.Mergers;
 using Game.Content.AtomicIslands.Splitter;
 using Game.Core.Map.Simulation.Clustering;
+using Game.Core.Simulation;
 using Game.Core.Simulation.Buffers;
 using HarmonyLib;
 
@@ -50,15 +51,25 @@ internal sealed class MegaClusterPlan
 
     internal readonly SimulationNode[] Main;
     internal readonly SimulationNode[][] Blocks;
+    internal readonly int EarlyBlockCount;
+    internal readonly IUpdatableSimulation?[]? MainUpdates;
+    internal readonly IUpdatableSimulation?[][]? BlockUpdates;
 
-    private MegaClusterPlan(SimulationNode[] main, SimulationNode[][] blocks)
+    private MegaClusterPlan(SimulationNode[] main, SimulationNode[][] blocks, int earlyBlocks, bool cacheUpdates)
     {
         Main = main;
         Blocks = blocks;
+        EarlyBlockCount = earlyBlocks;
+        if (cacheUpdates)
+        {
+            MainUpdates = Array.ConvertAll(main, static node => node.Updatable);
+            BlockUpdates = Array.ConvertAll(blocks, static block => Array.ConvertAll(block, static node => node.Updatable));
+        }
     }
 
-    internal static MegaClusterPlan? Build(SimulationCluster cluster, List<SimulationNode> order, int workers)
+    internal static MegaClusterPlan? Build(SimulationCluster cluster, List<SimulationNode> order, int workers, bool cacheUpdates, bool splitMain)
     {
+        splitMain &= workers > 1;
         var graph = new Dependencies(order.Count);
         var signalEdges = new List<(int From, int To, ISignalProvider Provider, ISignalReceiver Receiver)>();
         var signalInputs = new Dictionary<ISignalReceiver, int>(ByReference.Instance);
@@ -127,8 +138,12 @@ internal sealed class MegaClusterPlan
         }
         // 同簇收发端按缓冲对象合并。只有一端的原版缓冲沿用世界图的跨簇队列。
         foreach (var buffer in buffers.Values)
+        {
             if (buffer.Inputs > 1 || buffer.Outputs > 1)
                 graph.Pin(buffer.First);
+            if (splitMain && buffer.Inputs + buffer.Outputs == 1)
+                graph.MarkExternalBuffer(buffer.First);
+        }
 
         var forward = new HashSet<ISignalProvider>(ByReference.Instance);
         foreach (var edge in signalEdges)
@@ -143,15 +158,28 @@ internal sealed class MegaClusterPlan
             graph.Tie(from, to);
         }
         if (!lanes.CloseEdges()) return null;
-        int[]? parts = graph.FindBlocks(workers);
+        int[]? parts = graph.FindBlocks(workers, splitMain, out int terminalBlocks);
         if (parts == null) return null;
 
         var groups = Enumerable.Range(0, parts.Max() + 1).Select(_ => new List<SimulationNode>()).ToArray();
         for (int i = 0; i < parts.Length; i++) groups[parts[i]].Add(order[i]);
-        int boundaries = signalEdges.Count(e => parts[e.From] != parts[e.To]);
-        if (boundaries == 0 || signalEdges.Any(e => parts[e.From] != parts[e.To] && parts[e.From] != 0))
+        int boundaries = 0;
+        foreach (var edge in signalEdges)
+        {
+            int from = parts[edge.From], to = parts[edge.To];
+            if (from == to)
+                continue;
+            boundaries++;
+            // 跨块信号沿执行阶段前进，同阶段的各块各自持有输入缓冲。
+            if (from != 0 && (from <= terminalBlocks || to == 0 || to > terminalBlocks))
+                return null;
+        }
+        if (boundaries == 0)
             return null;
-        return new MegaClusterPlan(groups[0].ToArray(), groups.Skip(1).OrderByDescending(g => g.Count).Select(g => g.ToArray()).ToArray());
+        var blocks = groups.Skip(terminalBlocks + 1).OrderByDescending(group => group.Count)
+            .Concat(groups.Skip(1).Take(terminalBlocks).OrderByDescending(group => group.Count))
+            .Select(group => group.ToArray()).ToArray();
+        return new MegaClusterPlan(groups[0].ToArray(), blocks, blocks.Length - terminalBlocks, cacheUpdates);
 
         void JoinOwners<T>(T? key, int nodeIndex, Dictionary<T, int> owners) where T : class
         {
@@ -244,6 +272,9 @@ internal sealed class MegaClusterPlan
         private readonly List<int>?[] _out;
         private readonly List<int>?[] _in;
         private readonly bool[] _pinned;
+        private HashSet<int>? _externalBuffers;
+
+        internal void MarkExternalBuffer(int node) => (_externalBuffers ??= new()).Add(node);
 
         internal Dependencies(int size)
         {
@@ -256,8 +287,9 @@ internal sealed class MegaClusterPlan
         internal void Tie(int a, int b) { if (a != b) { Edge(a, b); Edge(b, a); } }
         internal void Edge(int a, int b) { (_out[a] ??= new List<int>(4)).Add(b); (_in[b] ??= new List<int>(4)).Add(a); }
 
-        internal int[]? FindBlocks(int workers)
+        internal int[]? FindBlocks(int workers, bool splitMain, out int terminalBlocks)
         {
+            terminalBlocks = 0;
             // 把相互依赖的节点收进同一个强连通分量，再只切出没有回写的末端支路。
             int size = _out.Length;
             var visited = new bool[size];
@@ -354,12 +386,65 @@ internal sealed class MegaClusterPlan
                 int block = components[c.Outgoing.First()].Block;
                 if (block != 0 && c.Outgoing.All(j => components[j].Block == block)) c.Block = block;
             }
+            terminalBlocks = blocks;
+            if (splitMain)
+            {
+                if (_externalBuffers != null)
+                    foreach (int node in _externalBuffers)
+                        components[componentOf[node]].ExternalBuffer = true;
+                SplitMain(components, blocks);
+            }
             return componentOf.Select(c => components[c].Block).ToArray();
+        }
+
+        private static void SplitMain(List<Component> components, int blocks)
+        {
+            int count = components.Count;
+            var movable = new bool[count];
+            // 钉住外部缓冲端、全局节点以及所有先于它们执行的信号前驱。
+            for (int i = count - 1; i >= 0; i--)
+            {
+                var component = components[i];
+                movable[i] = component.Block == 0 && !component.Pinned && !component.ExternalBuffer &&
+                    (component.Outgoing == null || component.Outgoing.All(next => next > i && (components[next].Block != 0 || movable[next])));
+            }
+
+            var parents = Enumerable.Range(0, count).ToArray();
+            for (int i = 0; i < count; i++)
+            {
+                if (!movable[i] || components[i].Outgoing is not { } targets)
+                    continue;
+                foreach (int target in targets)
+                    if (movable[target])
+                        parents[FindRoot(i)] = FindRoot(target);
+            }
+            // 将耦合的单向链保留在同一个块里，整个阶段只汇合一次。
+            var groups = Enumerable.Range(0, count).Where(i => movable[i]).GroupBy(FindRoot)
+                .Where(group => group.Sum(i => components[i].Count) >= MinimumBlock).ToArray();
+            if (groups.Length < 2)
+                return;
+            foreach (var group in groups)
+            {
+                blocks++;
+                foreach (int component in group)
+                    components[component].Block = blocks;
+            }
+
+            int FindRoot(int i)
+            {
+                while (i != parents[i])
+                {
+                    parents[i] = parents[parents[i]];
+                    i = parents[i];
+                }
+                return i;
+            }
         }
 
         private sealed class Component
         {
             internal int Count, Block;
+            internal bool ExternalBuffer;
             internal bool Pinned;
             internal HashSet<int>? Outgoing;
         }

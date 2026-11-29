@@ -288,7 +288,10 @@ internal sealed class PerformanceRuntime : IDisposable
             if (!args.Contains(ClusterUpdateSnapshots.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(ClusterUpdateSnapshots.Install, "模拟区块快照");
             if (!args.Contains(MegaClusterParallel.DisableArgument, StringComparer.Ordinal))
-                InstallPatch(harmony => MegaClusterParallel.Install(harmony, Logger, args.Contains(MegaClusterParallel.OriginalPlanArgument, StringComparer.Ordinal)), "大型世界模拟簇并行");
+                InstallPatch(harmony => MegaClusterParallel.Install(harmony, Logger,
+                    args.Contains(MegaClusterParallel.OriginalPlanArgument, StringComparer.Ordinal),
+                    !args.Contains(MegaClusterParallel.OriginalNodeLoopArgument, StringComparer.Ordinal),
+                    !args.Contains(MegaClusterParallel.OriginalMainStagesArgument, StringComparer.Ordinal)), "大型世界模拟簇并行");
             if (!args.Contains(SaveArchiveBuffers.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(SaveArchiveBuffers.Install, "存档分段缓冲");
             if (!args.Contains(BlueprintCodec.DisableArgument, StringComparer.Ordinal))

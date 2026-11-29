@@ -14,6 +14,10 @@ internal static class MegaClusterParallel
 {
     internal const string DisableArgument = "--mlj-perf-original-mega-cluster-parallel";
     internal const string OriginalPlanArgument = "--mlj-perf-original-mega-cluster-plan";
+    internal const string OriginalNodeLoopArgument = "--mlj-perf-original-mega-node-loop";
+    internal const string OriginalMainStagesArgument = "--mlj-perf-original-mega-main-stages";
+    private static bool _splitMain;
+    private static bool _cacheUpdates;
     private static bool _useOriginalPlan;
     private static readonly ConditionalWeakTable<SimulationCluster, CachedPlan> Plans = new();
     private static AccessTools.FieldRef<SimulationCluster, List<SimulationNode>> _order = null!;
@@ -26,7 +30,7 @@ internal static class MegaClusterParallel
     private static int _parallelDispatch;
     [ThreadStatic] private static int _worldWorkers;
 
-    internal static void Install(Harmony harmony, PerformanceLog log, bool useOriginalPlan)
+    internal static void Install(Harmony harmony, PerformanceLog log, bool useOriginalPlan, bool cacheUpdates, bool splitMain)
     {
         Type graph = typeof(SimulationGraph);
         Type cluster = typeof(SimulationCluster);
@@ -49,6 +53,8 @@ internal static class MegaClusterParallel
             AccessTools.TypeByName("Game.Core.Map.Simulation.Clustering.SimulationClusterDebugExtensions"), "CreateDebugInfo"));
         _log = log;
         _useOriginalPlan = useOriginalPlan;
+        _cacheUpdates = cacheUpdates;
+        _splitMain = splitMain;
 
         var invalidate = new HarmonyMethod(patch, nameof(Invalidate));
         var invalidateConnections = new HarmonyMethod(patch, nameof(InvalidateConnections));
@@ -108,7 +114,7 @@ internal static class MegaClusterParallel
             cached.Plan = null;
             try
             {
-                cached.Plan = MegaClusterPlan.Build(__instance, order, workers);
+                cached.Plan = MegaClusterPlan.Build(__instance, order, workers, _cacheUpdates, _splitMain);
             }
             catch (Exception error)
             {
@@ -136,18 +142,30 @@ internal static class MegaClusterParallel
         try
         {
             _setDelta(cluster, delta);
-            RunNodes(cluster, plan.Main, start, delta);
+            RunNodes(cluster, plan.Main, start, delta, plan.MainUpdates);
 
-            int workerCount = Math.Min(workerLimit, plan.Blocks.Length);
+            if (plan.EarlyBlockCount != 0)
+                RunStage(0, plan.EarlyBlockCount);
+            RunStage(plan.EarlyBlockCount, plan.Blocks.Length);
+        }
+        finally
+        {
+            cluster.ClusterTime += delta;
+            _setDelta(cluster, Ticks.Zero);
+        }
+
+        void RunStage(int first, int end)
+        {
+            int workerCount = Math.Min(workerLimit, end - first);
             var jobs = new Task[workerCount - 1];
             Array.Fill(jobs, Task.CompletedTask);
-            int next = 0;
+            int next = first;
             Exception? currentFailure = null;
             try
             {
                 for (int i = 0; i < jobs.Length; i++)
                     jobs[i] = Task.Run(RunRemaining);
-                RunNodes(cluster, plan.Blocks[0], start, delta);
+                RunNodes(cluster, plan.Blocks[first], start, delta, plan.BlockUpdates?[first]);
                 RunRemaining();
             }
             catch (Exception error)
@@ -171,19 +189,29 @@ internal static class MegaClusterParallel
             void RunRemaining()
             {
                 int index;
-                while ((index = Interlocked.Increment(ref next)) < plan.Blocks.Length)
-                    RunNodes(cluster, plan.Blocks[index], start, delta);
+                while ((index = Interlocked.Increment(ref next)) < end)
+                    RunNodes(cluster, plan.Blocks[index], start, delta, plan.BlockUpdates?[index]);
             }
-        }
-        finally
-        {
-            cluster.ClusterTime += delta;
-            _setDelta(cluster, Ticks.Zero);
         }
     }
 
-    private static void RunNodes(SimulationCluster cluster, SimulationNode[] nodes, Ticks start, Ticks delta)
+    private static void RunNodes(SimulationCluster cluster, SimulationNode[] nodes, Ticks start, Ticks delta, IUpdatableSimulation?[]? updates)
     {
+        if (updates != null)
+        {
+            for (int i = 0; i < updates.Length; i++)
+            {
+                try
+                {
+                    updates[i]?.Update(start, delta);
+                }
+                catch (Exception error)
+                {
+                    throw new AggregateException(_debug(cluster, nodes[i].UpdateIndex), error);
+                }
+            }
+            return;
+        }
         foreach (SimulationNode node in nodes)
         {
             try
