@@ -271,6 +271,10 @@ internal sealed class PerformanceRuntime : IDisposable
                 InstallPatch(CullingIslandIndex.Install, "平台裁剪索引");
             if (!args.Contains(FrustumBounds.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(FrustumBounds.Install, "完整视锥检测");
+            if (!args.Contains(BuildingSelectionRendering.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(BuildingSelectionRendering.Install, "大型建筑选区与蓝图绘制");
+            if (!args.Contains(BuildingSelectionArea.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(BuildingSelectionArea.Install, "大范围建筑框选");
             if (!args.Contains(IslandBuildingRemoval.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(IslandBuildingRemoval.Install, "整平台拆除的区块建筑索引");
             if (!args.Contains(BuildingEditOverhead.DisableArgument, StringComparer.Ordinal))
@@ -284,7 +288,7 @@ internal sealed class PerformanceRuntime : IDisposable
             if (!args.Contains(ClusterUpdateSnapshots.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(ClusterUpdateSnapshots.Install, "模拟区块快照");
             if (!args.Contains(MegaClusterParallel.DisableArgument, StringComparer.Ordinal))
-                InstallPatch(harmony => MegaClusterParallel.Install(harmony, Logger), "大型世界模拟簇并行");
+                InstallPatch(harmony => MegaClusterParallel.Install(harmony, Logger, args.Contains(MegaClusterParallel.OriginalPlanArgument, StringComparer.Ordinal)), "大型世界模拟簇并行");
             if (!args.Contains(SaveArchiveBuffers.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(SaveArchiveBuffers.Install, "存档分段缓冲");
             if (!args.Contains(BlueprintCodec.DisableArgument, StringComparer.Ordinal))

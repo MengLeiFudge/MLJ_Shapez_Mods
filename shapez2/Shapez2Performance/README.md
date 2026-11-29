@@ -39,6 +39,10 @@
 
 同一份 `v13` 存档还用于对照大型世界模拟簇并行。保留其余优化，只切换大簇并行开关。密集近景的 30 秒采样中，约 8 万节点的大簇更新 P95 从 **36.09 毫秒降到 13.54 毫秒**，整帧 P95 从 **40.83 毫秒降到 18.35 毫秒**，平均帧率从 **53.98 升到 80.30 FPS**。
 
+在 35.9 万建筑的 CMAM 存档中，单独对照大簇分块策略。约 12.1 万节点的簇从 8 条并行支路扩到 20 条，单簇更新 P95 从 **30.36 毫秒降到 18.25 毫秒**。
+
+同一存档用原版与优化后的建筑选区对照。拖动单层框选时，整帧 P95 从 **880 降到 185 毫秒**，拖动全层框选时从 **1,996 降到 257 毫秒**。保留 35.9 万建筑的选区时，近景整帧 P95 从 **1,599 降到 98 毫秒**，远景从 **432 降到 81 毫秒**。
+
 <details>
 <summary>其他对照与样本差异</summary>
 
@@ -52,7 +56,8 @@
 ## 游戏里的变化
 
 - **蓝图库**在打开目录时读取列表，选中蓝图后再读正文。v4 及更早格式先显示通用图标。较大的蓝图在后台解析，点选或粘贴后可按 Esc 取消等待。同一局重复粘贴上一份大型平台蓝图时会复用导入结果。
-- **平台蓝图**在近景移动时，小蓝图保留建筑和传送带输入、输出箭头。大蓝图在指针下的平台显示箭头，可在停稳后补画建筑；特别密集的平台只画指针所在区块的箭头。旋转或镜像时，箭头随蓝图更新。平台标红可能表示平台摆不下，也可能表示内部有超层或未解锁的建筑。确认时按游戏的规则摆放可用部分。纯建筑蓝图沿用原版预览。
+- **平台蓝图**在近景移动时，小蓝图保留建筑和传送带输入、输出箭头。大蓝图在指针下的平台显示箭头，可在停稳后补画建筑；特别密集的平台只画指针所在区块的箭头。旋转或镜像时，箭头随蓝图更新。平台标红可能表示平台摆不下，也可能表示内部有超层或未解锁的建筑。确认时按游戏的规则摆放可用部分。
+- **大型建筑选区与纯建筑蓝图**按镜头裁剪细节，保留画面边缘的接口帽。近景选区继续显示方向提示。大范围框选按区块查找建筑，以实际占用格判断边界和楼层。
 - **建造和拆除**会合并部分模拟更新，包括密集电线、整段传送带和密集区块内的渲染注销。撤销和重做照常可用。旧蓝图里的火车卸货站或转运站缺少筛选配置时，使用该站的游戏默认值。
 - **工厂运行**时复用未变化的模拟簇列表，合流器预测减少临时列表。世界模拟图中具备单向信号分支的大簇会先更新主干，再并行更新各分支。簇内各部分保留原版的更新顺序和步长，跨簇端口仍使用游戏的并发缓冲。单线程模拟和物品流动预测沿用原版调度。
 - **太空传送带**堵塞时保留已接收的货物，等下游空出来再送走。卸货站的解包频率和每次模拟时长沿用原版。
@@ -124,6 +129,7 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | --- | --- |
 | 读档与预测批次、模拟图排序 | `--mlj-perf-original-load-batches`、`--mlj-perf-original-graph` |
 | 大型世界模拟簇的并行更新 | `--mlj-perf-original-mega-cluster-parallel` |
+| 大范围建筑框选、建筑选区与纯建筑蓝图绘制 | `--mlj-perf-original-building-selection-area`、`--mlj-perf-original-building-selection-draw` |
 | 蓝图库、剪贴板导入、平台预览 | `--mlj-perf-original-blueprint-library`、`--mlj-perf-original-clipboard-paste`、`--mlj-perf-original-platform-preview` |
 | 存档 ZIP 压缩、解压和缓冲 | `--mlj-perf-original-save-compression`、`--mlj-perf-original-save-archive-buffers` |
 | 平台建筑合批、拆除及渲染缓存 | `--mlj-perf-original-platform-batches`、`--mlj-perf-original-blueprint-removal`、`--mlj-perf-original-platform-render-cache` |
@@ -131,6 +137,8 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | 传送带批量建造和整条拆除 | `--mlj-perf-original-conveyor-placement`、`--mlj-perf-original-conveyor-removal` |
 | 密集区块的模拟和预测渲染、建筑动画注销 | `--mlj-perf-original-render-removal` |
 | 信号线路更新、放置、拆除、选中相连建筑 | `--mlj-perf-original-signal-building-changes`、`--mlj-perf-original-signal-network-placement`、`--mlj-perf-original-signal-network-removal`、`--mlj-perf-original-signal-network-tiles` |
+
+`--mlj-perf-original-mega-cluster-plan` 保留并行更新，切回此前的模拟类型白名单和分块上限。
 
 <details>
 <summary>细分对照开关</summary>

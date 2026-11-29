@@ -8,6 +8,9 @@ using Game.Content.Features.Signals.Connections;
 using Game.Content.Features.Signals.Conductor;
 using Game.Content.Features.Signals.Simulation;
 using Game.Content.Features.SpacePaths;
+using Game.Content.AtomicIslands.Conveyors;
+using Game.Content.AtomicIslands.Mergers;
+using Game.Content.AtomicIslands.Splitter;
 using Game.Core.Map.Simulation.Clustering;
 using Game.Core.Simulation.Buffers;
 using HarmonyLib;
@@ -18,7 +21,8 @@ internal sealed class MegaClusterPlan
 {
     internal const int MinimumNodes = 4096;
     private const int MinimumBlock = 512;
-    private const int MaximumBlocks = 8;
+    private const int OriginalMaximumBlocks = 8;
+    private const int MaximumBlocks = 32;
 
     // 中心交付、火车、全局信道以及其他未列出的模拟留在主干。
     private static readonly HashSet<string> LocalTypes = new(StringComparer.Ordinal)
@@ -35,6 +39,15 @@ internal sealed class MegaClusterPlan
         "TopmostPainterSimulation", "Virtual1In1OutSimulation", "Virtual1In2OutSimulation", "Virtual2In1OutSimulation", "Virtual2In2OutSimulation",
     };
 
+    // 按实际类型放行。按钮读取交互配置，太空垃圾站有交付回调，两者保留在主干。
+    private static readonly HashSet<Type> AdditionalLocalTypes = new()
+    {
+        typeof(HalfCutterSimulation), typeof(FluidStorageSimulation), typeof(BeltPortSenderBlockedSimulation),
+        typeof(BeltPortSenderDiscardSimulation), typeof(FluidPortDiscardSimulation), typeof(FluidProducerSimulation),
+        typeof(SpaceConveyorSimulation), typeof(SpaceMergerSimulation), typeof(SpaceSplitterSimulation),
+        typeof(PathMergerSimulation), typeof(PathSplitterSimulation),
+    };
+
     internal readonly SimulationNode[] Main;
     internal readonly SimulationNode[][] Blocks;
 
@@ -44,7 +57,7 @@ internal sealed class MegaClusterPlan
         Blocks = blocks;
     }
 
-    internal static MegaClusterPlan? Build(SimulationCluster cluster, List<SimulationNode> order)
+    internal static MegaClusterPlan? Build(SimulationCluster cluster, List<SimulationNode> order, int workers)
     {
         var graph = new Dependencies(order.Count);
         var signalEdges = new List<(int From, int To, ISignalProvider Provider, ISignalReceiver Receiver)>();
@@ -58,17 +71,25 @@ internal sealed class MegaClusterPlan
             if (node == null || node.UpdateIndex != i || node.Cluster != cluster) return null;
             var simulation = node.Simulation.Simulation;
             Type type = simulation.GetType();
-            if (node.Updatable != null && (type.Assembly != typeof(BeltFilterSimulation).Assembly || !LocalTypes.Contains(type.FullName)))
+            bool local = type.Assembly == typeof(BeltFilterSimulation).Assembly && LocalTypes.Contains(type.FullName);
+            if (node.Updatable != null && !local && (workers == 0 || !AdditionalLocalTypes.Contains(type)))
                 graph.Pin(i);
             lanes.Node = i;
             if (simulation is IItemReceiver or IItemProvider) lanes.Add(simulation);
             if (simulation is IItemSimulation items)
             {
-                for (int j = 0; j < items.NumItemReceivers; j++) lanes.Add(items.GetItemReceiver(j));
+                // 废弃端口的工厂直接用 InputLane，未实现 IItemSimulation.GetItemReceiver。
+                if (workers == 0 || items is not BeltPortSenderDiscardSimulation)
+                    for (int j = 0; j < items.NumItemReceivers; j++) lanes.Add(items.GetItemReceiver(j));
                 for (int j = 0; j < items.NumItemProviders; j++) lanes.Add(items.GetItemProvider(j));
                 items.TraverseLanes(lanes);
             }
-            if (simulation is IItemBundleSimulation bundles) bundles.TraverseLanes(lanes);
+            if (simulation is IItemBundleSimulation bundles)
+            {
+                bundles.TraverseLanes(lanes);
+                if (workers > 0 && bundles is SpaceMergerSimulation or SpaceSplitterSimulation)
+                    lanes.AddBundleEndpoints(bundles);
+            }
             if (simulation is IBeltSimulationWithBufferInput input) AddBuffer(input.BufferInput, output: false, i);
             if (simulation is IBeltSimulationWithBufferOutput output) AddBuffer(output.BufferOutput, output: true, i);
             if (simulation is ISignalSimulation signals)
@@ -122,7 +143,7 @@ internal sealed class MegaClusterPlan
             graph.Tie(from, to);
         }
         if (!lanes.CloseEdges()) return null;
-        int[]? parts = graph.FindBlocks();
+        int[]? parts = graph.FindBlocks(workers);
         if (parts == null) return null;
 
         var groups = Enumerable.Range(0, parts.Max() + 1).Select(_ => new List<SimulationNode>()).ToArray();
@@ -176,6 +197,21 @@ internal sealed class MegaClusterPlan
             if (endpoint is IItemProvider provider) _providers[provider] = Node;
         }
 
+        internal void AddBundleEndpoints(IItemBundleSimulation simulation)
+        {
+            // 合流器的 DummyLane 和分流器的分发器都可以转交物品，TraverseLanes 不会枚举它们。
+            for (short lane = 0; lane < 4; lane++)
+            {
+                for (short layer = 0; layer < 3; layer++)
+                {
+                    for (int i = 0; i < simulation.NumItemReceiverBundles; i++)
+                        Add(simulation.GetItemReceiverBundle(i).GetReceiver(lane, layer));
+                    for (int i = 0; i < simulation.NumItemProviderBundles; i++)
+                        Add(simulation.GetItemProviderBundle(i).GetSender(lane, layer));
+                }
+            }
+        }
+
         internal bool CloseEdges()
         {
             foreach (var (provider, from) in _providers)
@@ -220,7 +256,7 @@ internal sealed class MegaClusterPlan
         internal void Tie(int a, int b) { if (a != b) { Edge(a, b); Edge(b, a); } }
         internal void Edge(int a, int b) { (_out[a] ??= new List<int>(4)).Add(b); (_in[b] ??= new List<int>(4)).Add(a); }
 
-        internal int[]? FindBlocks()
+        internal int[]? FindBlocks(int workers)
         {
             // 把相互依赖的节点收进同一个强连通分量，再只切出没有回写的末端支路。
             int size = _out.Length;
@@ -282,7 +318,8 @@ internal sealed class MegaClusterPlan
             var candidates = Enumerable.Range(0, components.Count).Where(i => components[i].Count >= MinimumBlock)
                 .OrderByDescending(i => components[i].Count);
             int blocks = 0;
-            int limit = size / 5;
+            int limit = size / (workers == 0 ? 5 : 2);
+            int maximumBlocks = workers == 0 ? OriginalMaximumBlocks : Math.Clamp(workers, OriginalMaximumBlocks, MaximumBlocks);
             var pending = new Stack<int>();
             var closure = new HashSet<int>();
             foreach (int seed in candidates)
@@ -305,7 +342,7 @@ internal sealed class MegaClusterPlan
                 if (!valid) continue;
                 blocks++;
                 foreach (int member in closure) components[member].Block = blocks;
-                if (blocks == MaximumBlocks) break;
+                if (blocks == maximumBlocks) break;
             }
             if (blocks < 2) return null;
 

@@ -13,6 +13,8 @@ namespace Shapez2Performance;
 internal static class MegaClusterParallel
 {
     internal const string DisableArgument = "--mlj-perf-original-mega-cluster-parallel";
+    internal const string OriginalPlanArgument = "--mlj-perf-original-mega-cluster-plan";
+    private static bool _useOriginalPlan;
     private static readonly ConditionalWeakTable<SimulationCluster, CachedPlan> Plans = new();
     private static AccessTools.FieldRef<SimulationCluster, List<SimulationNode>> _order = null!;
     private static AccessTools.FieldRef<List<SimulationNode>, int> _orderVersion = null!;
@@ -24,7 +26,7 @@ internal static class MegaClusterParallel
     private static int _parallelDispatch;
     [ThreadStatic] private static int _worldWorkers;
 
-    internal static void Install(Harmony harmony, PerformanceLog log)
+    internal static void Install(Harmony harmony, PerformanceLog log, bool useOriginalPlan)
     {
         Type graph = typeof(SimulationGraph);
         Type cluster = typeof(SimulationCluster);
@@ -46,6 +48,7 @@ internal static class MegaClusterParallel
         _debug = AccessTools.MethodDelegate<Func<SimulationCluster, int, string>>(AccessTools.DeclaredMethod(
             AccessTools.TypeByName("Game.Core.Map.Simulation.Clustering.SimulationClusterDebugExtensions"), "CreateDebugInfo"));
         _log = log;
+        _useOriginalPlan = useOriginalPlan;
 
         var invalidate = new HarmonyMethod(patch, nameof(Invalidate));
         var invalidateConnections = new HarmonyMethod(patch, nameof(InvalidateConnections));
@@ -97,13 +100,15 @@ internal static class MegaClusterParallel
 
         var cached = Plans.GetValue(__instance, static _ => new CachedPlan());
         int version = _orderVersion(order);
-        if (cached.Version != version)
+        int workers = _useOriginalPlan ? 0 : _worldWorkers;
+        if (cached.Version != version || cached.Workers != workers)
         {
             cached.Version = version;
+            cached.Workers = workers;
             cached.Plan = null;
             try
             {
-                cached.Plan = MegaClusterPlan.Build(__instance, order);
+                cached.Plan = MegaClusterPlan.Build(__instance, order, workers);
             }
             catch (Exception error)
             {
@@ -195,6 +200,7 @@ internal static class MegaClusterParallel
     private sealed class CachedPlan
     {
         internal int? Version;
+        internal int Workers;
         internal MegaClusterPlan? Plan;
     }
 }
