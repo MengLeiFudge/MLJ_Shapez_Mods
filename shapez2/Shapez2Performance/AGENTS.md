@@ -18,7 +18,7 @@
 | 大型建筑选区与纯建筑蓝图绘制 | `BuildingSelectionArea.cs`、`BuildingSelectionRendering.cs`、`BuildingSelectionSpatialIndex.cs` | 区块命中缓存、分桶绘制与边缘接口帽 |
 | 编辑、读档与预测合批 | `PlatformBuildingBatches.cs`、`WorldLoadBatches.cs` | 模拟图批次提交和状态恢复 |
 | 预测地图初始化 | `PredictionLayoutCopy.cs` | 从仅追加的原版底图复制占地字典，保留地图实例与枚举顺序 |
-| 模拟簇排序 | `ClearTraversalSet.cs` | 临时集合归还和无连接单节点快路径 |
+| 模拟簇排序 | `ClearTraversalSet.cs`、`ClusterTraversal.cs` | 临时集合归还、无连接单节点快路径与数组遍历 |
 | 地图建筑事件和按 ID 查询 | `MapBuildingModels.cs` | 用已知建筑实例构造模型，复用所在平台 |
 | 整拆与渲染缓存 | `BlueprintRemoval.cs`、`PlatformRenderInvalidation.cs`、`RenderRemovalIndex.cs` | 占用格删除、渲染失效与密集区块注销 |
 | 平台动作与批量建筑重建 | `PlatformActionOverhead.cs` | 子动作执行、撤销数据、选区与独立建筑状态恢复 |
@@ -42,6 +42,7 @@
 - 平台预览区分占地、停稳细节和确认放置。显示警告与实际校验分别保留，确认前须有可见预览及新点击。强制覆盖保留预览阶段的接驳与替换规则。
 - 新平台建筑在恢复序列化状态前提交批次。整平台拆除应保留建筑移除通知与撤销数据。
 - 读档与预测初始化保留原有合批边界、簇拓扑与节点顺序。预测布局使用独立字典，存在增删覆盖或底图索引曾移除条目时沿用原版枚举。
+- 簇排序按原节点位置验证索引和相连节点。遍历成功后才提交更新顺序。分裂时按旧列表顺序填充原版剩余节点集合。
 - 保存状态数据块保留原版检查点、长度编码与回调顺序。直接回填仅用于原版二进制写入器与内存流。
 - 传送带待建路径在读货物状态、查询待建格或结束批次时提交。环路与接入旧带的路径沿用原版逐段处理。
 - 模拟和预测渲染从 `SimulationsDrawer`、`PredictionsDrawer` 分发，按实际渲染器绑定独立委托。Mono 会共享部分闭泛型方法的机器码。

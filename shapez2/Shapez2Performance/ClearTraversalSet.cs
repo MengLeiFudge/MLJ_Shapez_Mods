@@ -24,7 +24,7 @@ internal static class ClearTraversalSet
         if (reorder?.GetParameters() is not { Length: 1 } parameters || !parameters[0].IsOut)
             throw new MissingMethodException(cluster.FullName, "RecomputeUpdateOrder");
         harmony.Patch(reorder, transpiler: new HarmonyMethod(typeof(ClearTraversalSet), nameof(ReplaceClear)));
-        log.LogInfo("[graph traversal] 已启用。模拟簇排序时逐项清除稀疏的遍历集合。");
+        log.LogInfo("[graph traversal] 已启用模拟簇排序优化。");
     }
 
     private static IEnumerable<CodeInstruction> ReplaceClear(IEnumerable<CodeInstruction> instructions,
@@ -57,6 +57,8 @@ internal static class ClearTraversalSet
             if (changed != 2)
                 throw new InvalidOperationException("找不到模拟簇排序的两个临时集合。");
         }
+        if (!args.Contains(ClusterTraversal.DisableArgument, StringComparer.Ordinal))
+            ClusterTraversal.AddFastPath(body, generator, original.GetParameters()[0].ParameterType.GetElementType()!);
         if (!args.Contains(OriginalSingleNodeArgument, StringComparer.Ordinal))
         {
             var order = AccessTools.DeclaredField(typeof(SimulationCluster), "UpdateOrder");
