@@ -1,31 +1,39 @@
-Shapez 2 Performance reduces the wait when loading saves, dragging large blueprints, and placing or removing thousands of buildings.
-减少读档、保存和大型蓝图操作时的等待，适合平台多、线路密集的工厂。
+Shapez 2 Performance reduces load, save, exit, large blueprint, bulk edit, and selection stalls while boosting large-factory simulation frame rates. Keeps the original save format and matches 12 Hz circuit timing tick by tick. Supports Shapez 2 1.2.0-rc3.
+Shapez 2 Performance 全面缩短进游戏、读档、保存、退出、大蓝图、批量建拆与框选等待，并提升大工厂运行帧率。沿用原版存档格式，电路按 12 Hz 原版时序逐 tick 等价运行。适配 Shapez 2 1.2.0-rc3。
 
-[h2]Measured before and after / 实测对照[/h2]
-The large blueprint contains 7,735 platforms and 439,539 buildings. The factory save contains 296,902 buildings. Each line uses the same sample on Shapez 2 1.2.0-rc3.
+[h2]Stock game vs 1.0.0 / 纯原版与 1.0.0 实测[/h2]
+Same Windows 11 PC (i7-13650HX, RTX 4060 Laptop, 96 GB RAM, 2560 × 1600), same saves, blueprints, cameras, and scripted inputs. Stock ran with only a timing observer; 1.0.0 used default settings.
+同机同存档、同蓝图、同镜头与脚本对照（Win11 / i7-13650HX / RTX 4060 Laptop / 96 GB / 2560 × 1600）。纯原版仅挂计时观察器，1.0.0 使用默认设置。
 
+[table]
+[tr][th]Scenario / 场景[/th][th]Stock / 纯原版[/th][th]1.0.0 Mod / 模组[/th][/tr]
+[tr][td]Enter sandbox with 154 blueprints / 154 个蓝图进沙盒[/td][td]22.09 s[/td][td][b]2.97 s[/b][/td][/tr]
+[tr][td]Load 297k-building save (v215) / 29.7 万建筑读档[/td][td]66.48 s[/td][td][b]13.44 s[/b][/td][/tr]
+[tr][td]Load 333k-building save (v13) / 33.3 万建筑读档[/td][td]49.41 s[/td][td][b]17.33 s[/b][/td][/tr]
+[tr][td]Manual save / autosave main-thread stall / 手动与自动保存[/td][td]1.53 s / 0.83 s[/td][td][b]0.66 s / 0.37 s[/b][/td][/tr]
+[tr][td]Quit to desktop (v13) / 从 33.3 万建筑存档退出[/td][td]9.48 s (Unity crash / 崩溃)[/td][td][b]2.52 s (Clean exit / 正常退出)[/b][/td][/tr]
+[tr][td]333k factory close view (v13) / 33.3 万建筑工厂近景[/td][td]48.59 FPS (P95 40.02 ms)[/td][td][b]69.86 FPS (P95 17.47 ms)[/b][/td][/tr]
+[tr][td]359k factory close view (CMAM) / 35.9 万建筑工厂近景[/td][td]47.04 FPS (P95 45.64 ms)[/td][td][b]77.29 FPS (P95 15.87 ms)[/b][/td][/tr]
+[tr][td]Paste 439,539-building blueprint / 粘贴巨型蓝图到可预览[/td][td]9.89 s[/td][td][b]0.84 s[/b][/td][/tr]
+[tr][td]Drag same blueprint, max frame / 拖动同一蓝图最长一帧[/td][td]2.88 s[/td][td][b]42.81 ms[/b][/td][/tr]
+[tr][td]Place / export same blueprint / 放置与导出同一蓝图[/td][td]142.57 s / 5.21 s[/td][td][b]10.31 s / 0.54 s[/b][/td][/tr]
+[tr][td]Place / remove 8,748 cross wires / 放置与拆除 8,748 段电线[/td][td]7.80 s / 66.27 s[/td][td][b]0.30 s / 96.69 ms[/b][/td][/tr]
+[tr][td]CMAM remove buildings / undo / CMAM 只拆建筑与撤销[/td][td]10.12 s / 10.70 s[/td][td][b]4.44 s / 6.97 s[/b][/td][/tr]
+[tr][td]Hold 359k selection, close view / 近景保持 35.9 万建筑选区[/td][td]0.71 FPS (P95 1,645.76 ms)[/td][td][b]23.86 FPS (P95 48.40 ms)[/b][/td][/tr]
+[tr][td]Drag selection, 1-layer / all-layer P95 / 单层与全层拖动框选 P95[/td][td]772.13 ms / 1,815.03 ms[/td][td][b]70.41 ms / 136.87 ms[/b][/td][/tr]
+[/table]
+
+[h2]In game / 游戏内变化[/h2]
 [list]
-[*][b]Place the large blueprint / 放置大蓝图[/b] 142 s → about 11 s
-[*][b]Drag the preview, longest game update / 拖动预览最长一帧[/b] 2.03 s → 30–39 ms
-[*][b]Paste the large blueprint until the preview is ready / 首次粘贴到可预览[/b] 2.38 s → 0.98 s
-[*][b]Enter a sandbox with a large blueprint library / 读取带大型蓝图库的沙盒[/b] 19.81–19.95 s → 2.57–2.73 s
-[*][b]Load the factory save / 读取约 30 万建筑的旧档[/b] 63.77–76.51 s → about 14–15 s
-[*][b]Manually save the same factory to disk / 手动保存旧档到磁盘[/b] 1.89 s → 1.45 s
-[*][b]Place 8,748 wires / 放置 8,748 段电线[/b] 8.05 s → 0.36–0.40 s
-[*][b]Remove that wire blueprint / 拆除同一电线蓝图[/b] 65.45 s → 94–96 ms
-[*][b]Place the color-system test blueprint / 放置颜色管网样本[/b] 13.03 s → 0.49 s
-[/list]
-The figures compare stock behavior or the stock path for the feature under test with that optimization enabled. Load and edit times vary with the factory, blueprint layout, and hardware.
-
-[h2]What changes / 使用体验[/h2]
-[list]
-[*]The blueprint library reads folders as you browse. Large blueprints are parsed in the background after selection or paste.
-[*]Platform blueprints show their footprint while you move them. In close view, small blueprints show their buildings after you stop moving. Large ones can show the buildings on the platform under the cursor. Red platforms still indicate overlap or buildings blocked by research or layer limits.
-[*]Bulk edits batch updates for dense wires, pipes, and conveyor paths. Undo and redo remain available. Leaving the game waits for a save already in progress to finish writing.
+[*]Blueprints load by folder on demand and parse in the background (Esc to cancel). / 蓝图库按目录按需读取，点选或粘贴后后台解析（可按 Esc 取消）。
+[*]Large platform blueprints preview footprint first, with I/O arrows near the cursor in close view and full details once settled. / 拖动大型蓝图优先显示占地与近景箭头，停稳再显示细节。
+[*]Bulk edits batch wire, pipe, and conveyor updates, and selections reuse cached draw data across unchanged chunks and still cameras. / 批量建拆合并线路更新，大选区复用未变化区块与停稳视图绘制数据。
+[*]Eligible simulation branches update in parallel without altering 12 Hz circuit results; blocked space belts keep received shapes. / 满足条件的模拟支路并行更新且电路逐 tick 等价；太空传送带堵塞保留已收货物。
+[*]Faster saves, clean exit after pending disk writes, and workaround for the Windows Unity quit crash. / 加快保存、退出等待写盘并避开当前 Windows 版 Unity 退出崩溃。
 [/list]
 
 [h2]Install / 安装[/h2]
-Subscribe to this item and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3720742050]HarmonyX[/url], including its required items, then start the game. Tested on Shapez 2 1.2.0-rc3.
-订阅本模组、HarmonyX 及其所需前置，再启动游戏。
+Subscribe to this mod, [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3720742050]HarmonyX[/url], and its required items, then enable them and launch the game.
+订阅本模组、[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3720742050]HarmonyX[/url] 及其所需前置，在游戏内启用后启动即可。
 
-[url=https://github.com/MengLeiFudge/MLJ_Shapez_Mods/blob/master/shapez2/Shapez2Performance/README.md#%E5%AE%9E%E6%B5%8B]Full benchmark notes and usage / 完整实测和使用说明[/url]
+[url=https://github.com/MengLeiFudge/MLJ_Shapez_Mods/blob/master/shapez2/Shapez2Performance/README.md#%E5%AE%9E%E6%B5%8B]Full benchmark table & diagnostics / 完整实测与排障说明[/url]

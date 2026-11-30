@@ -81,7 +81,7 @@ async function thunderstore(command, args) {
 namespace = "${team}"
 name = "${name}"
 versionNumber = "${version}"
-description = "Shorter waits for saves, large blueprints, and bulk edits. Measured on Shapez 2 1.2.0-rc3: placement for a 439,539-building blueprint went from 142s to about 11s."
+description = "For Shapez 2 1.2.0-rc3. Faster save loading, large blueprints, bulk edits, and factory simulation. Keeps the original 12 Hz circuit timing."
 websiteUrl = "https://github.com/MengLeiFudge/MLJ_Shapez_Mods"
 containsNsfwContent = false
 

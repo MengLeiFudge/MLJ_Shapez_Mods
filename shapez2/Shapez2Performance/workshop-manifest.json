@@ -1,6 +1,6 @@
 {
   "Title": "Shapez 2 Performance",
-  "Description": "Reduces waits when loading and saving, moving large blueprints, and building or removing networks. On Shapez 2 1.2.0-rc3, placing a 439,539-building blueprint went from 142 s to about 11 s. Removing 8,748 wires went from 65 s to about 95 ms. Subscribe to HarmonyX and its required items before starting the game.",
+  "Description": "For Shapez 2 1.2.0-rc3. Shorter waits for saves, large blueprints and bulk edits, plus smoother selection and simulation in large factories. Keeps the original 12 Hz circuit timing. Requires HarmonyX and its dependencies.",
   "Author": "MengLei",
   "GameVersionSupportRange": "=1.2.0",
   "AffectsSaveGames": false,

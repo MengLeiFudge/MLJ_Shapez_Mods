@@ -1,0 +1,111 @@
+# Shapez 2 Performance 排障与开发
+
+安装方式和实测结果见[玩家说明](README.md)。这里收录手动构建、日志、对照采样和优化回退参数。
+
+## 构建和安装
+
+手动构建需要 .NET SDK 和游戏的 `Managed` 目录。在仓库根目录运行，按实际安装位置替换路径。
+
+```powershell
+$env:Shapez2ManagedDir = 'D:/Steam/steamapps/common/shapez 2/shapez 2_Data/Managed'
+dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
+```
+
+将 `shapez2/Shapez2Performance/bin/Release/netstandard2.1/Shapez2Performance.dll` 放入启用了 BepInEx 5 的 r2modman 配置的 `BepInEx/plugins/`，并从该配置启动游戏。使用手动构建时，移出同一配置里的其他版本。
+
+## 读日志
+
+日常启动默认关闭分段计时。手动排查时加 `--mlj-perf-profile`，现有的 `--mlj-perf-save=...` 对照采样也会自动开启。只测操作完成时间、不接入分段测点时，加 `--mlj-perf-no-profile`。
+
+在 r2modman 配置的 `BepInEx/LogOutput.log` 搜索 `Shapez 2 Performance` 和 `[perf`。`InitWorld` 记录世界恢复，`SaveCurrent` 和 `WriteSaveArchive` 分别记录保存与 ZIP 写入，`Tick` 记录游戏更新中的预览、地图绘制和编辑。排查卡顿时看 `单次最大`。`总计` 含子阶段，`自身` 扣除了已记录的直接子阶段。
+
+排查退出到桌面时，可加 `--mlj-perf-exit-timing` 只记录退出阶段。`QuitCallback` 记录游戏的退出回调，`DisposeSession` 记录会话清理，`AnalyticsQuit` 记录统计 SDK 的收尾等待。`[exit timing]` 带有 UTC 时间戳。对照时，每次只切换一个参数。
+
+| 参数 | 作用 |
+| --- | --- |
+| `--mlj-perf-original-exit-gc` | 保留会话清理末尾的强制回收，`DisposeSessionGc` 记录耗时 |
+| `--mlj-perf-original-exit-unpatch` | 退出进程时仍逐个移除 Harmony 补丁 |
+| `--mlj-perf-original-exit-uia` | 恢复 Unity 自己的 Windows 辅助功能清理，受影响的 Unity 构建可能在退出时崩溃 |
+| `--mlj-perf-original-exit-analytics` | 保留 GameAnalytics 主线程固定等待 1.5 秒的行为 |
+
+安装后若找不到预期的测点，记录启动时输出的游戏版本、程序集 MVID，以及 `跳过` 或 `接入失败` 的消息。原版渲染初始化的耗时在 `Player.log` 的 `Init_7_Rendering`。
+
+## 对照采样
+
+把 `--mlj-perf-save="D:\样本\存档副本.spz2"` 加到游戏启动参数。采样器为副本分配新会话，记录到首次游戏更新的时间。比较时保持游戏版本、模组清单和相机条件一致。
+
+| 想测什么 | 追加参数 |
+| --- | --- |
+| 手动保存、落盘、退出和重读 | `--mlj-perf-save-check`。只指定一个存档副本。退出后可按日志中的会话 ID 找到快照 |
+| 持续运行的帧率和模拟速度 | `--mlj-perf-runtime-benchmark`、`--mlj-perf-no-profile`。用一个存档副本，保持游戏窗口和存档镜头不动。游戏以 1 倍速预热 10 秒，再采样 30 秒。在日志搜索 `[runtime benchmark]` |
+| 细分持续运行耗时 | 在上一行的参数上再加 `--mlj-perf-runtime-details`。搜索 `[runtime details]`，查看世界图和预测图的准备、任务分发及等待，以及地图裁剪和各渲染层。工作线程合计会叠加并行时间，模拟渲染器耗时已计入所属地图层 |
+| 打开蓝图库并点选 | `--mlj-perf-blueprint-library="目录/样本.spz2bp"`。相对蓝图库根目录，样本小于 256 KiB |
+| 平台蓝图预览、放置和撤销 | `--mlj-perf-blueprint="D:\样本\平台蓝图.spz2bp"`。只指定一个沙盒副本，确保 `(80, 80, 0)` 附近有空地 |
+| Ctrl+V 到首个可用预览 | 在平台蓝图采样中加 `--mlj-perf-clipboard-preview` |
+| 重做、主动拆除及分段计时 | 在平台蓝图采样中加 `--mlj-perf-verify-blueprint-edits` 和 `--mlj-perf-edit-details` |
+
+<details>
+<summary>近景、连接与重复采样</summary>
+
+- `--mlj-perf-stay` 让读档采样结束后停留在最后一个存档。平台蓝图采样会将拆除结果保存到新会话并重读。
+- `--mlj-perf-preview-only` 只测近景，可传入多份平台蓝图。再加 `--mlj-perf-preview-details` 核对小蓝图移动时保留建筑，以及大蓝图停稳时显示建筑、移动后收起建筑。用 `--mlj-perf-check-platform-warning` 核对超层建筑对平台预览颜色的影响。
+- `--mlj-perf-async-blueprint-preview` 用至少 256 KiB 的样本测从蓝图库点选到预览。
+- `--mlj-perf-check-conveyor-delete` 核对跨平台传送带及撤销时的货物。`--mlj-perf-check-signal-delete` 核对断线、整拆和撤销。它与 `--mlj-perf-verify-blueprint-edits` 一起使用时，可测单平台纯十字电线样本的「选中相连建筑」。
+- `--mlj-perf-check-blueprint-codec` 核对平台蓝图与纯建筑蓝图的导出、重读，以及原版序列化器生成的 JSON 能否直接解析。
+- `--mlj-perf-check-bulk-building-delete` 测保留平台的建筑拆除与撤销。加 `--mlj-perf-check-partial-building-delete` 可核对保留建筑的顺序，并检查选区只移除已拆建筑。
+- `--mlj-perf-check-platform-delete` 配合 `--mlj-perf-verify-blueprint-edits` 核对整平台拆除后的选区和蓝图积分退款。
+- `[blueprint benchmark gc]` 记录各操作前后的回收次数和托管内存。`--mlj-perf-benchmark-collect` 在编辑计时前主动回收，单独记录回收耗时。`--mlj-perf-platform-batch=16`、`64` 或 `128` 可对照大蓝图的合批上限。
+- 手动对照时按网络结构挑样本，分别测大型连通网、许多小网、跨平台连接和局部拆除。纯建筑和平台蓝图也分别测。控制台命令 `debug.performance-chart` 可切换原版性能图。
+
+</details>
+
+## 优化选项
+
+排查卡顿时，在两次启动之间只切换所查功能的参数。
+
+| 恢复原版的部分 | 游戏启动参数 |
+| --- | --- |
+| 读档与预测批次、模拟图排序 | `--mlj-perf-original-load-batches`、`--mlj-perf-original-graph` |
+| 模拟簇排序时的临时集合归还与单节点快路径 | `--mlj-perf-original-graph-scratch-disposal`、`--mlj-perf-original-graph-single-node` |
+| 模拟簇使用原版哈希集合遍历 | `--mlj-perf-original-graph-traversal` |
+| 预测地图逐建筑、逐平台重建占地索引 | `--mlj-perf-original-prediction-layout-copy` |
+| 大型世界模拟簇的并行更新 | `--mlj-perf-original-mega-cluster-parallel` |
+| 大簇从节点逐个读取更新对象 | `--mlj-perf-original-mega-node-loop` |
+| 大簇保留原先的串行主干与一次并行更新 | `--mlj-perf-original-mega-main-stages` |
+| 大范围框选的命中计算与区块缓存 | `--mlj-perf-original-building-selection-area` |
+| 大型建筑选区与纯建筑蓝图的分桶绘制 | `--mlj-perf-original-building-selection-draw` |
+| 局部建拆后整张重建框选缓存 | `--mlj-perf-original-building-selection-invalidation` |
+| 已确认选区每帧重新整理模型与方向提示占地 | `--mlj-perf-original-confirmed-selection-draw` |
+| 蓝图库、剪贴板导入、平台预览 | `--mlj-perf-original-blueprint-library`、`--mlj-perf-original-clipboard-paste`、`--mlj-perf-original-platform-preview` |
+| 存档 ZIP 压缩、解压和缓冲 | `--mlj-perf-original-save-compression`、`--mlj-perf-original-save-archive-buffers` |
+| 保存状态数据块的长度回填 | `--mlj-perf-original-save-blob-writing` |
+| 平台建筑合批、拆除及渲染缓存 | `--mlj-perf-original-platform-batches`、`--mlj-perf-original-blueprint-removal`、`--mlj-perf-original-platform-render-cache` |
+| 平台放置和拆除的撤销数据、整拆时的选区 | `--mlj-perf-original-platform-action-overhead` |
+| 独立批量建筑创建与撤销列表、建筑状态恢复 | `--mlj-perf-original-bulk-building-placement`、`--mlj-perf-original-bulk-building-restore` |
+| 传送带批量建造和整条拆除 | `--mlj-perf-original-conveyor-placement`、`--mlj-perf-original-conveyor-removal` |
+| 密集区块的模拟和预测渲染、建筑动画注销 | `--mlj-perf-original-render-removal` |
+| 信号线路更新、放置、拆除、选中相连建筑 | `--mlj-perf-original-signal-building-changes`、`--mlj-perf-original-signal-network-placement`、`--mlj-perf-original-signal-network-removal`、`--mlj-perf-original-signal-network-tiles` |
+
+`--mlj-perf-original-mega-cluster-plan` 保留并行更新，切回此前的模拟类型白名单和分块上限。
+
+<details>
+<summary>细分对照开关</summary>
+
+| 恢复原版的部分 | 游戏启动参数 |
+| --- | --- |
+| 蓝图编码与解码、建筑定义占地检查 | `--mlj-perf-original-blueprint-codec`、`--mlj-perf-original-blueprint-building-checks` |
+| 平台裁剪、区块建筑索引 | `--mlj-perf-original-island-culling-index`、`--mlj-perf-original-island-building-list` |
+| 放置检查、动画、撤销数据与计数通知 | `--mlj-perf-original-building-edit-overhead`、`--mlj-perf-original-building-count-notifications` |
+| 建筑事件和编辑时的建筑模型查找 | `--mlj-perf-original-map-building-models` |
+| 信号和管网端口、管网与传送带占地 | `--mlj-perf-original-signal-connector-index`、`--mlj-perf-original-fluid-connector-index`、`--mlj-perf-original-network-occupancy` |
+| 管网合批与单端口模拟 | `--mlj-perf-original-fluid-networks`、`--mlj-perf-original-fluid-tick-allocation` |
+| 模拟分簇、模拟更新的簇快照 | `--mlj-perf-original-platform-cluster-split`、`--mlj-perf-original-cluster-update-snapshots` |
+| 太空传送带堵塞处理 | `--mlj-perf-original-fast-belt-cargo` |
+| 信号网络更新末尾的空循环、完整视锥检测 | `--mlj-perf-original-signal-tick-loop`、`--mlj-perf-original-frustum-bounds` |
+| 合流器的物品流动预测 | `--mlj-perf-original-merger-predictions` |
+| 模拟节点断开时的空闲端口登记 | `--mlj-perf-original-free-connector-registration` |
+| 信号和管网的建筑通知筛选 | `--mlj-perf-original-network-building-observers` |
+
+</details>
+
+细分对照还可加 `--mlj-perf-no-clipboard-cache`、`--mlj-perf-original-building-restore`、`--mlj-perf-original-restore-building-models` 或 `--mlj-perf-original-platform-layout-delete`。`--mlj-perf-light-preview` 会在预览至少 10,000 座建筑的平台蓝图时暂停物品流动预测。

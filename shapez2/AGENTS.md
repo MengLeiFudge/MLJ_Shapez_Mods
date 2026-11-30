@@ -62,7 +62,7 @@ shapez2/
 | Thunderstore 包 | `node shapez2/publish.mjs pack-thunderstore --team <团队名>` |
 | 本地构建、打包并发 QQ 群 | `node shapez2/publish.mjs deliver-qq` |
 | 发布 | [Thunderstore](README.md#发布到-thunderstore)、[Steam 创意工坊](README.md#发布到-steam-创意工坊) |
-| 安装和启动 | [插件构建和安装](Shapez2Performance/README.md#构建和安装) |
+| 安装和启动 | [插件安装](Shapez2Performance/README.md#安装)、[手动构建](Shapez2Performance/DIAGNOSTICS.md#构建和安装) |
 
 ## 注意
 
