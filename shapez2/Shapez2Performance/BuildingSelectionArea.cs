@@ -10,6 +10,8 @@ namespace Shapez2Performance;
 internal static class BuildingSelectionArea
 {
     internal const string DisableArgument = "--mlj-perf-original-building-selection-area";
+    internal const string OriginalInvalidationArgument = "--mlj-perf-original-building-selection-invalidation";
+    private static bool _trackEdits;
     private static readonly ConditionalWeakTable<MapModel, AreaCache> Areas = new();
     private static Func<HUDPart, Player> _player = null!;
     private static AccessTools.FieldRef<HUDBuildingMassSelection, IInteractionMode> _interaction = null!;
@@ -27,6 +29,19 @@ internal static class BuildingSelectionArea
         _version = AccessTools.FieldRefAccess<Dictionary<BuildingId, BuildingInstance>, int>("_version");
         harmony.Patch(AccessTools.DeclaredMethod(type, "ComputeEntriesInArea", new[] { typeof(GlobalTileCoordinate), typeof(GlobalTileCoordinate), typeof(HashSet<BuildingModel>) }),
             prefix: new HarmonyMethod(typeof(BuildingSelectionArea), nameof(Compute)));
+        _trackEdits = Array.IndexOf(Environment.GetCommandLineArgs(), OriginalInvalidationArgument) < 0;
+        if (_trackEdits)
+            harmony.Patch(AccessTools.DeclaredMethod(typeof(MapModel), nameof(MapModel.Dispose)),
+                prefix: new HarmonyMethod(typeof(BuildingSelectionArea), nameof(DisposeArea)));
+    }
+
+    private static void DisposeArea(MapModel __instance)
+    {
+        if (Areas.TryGetValue(__instance, out var cache))
+        {
+            cache.Unsubscribe();
+            Areas.Remove(__instance);
+        }
     }
 
     private static bool Compute(HUDBuildingMassSelection __instance, GlobalTileCoordinate __0, GlobalTileCoordinate __1, HashSet<BuildingModel> __2)
@@ -114,17 +129,52 @@ internal static class BuildingSelectionArea
     private sealed class AreaCache
     {
         private readonly MapModel _model;
+        private const int MaximumTrackedEdits = 256;
+        private readonly List<(BuildingInstance Building, bool Added)> _edits = new();
+        private bool _tooManyEdits;
         private readonly Dictionary<GlobalChunkCoordinate, ChunkEntries> _chunks = new();
         private readonly Dictionary<(IBuildingDefinition, IslandDefinitionId), bool> _selectable = new();
         private readonly HashSet<IBuildingDefinition> _definitions = new();
         private Dictionary<GlobalChunkCoordinate, List<GlobalTileCoordinate>>? _crossings;
-        private readonly HashSet<GlobalChunkCoordinate> _outgoing = new();
+        private readonly Dictionary<GlobalChunkCoordinate, int> _outgoing = new();
         private Dictionary<BuildingId, BuildingInstance> _buildings = null!;
         private IInteractionMode _interaction = null!;
         private Player _player = null!;
         private int? _version;
 
-        internal AreaCache(MapModel model) => _model = model;
+        internal AreaCache(MapModel model)
+        {
+            _model = model;
+            if (_trackEdits)
+            {
+                var map = _map(model);
+                map.OnBuildingAdded.Register(OnAdded);
+                map.OnBeforeBuildingRemoved.Register(OnRemoving);
+            }
+        }
+
+        internal void Unsubscribe()
+        {
+            var map = _map(_model);
+            map.OnBuildingAdded.Unregister(OnAdded);
+            map.OnBeforeBuildingRemoved.Unregister(OnRemoving);
+        }
+
+        private void OnAdded(BuildingId id, BuildingInstance building) => Track(building, added: true);
+        private void OnRemoving(BuildingId id, BuildingInstance building) => Track(building, added: false);
+
+        private void Track(BuildingInstance building, bool added)
+        {
+            if (!_version.HasValue || _tooManyEdits)
+                return;
+            if (_edits.Count == MaximumTrackedEdits)
+            {
+                _edits.Clear();
+                _tooManyEdits = true;
+                return;
+            }
+            _edits.Add((building, added));
+        }
 
         private readonly List<BuildingSelectionRendering.AreaSlice> _slices = new();
         private HashSet<BuildingModel>? _publishedSelection;
@@ -149,9 +199,16 @@ internal static class BuildingSelectionArea
         {
             if (_version != version || !ReferenceEquals(_buildings, buildings))
             {
-                _crossings = null;
-                _outgoing.Clear();
-                _chunks.Clear();
+                bool tracked = _version.HasValue && ReferenceEquals(_buildings, buildings) && !_tooManyEdits &&
+                    unchecked(version - _version.Value) == _edits.Count && _edits.Count != 0;
+                if (!tracked || !ApplyEdits())
+                {
+                    _crossings = null;
+                    _outgoing.Clear();
+                    _chunks.Clear();
+                }
+                _tooManyEdits = false;
+                _edits.Clear();
             }
             if (!ReferenceEquals(_interaction, interaction) || !ReferenceEquals(_player, player))
             {
@@ -225,7 +282,7 @@ internal static class BuildingSelectionArea
         internal bool HasOutgoing(GlobalChunkCoordinate chunk)
         {
             _crossings ??= FindCrossings();
-            return _outgoing.Contains(chunk);
+            return _outgoing.ContainsKey(chunk);
         }
 
         internal IBuildingDefinition[] GetDefinitions()
@@ -249,28 +306,61 @@ internal static class BuildingSelectionArea
             return selectable;
         }
 
+        private bool ApplyEdits()
+        {
+            foreach (var (building, added) in _edits)
+            {
+                _chunks.Remove(building.Transform.Position.ToChunkCoordinate());
+                if (_crossings != null && !UpdateCrossings(_crossings, building, added, invalidate: true))
+                    return false;
+            }
+            return true;
+        }
+
         private Dictionary<GlobalChunkCoordinate, List<GlobalTileCoordinate>> FindCrossings()
         {
             var crossings = new Dictionary<GlobalChunkCoordinate, List<GlobalTileCoordinate>>();
             foreach (var building in _buildings.Values)
+                UpdateCrossings(crossings, building, added: true, invalidate: false);
+            return crossings;
+        }
+
+        private bool UpdateCrossings(Dictionary<GlobalChunkCoordinate, List<GlobalTileCoordinate>> crossings,
+            BuildingInstance building, bool added, bool invalidate)
+        {
+            var offsets = building.Definition.CustomData.Get<IBuildingConnectorData>().Tiles;
+            if (offsets.Length == 1 && offsets[0].Equals(default(TileVector)))
+                return true;
+            var anchor = building.Transform.Position.ToChunkCoordinate();
+            foreach (var offset in offsets)
             {
-                var offsets = building.Definition.CustomData.Get<IBuildingConnectorData>().Tiles;
-                if (offsets.Length == 1 && offsets[0].Equals(default(TileVector)))
+                var tile = offset.ToGlobal(in building.Transform);
+                var chunk = tile.ToChunkCoordinate();
+                if (chunk.Equals(anchor))
                     continue;
-                var anchor = building.Transform.Position.ToChunkCoordinate();
-                foreach (var offset in offsets)
+                if (invalidate)
+                    _chunks.Remove(chunk);
+                _outgoing.TryGetValue(anchor, out int count);
+                if (added)
                 {
-                    var tile = offset.ToGlobal(in building.Transform);
-                    var chunk = tile.ToChunkCoordinate();
-                    if (chunk.Equals(anchor))
-                        continue;
-                    _outgoing.Add(anchor);
                     if (!crossings.TryGetValue(chunk, out var tiles))
                         crossings.Add(chunk, tiles = new());
                     tiles.Add(tile);
+                    _outgoing[anchor] = count + 1;
+                }
+                else
+                {
+                    if (count == 0 || !crossings.TryGetValue(chunk, out var tiles) || !tiles.Remove(tile))
+                        return false;
+                    if (tiles.Count == 0)
+                        crossings.Remove(chunk);
+                    if (count == 1)
+                        _outgoing.Remove(anchor);
+                    else
+                        _outgoing[anchor] = count - 1;
                 }
             }
-            return crossings;
+            return true;
         }
     }
 

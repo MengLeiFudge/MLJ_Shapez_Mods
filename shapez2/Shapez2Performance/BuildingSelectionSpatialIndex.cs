@@ -102,6 +102,8 @@ internal static partial class BuildingSelectionRendering
             _version = version;
         }
 
+        internal int VisibilityRevision { get; private set; }
+
         internal void PrepareVisible(VisibleRegion region, bool indicators)
         {
             if (_region != null && _showIndicators == indicators && SamePlanes(_region.Planes, region.Planes) &&
@@ -128,6 +130,7 @@ internal static partial class BuildingSelectionRendering
             }
             _region = region;
             _showIndicators = indicators;
+            VisibilityRevision++;
         }
 
         private static bool SamePlanes(Plane[] a, Plane[] b)

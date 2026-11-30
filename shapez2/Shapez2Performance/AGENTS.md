@@ -15,7 +15,7 @@
 | 蓝图编码 | `BlueprintCodec.cs`、`BlueprintEntryJson.cs` | 流式 GZip、原版类型包装、旧版内嵌图标与通用 JSON 回退 |
 | 存档编码 | `SaveSerialization.cs`、`SaveCompression.cs`、`SaveArchiveBuffers.cs` | 状态数据块长度回填、ZIP 压缩与分段缓冲 |
 | 平台预览与停稳细节 | `PlatformFootprintPreview.cs`、`PlatformDetailPreview.cs`、`PlatformPreviewResearch.cs` | 占地、绘制细节、科技可用性缓存 |
-| 大型建筑选区与纯建筑蓝图绘制 | `BuildingSelectionArea.cs`、`BuildingSelectionRendering.cs`、`BuildingSelectionSpatialIndex.cs` | 区块命中缓存、分桶绘制与边缘接口帽 |
+| 大型建筑选区与纯建筑蓝图绘制 | `BuildingSelectionArea.cs`、`BuildingSelectionRendering.cs`、`BuildingSelectionSpatialIndex.cs`、`ConfirmedBuildingSelection.cs` | 区块命中、分桶绘制与已确认选区缓存 |
 | 编辑、读档与预测合批 | `PlatformBuildingBatches.cs`、`WorldLoadBatches.cs` | 模拟图批次提交和状态恢复 |
 | 预测地图初始化 | `PredictionLayoutCopy.cs` | 从仅追加的原版底图复制占地字典，保留地图实例与枚举顺序 |
 | 模拟簇排序 | `ClearTraversalSet.cs`、`ClusterTraversal.cs` | 临时集合归还、无连接单节点快路径与数组遍历 |
@@ -49,8 +49,8 @@
 - 平台动作负责撤销记录与建筑状态恢复。建筑子动作保留放置权限检查，渲染失效和计数通知共享外层批次。
 - 独立建筑动作使用游戏分配或载荷指定的建筑 ID 生成撤销条目。状态恢复先按原序提交待建传送带，空状态仅在目标建筑也没有状态时省略反序列化。
 - 裁剪列表和地图区块在批量拆除后保留幸存对象的原始顺序。
-- 建筑框选缓存随地图建筑字典版本失效。按原版保留完整区块的建筑顺序，以及边界和锁层区块的首次占格命中顺序。
-- 建筑选区和纯建筑蓝图按集合版本刷新绘制索引。可见模型与指示器按原集合顺序提交，接口帽遮挡仍检查镜头外的占格。
+- 建筑框选通过地图增删事件失效锚点与跨块占格。事件数与字典版本对不上或编辑批量过大时重建。完整区块用建筑顺序，边界和锁层区块用首次占格命中顺序。
+- 建筑选区和纯建筑蓝图按集合版本刷新绘制索引。已确认选区复用可见模型、占地及原版箭头集合顺序，箭头仍由原版实时绘制。接口帽遮挡继续检查镜头外的占格。
 - 批量拆除的空闲端口按原顺序回填。在模拟图读端口索引前刷新，节点被拆除时撤销待登记项。
 - 性能优化须保持原版电路时序。调度变更应逐信号 tick 对照原版，核对信号读取、输出和缓冲状态；拆建优化还须保留幸存电路的断开、重接与撤销行为。
 - 大簇可将相互独立的主干分支放到额外阶段。跨簇缓冲端、全局节点和先于它们运行的主干信号前驱留在原阶段。阶段之间仅允许单向信号，全部已启动任务汇合后才提交簇时钟。

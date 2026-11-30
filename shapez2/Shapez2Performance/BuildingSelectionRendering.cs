@@ -49,11 +49,17 @@ internal static partial class BuildingSelectionRendering
         harmony.Patch(AccessTools.DeclaredMethod(renderer, nameof(SmartBuildingBlueprintRenderer.Draw)), prefix: new HarmonyMethod(patches, nameof(DrawBlueprint)));
         harmony.Patch(AccessTools.DeclaredMethod(selection, "Draw_ExistingSelection"), prefix: new HarmonyMethod(patches, nameof(DrawExisting)));
         harmony.Patch(AccessTools.DeclaredMethod(selection, "Draw_PendingSelection"), prefix: new HarmonyMethod(patches, nameof(DrawPending)));
+        if (Array.IndexOf(Environment.GetCommandLineArgs(), OriginalConfirmedDrawArgument) < 0)
+            InstallConfirmedDraw(harmony);
     }
 
-    private static bool DrawExisting(FrameDrawOptions __0, IReadOnlyCollection<BuildingModel> __1,
-        BuildingPlacementIndicatorDrawer ___BuildingPlacementIndicatorDrawer) =>
-        DrawSelection(__0, __1, PlacementAllowability.ValidPlacement, ___BuildingPlacementIndicatorDrawer);
+    private static bool DrawExisting(HUDBuildingMassSelection __instance, FrameDrawOptions __0, IReadOnlyCollection<BuildingModel> __1,
+        BuildingPlacementIndicatorDrawer ___BuildingPlacementIndicatorDrawer)
+    {
+        if (TryDrawConfirmed(__instance, __0, __1, ___BuildingPlacementIndicatorDrawer))
+            return false;
+        return DrawSelection(__0, __1, PlacementAllowability.ValidPlacement, ___BuildingPlacementIndicatorDrawer);
+    }
 
     private static bool DrawPending(FrameDrawOptions __0, IReadOnlyCollection<BuildingModel> __1, HUDMassSelectionSelectionType __2,
         BuildingPlacementIndicatorDrawer ___BuildingPlacementIndicatorDrawer) =>
