@@ -1,6 +1,6 @@
 {
   "Title": "Shapez 2 Performance",
-  "Description": "For Shapez 2 1.2.0-rc3. Shorter waits for saves, large blueprints and bulk edits, plus smoother selection and simulation in large factories. Keeps the original 12 Hz circuit timing. Requires HarmonyX and its dependencies.",
+  "Description": "For Shapez 2 1.2.0-rc3. Speeds up saves, blueprints, large factories and asteroid maps. Fixes item loss, fluid jumps, miner output and shutdown. Requires HarmonyX.",
   "Author": "MengLei",
   "GameVersionSupportRange": "=1.2.0",
   "AffectsSaveGames": false,

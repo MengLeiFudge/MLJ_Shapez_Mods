@@ -11,6 +11,8 @@ namespace Shapez2Performance;
 
 internal static class TrainBlueprintConfiguration
 {
+    internal const string DisableArgument = "--mlj-perf-original-train-blueprint-configuration";
+
     internal static void Install(Harmony harmony)
     {
         Type processor = typeof(IslandBlueprintProcessor);

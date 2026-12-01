@@ -29,10 +29,10 @@ shapez2/
 | 符号 | 类型 | 位置 | 引用 | 作用 |
 | --- | --- | --- | --- | --- |
 | `PerformanceRuntime` | 生命周期 | `Shapez2Performance/PerformancePlugin.cs` | `PerformancePlugin`、`WorkshopMod` | 安装补丁，推进主线程工作并释放资源 |
-| `TimingProbe` | 计时类 | `Shapez2Performance/TimingProbe.cs` | `PerformanceRuntime.Start` | 记录阶段耗时 |
-| `LoadBenchmark` | 采样类 | `Shapez2Performance/LoadBenchmark.cs` | `PerformanceRuntime.Start` | 驱动读档和蓝图对照流程 |
-| `PlatformFootprintPreview` | 补丁类 | `Shapez2Performance/PlatformFootprintPreview.cs` | `PerformanceRuntime.Start`、`PlatformDetailPreview` | 管理占地预览与确认边界 |
-| `BlueprintSelectionLoad` | 调度类 | `Shapez2Performance/BlueprintSelectionLoad.cs` | `OnDemandBlueprintLibrary`、`PerformanceRuntime.Update` | 接回后台解析完成的蓝图 |
+| `TimingProbe` | 计时类 | `Shapez2Performance/Diagnostics/TimingProbe.cs` | `PerformanceRuntime.Start` | 记录阶段耗时 |
+| `LoadBenchmark` | 采样类 | `Shapez2Performance/Diagnostics/LoadBenchmark.cs` | `PerformanceRuntime.Start` | 驱动读档和蓝图对照流程 |
+| `PlatformFootprintPreview` | 补丁类 | `Shapez2Performance/Optimizations/Blueprints/PlatformFootprintPreview.cs` | `PerformanceRuntime.InstallOptimizations`、`PlatformDetailPreview` | 管理占地预览与确认边界 |
+| `BlueprintSelectionLoad` | 调度类 | `Shapez2Performance/Optimizations/Blueprints/BlueprintSelectionLoad.cs` | `OnDemandBlueprintLibrary`、`PerformanceRuntime.Update` | 接回后台解析完成的蓝图 |
 | `thunderstore`、`workshop` | 函数 | `publish.mjs` | 同文件命令分发 | 处理两个渠道的产物格式 |
 
 ## 约定
@@ -50,7 +50,7 @@ shapez2/
 ## 独特风格
 
 - 游戏程序集通过 `Shapez2ManagedDir` 作为编译引用，插件包只带需要安装的插件及说明等发行文件。
-- 优化开关集中在 `PerformanceRuntime.Start`。两个渠道的发布清单和 BepInEx 插件版本统一取 `Shapez2Performance/Shapez2Performance.csproj` 的 `Version`。
+- `PerformanceRuntime.Start` 分别调用 `InstallOptimizations` 与 `InstallBugFixes` 注册优化和修复。两个渠道的发布清单和 BepInEx 插件版本统一取 `Shapez2Performance/Shapez2Performance.csproj` 的 `Version`。
 
 ## 命令
 

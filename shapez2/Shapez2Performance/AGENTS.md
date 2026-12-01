@@ -6,31 +6,17 @@
 
 | 任务 | 位置 | 说明 |
 | --- | --- | --- |
-| 补丁目标、开关和适配版本 | `PerformancePlugin.cs` 的 `Targets`、`PerformanceRuntime.Start` | 测点按声明类型、方法名与参数个数唯一匹配 |
-| 加载与卸载 | `PerformanceEntrypoints.cs` | 分别接 BepInEx 和游戏 `IMod` 生命周期 |
-| 游戏程序集引用与编译 | `Shapez2Performance.csproj`、[Workshop 构建](../README.md#发布到-steam-创意工坊) | 两套构建分别引用各渠道的 HarmonyX |
-| 读档和对照采样 | `LoadBenchmark.cs`、`BlueprintBenchmark.cs`、`RuntimeBenchmark.cs` | 会话调度、蓝图操作和持续运行计时 |
-| 蓝图库打开与快捷栏 | `OnDemandBlueprintLibrary.cs` | 延迟列目录，按需读取条目或展开绑定路径 |
-| 蓝图文件与后台点选 | `LibraryBlueprintFile.cs`、`BlueprintSelectionLoad.cs`、`PlatformBlueprintWriter.cs` | 列表图标、解析候选、生成游戏对象 |
-| 蓝图编码 | `BlueprintCodec.cs`、`BlueprintEntryJson.cs` | 流式 GZip、原版类型包装、旧版内嵌图标与通用 JSON 回退 |
-| 存档编码 | `SaveSerialization.cs`、`SaveCompression.cs`、`SaveArchiveBuffers.cs` | 状态数据块长度回填、ZIP 压缩与分段缓冲 |
-| 平台预览与停稳细节 | `PlatformFootprintPreview.cs`、`PlatformDetailPreview.cs`、`PlatformPreviewResearch.cs` | 占地、绘制细节、科技可用性缓存 |
-| 大型建筑选区与纯建筑蓝图绘制 | `BuildingSelectionArea.cs`、`BuildingSelectionRendering.cs`、`BuildingSelectionSpatialIndex.cs`、`ConfirmedBuildingSelection.cs` | 区块命中、分桶绘制与已确认选区缓存 |
-| 编辑、读档与预测合批 | `PlatformBuildingBatches.cs`、`WorldLoadBatches.cs` | 模拟图批次提交和状态恢复 |
-| 预测地图初始化 | `PredictionLayoutCopy.cs` | 从仅追加的原版底图复制占地字典，保留地图实例与枚举顺序 |
-| 模拟簇排序 | `ClearTraversalSet.cs`、`ClusterTraversal.cs` | 临时集合归还、无连接单节点快路径与数组遍历 |
-| 地图建筑事件和按 ID 查询 | `MapBuildingModels.cs` | 用已知建筑实例构造模型，复用所在平台 |
-| 整拆与渲染缓存 | `BlueprintRemoval.cs`、`PlatformRenderInvalidation.cs`、`RenderRemovalIndex.cs` | 占用格删除、渲染失效与密集区块注销 |
-| 平台动作与批量建筑重建 | `PlatformActionOverhead.cs` | 子动作执行、撤销数据、选区与独立建筑状态恢复 |
-| 大批量建筑编辑 | `BulkMapEdits.cs`、`BuildingEditOverhead.cs`、`BuildingCountNotifications.cs`、`IslandBuildingRemoval.cs` | 动作范围、放置检查、通知与局部拆除 |
-| 纯建筑拆除预扫描 | `BuildingRemovalTargets.cs` | 一次按 ID 读取建筑，供区块列表、传送带和信号拆除共用 |
-| 裁剪和模拟调度 | `CullingIslandIndex.cs`、`PlatformClusterSplit.cs`、`ClusterUpdateSnapshots.cs` | 裁剪顺序、模拟图连通分量和区块枚举 |
-| 大型世界模拟簇并行 | `MegaClusterPlan.cs`、`MegaClusterParallel.cs` | 跨节点依赖、按原顺序缓存更新对象与阶段划分 |
-| 信号线路拆分与整网注销 | `SignalBuildingChanges.cs`、`SignalNetworkRemoval.cs` | 拆线邻接搜索与批量拆除 |
-| 信号、管网和传送带索引 | `SignalConnectorIndex.cs`、`FluidConnectorIndex.cs`、`NetworkOccupancy.cs` | 端口、收发对象和占地缓存 |
-| 模拟端口和网络建筑通知 | `FreeConnectorRegistration.cs`、`NetworkBuildingObservers.cs` | 拆除时省掉短暂端口登记，按建筑定义筛选网络观察器 |
-| 传送带建造和拆除 | `ConveyorPathPlacement.cs`、`ConveyorPathRemoval.cs` | 独立链一次建成、整路径注销及货物恢复 |
-| 原版对照开关与日志 | [排障与开发说明](DIAGNOSTICS.md#优化选项) | 默认条件、启动参数与采样操作 |
+| 补丁注册和适配版本 | [PerformancePlugin.cs](PerformancePlugin.cs) | `Start` 注册测点，`InstallOptimizations`、`InstallBugFixes` 分别安装两组补丁 |
+| 加载和卸载 | [PerformanceEntrypoints.cs](PerformanceEntrypoints.cs) | BepInEx 和游戏 `IMod` 生命周期 |
+| 游戏程序集和构建 | [Shapez2Performance.csproj](Shapez2Performance.csproj)、[Workshop 构建](../README.md#发布到-steam-创意工坊) | 两套构建分别引用各渠道的 HarmonyX |
+| 蓝图库、解析、预览 | [Optimizations/Blueprints/](Optimizations/Blueprints) | `OnDemandBlueprintLibrary`、`BlueprintEntryJson`、`PlatformFootprintPreview` |
+| 批量放置、拆除和撤销 | [Optimizations/BulkEdits/](Optimizations/BulkEdits) | `PlatformActionOverhead`、`BuildingRemovalTargets`、`PlatformBuildingBatches`，以及传送带、信号、管网和渲染索引 |
+| 世界和预测模拟 | [Optimizations/Simulation/](Optimizations/Simulation) | `MegaClusterPlan`、`MegaClusterParallel`、`ClusterTraversal`、`FluidTickAllocation`、`MergerPredictions` |
+| 大型选区、裁剪、小行星、路标 | [Optimizations/Rendering/](Optimizations/Rendering) | `BuildingSelectionArea`、`BuildingSelectionRendering`、`AsteroidMapPreview`、`AsteroidGeneration`、`AsteroidRendering`、`WaypointDrawOrder` |
+| 读档、存档和退出 | [Optimizations/SaveLoadExit/](Optimizations/SaveLoadExit) | `WorldLoadBatches`、`PredictionLayoutCopy`、`SaveSerialization`、`SaveCompression`、`SessionExitCollection` |
+| 原版 Bug 修复 | [BugFixes/](BugFixes) | `ExtractorOutputBuffer`、快带丢货、流体跳板、图标资源、可选存档条目、蓝图车站和退出 |
+| 计时和实机对照 | [Diagnostics/](Diagnostics) | `TimingProbe`、`LoadBenchmark`、`BlueprintBenchmark`、`RuntimeBenchmark` |
+| 日志和原版回退开关 | [排障与开发说明](DIAGNOSTICS.md#优化选项) | 采样操作、[Bug 修复开关](DIAGNOSTICS.md#bug-修复开关) |
 
 ## 约定
 
@@ -42,6 +28,11 @@
 - 平台预览区分占地、停稳细节和确认放置。显示警告与实际校验分别保留，确认前须有可见预览及新点击。强制覆盖保留预览阶段的接驳与替换规则。
 - 新平台建筑在恢复序列化状态前提交批次。整平台拆除应保留建筑移除通知与撤销数据。
 - 读档与预测初始化保留原有合批边界、簇拓扑与节点顺序。预测布局使用独立字典，存在增删覆盖或底图索引曾移除条目时沿用原版枚举。
+- 小行星资源保留原版随机调用顺序、`DefaultMapGenerator.Generate` 的 `while (k > 100)`、占地和预生成范围。流体装饰沿用原版每格独立种子。地图配置界面拥有预览图集，关闭或清理预览时释放。
+- 流体跳板在液包成功落地后仅把同一模拟步的余量交给下一包。等待接收空间时从重新放行的时点起算，沿用原版模拟图调度。
+- 太空管道发射器和受控全局信号发射器分别使用 `shapez2-performance-bugfix/space-fluid-port-buffers-v1.bin` 和 `shapez2-performance-bugfix/controlled-signal-inputs-v1.bin`。保留原版建筑状态数据块和版本。先完整读取可选条目，再把状态复制到地图与模拟图共用的缓冲实例。
+- 采矿机保留原版加工速度与出口车道。出口受阻时最多缓存三件，后续交接沿用接收端的接收条件。缓存随建筑清空，存档只同步原版两条车道。
+- 图形图标沿用原版材质、投影、尺寸和抗锯齿设置，生成时释放命令缓冲。路标距离相同时沿用原版 `OrderBy(...).Reverse()` 的倒序规则。
 - 簇排序按原节点位置验证索引和相连节点。遍历成功后才提交更新顺序。分裂时按旧列表顺序填充原版剩余节点集合。
 - 保存状态数据块保留原版检查点、长度编码与回调顺序。直接回填仅用于原版二进制写入器与内存流。
 - 传送带待建路径在读货物状态、查询待建格或结束批次时提交。环路与接入旧带的路径沿用原版逐段处理。

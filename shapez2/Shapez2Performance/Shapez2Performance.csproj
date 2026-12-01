@@ -3,7 +3,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <LangVersion>10.0</LangVersion>
     <Nullable>enable</Nullable>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Shapez2Workshop)' == 'true'">
@@ -19,10 +19,12 @@
     <Reference Include="Unity.Mathematics" HintPath="$(Shapez2ManagedDir)/Unity.Mathematics.dll" Private="false" />
     <Reference Include="UnityEngine" HintPath="$(Shapez2ManagedDir)/UnityEngine.dll" Private="false" />
     <Reference Include="UnityEngine.UI" HintPath="$(Shapez2ManagedDir)/UnityEngine.UI.dll" Private="false" />
+    <Reference Include="UnityEngine.UIModule" HintPath="$(Shapez2ManagedDir)/UnityEngine.UIModule.dll" Private="false" />
     <Reference Include="UnityEngine.IMGUIModule" HintPath="$(Shapez2ManagedDir)/UnityEngine.IMGUIModule.dll" Private="false" />
     <Reference Include="UnityEngine.CoreModule" HintPath="$(Shapez2ManagedDir)/UnityEngine.CoreModule.dll" Private="false" />
     <Reference Include="Unity.Core" HintPath="$(Shapez2ManagedDir)/Unity.Core.dll" Private="false" />
     <Reference Include="SPZGameAssembly" HintPath="$(Shapez2ManagedDir)/SPZGameAssembly.dll" Private="false" />
+    <Reference Include="MainMenuAssembly" HintPath="$(Shapez2ManagedDir)/MainMenuAssembly.dll" Private="false" />
     <Reference Include="Core" HintPath="$(Shapez2ManagedDir)/Core.dll" Private="false" />
     <Reference Include="Game.Core" HintPath="$(Shapez2ManagedDir)/Game.Core.dll" Private="false" />
     <Reference Include="Game.Core.Content" HintPath="$(Shapez2ManagedDir)/Game.Core.Content.dll" Private="false" />

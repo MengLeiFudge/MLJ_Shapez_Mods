@@ -1,39 +1,63 @@
-Shapez 2 Performance reduces load, save, exit, large blueprint, bulk edit, and selection stalls while boosting large-factory simulation frame rates. Keeps the original save format and matches 12 Hz circuit timing tick by tick. Supports Shapez 2 1.2.0-rc3.
-Shapez 2 Performance 全面缩短进游戏、读档、保存、退出、大蓝图、批量建拆与框选等待，并提升大工厂运行帧率。沿用原版存档格式，电路按 12 Hz 原版时序逐 tick 等价运行。适配 Shapez 2 1.2.0-rc3。
+Shapez 2 Performance speeds up saves, blueprints and large factories and fixes base-game bugs. For Shapez 2 1.2.0-rc3. Keeps stock 12 Hz circuit timing for optimizations and stock save compatibility.
+加快读档、蓝图和大工厂，修复原版 Bug。适配 Shapez 2 1.2.0-rc3。优化保留原版 12 Hz 电路时序，存档可用原版打开。
 
-[h2]Stock game vs 1.0.0 / 纯原版与 1.0.0 实测[/h2]
-Same Windows 11 PC (i7-13650HX, RTX 4060 Laptop, 96 GB RAM, 2560 × 1600), same saves, blueprints, cameras, and scripted inputs. Stock ran with only a timing observer; 1.0.0 used default settings.
-同机同存档、同蓝图、同镜头与脚本对照（Win11 / i7-13650HX / RTX 4060 Laptop / 96 GB / 2560 × 1600）。纯原版仅挂计时观察器，1.0.0 使用默认设置。
+[h2]Stock game vs mod / 纯原版与模组实测[/h2]
+Matched tests on Win11 / i7-13650HX / RTX 4060 Laptop / 96 GB / 2560×1600. Factory, blueprint and selection tests use 1.0.0. Asteroids, fluid jumps and miners use 1.0.1. Miner control uses the buffer off.
+同机同操作。旧基准采自 1.0.0，小行星、流体跳板和采矿机采自 1.0.1。采矿机对照关闭缓存。
 
 [table]
-[tr][th]Scenario / 场景[/th][th]Stock / 纯原版[/th][th]1.0.0 Mod / 模组[/th][/tr]
-[tr][td]Enter sandbox with 154 blueprints / 154 个蓝图进沙盒[/td][td]22.09 s[/td][td][b]2.97 s[/b][/td][/tr]
-[tr][td]Load 297k-building save (v215) / 29.7 万建筑读档[/td][td]66.48 s[/td][td][b]13.44 s[/b][/td][/tr]
-[tr][td]Load 333k-building save (v13) / 33.3 万建筑读档[/td][td]49.41 s[/td][td][b]17.33 s[/b][/td][/tr]
-[tr][td]Manual save / autosave main-thread stall / 手动与自动保存[/td][td]1.53 s / 0.83 s[/td][td][b]0.66 s / 0.37 s[/b][/td][/tr]
-[tr][td]Quit to desktop (v13) / 从 33.3 万建筑存档退出[/td][td]9.48 s (Unity crash / 崩溃)[/td][td][b]2.52 s (Clean exit / 正常退出)[/b][/td][/tr]
-[tr][td]333k factory close view (v13) / 33.3 万建筑工厂近景[/td][td]48.59 FPS (P95 40.02 ms)[/td][td][b]69.86 FPS (P95 17.47 ms)[/b][/td][/tr]
-[tr][td]359k factory close view (CMAM) / 35.9 万建筑工厂近景[/td][td]47.04 FPS (P95 45.64 ms)[/td][td][b]77.29 FPS (P95 15.87 ms)[/b][/td][/tr]
-[tr][td]Paste 439,539-building blueprint / 粘贴巨型蓝图到可预览[/td][td]9.89 s[/td][td][b]0.84 s[/b][/td][/tr]
-[tr][td]Drag same blueprint, max frame / 拖动同一蓝图最长一帧[/td][td]2.88 s[/td][td][b]42.81 ms[/b][/td][/tr]
-[tr][td]Place / export same blueprint / 放置与导出同一蓝图[/td][td]142.57 s / 5.21 s[/td][td][b]10.31 s / 0.54 s[/b][/td][/tr]
-[tr][td]Place / remove 8,748 cross wires / 放置与拆除 8,748 段电线[/td][td]7.80 s / 66.27 s[/td][td][b]0.30 s / 96.69 ms[/b][/td][/tr]
-[tr][td]CMAM remove buildings / undo / CMAM 只拆建筑与撤销[/td][td]10.12 s / 10.70 s[/td][td][b]4.44 s / 6.97 s[/b][/td][/tr]
-[tr][td]Hold 359k selection, close view / 近景保持 35.9 万建筑选区[/td][td]0.71 FPS (P95 1,645.76 ms)[/td][td][b]23.86 FPS (P95 48.40 ms)[/b][/td][/tr]
-[tr][td]Drag selection, 1-layer / all-layer P95 / 单层与全层拖动框选 P95[/td][td]772.13 ms / 1,815.03 ms[/td][td][b]70.41 ms / 136.87 ms[/b][/td][/tr]
+[tr][th]Scenario / 场景[/th][th]Stock / 纯原版[/th][th]Mod / 使用模组[/th][/tr]
+[tr][td]Enter sandbox with 154 blueprints / 154 个蓝图进沙盒[/td][td]22.09 s[/td][td]2.97 s[/td][/tr]
+[tr][td]Load 297k-building save (v215) / 29.7 万建筑读档[/td][td]66.48 s[/td][td]13.44 s[/td][/tr]
+[tr][td]Load 333k-building save (v13) / 33.3 万建筑读档[/td][td]49.41 s[/td][td]17.33 s[/td][/tr]
+[tr][td]Manual save / autosave main-thread stall / 手动与自动保存[/td][td]1.53 s / 0.83 s[/td][td]0.66 s / 0.37 s[/td][/tr]
+[tr][td]Quit to desktop (v13) / 从 33.3 万建筑存档退出[/td][td]9.48 s (Unity crash / 崩溃)[/td][td]2.52 s (Clean exit / 正常退出)[/td][/tr]
+[tr][td]333k factory close view (v13) / 33.3 万建筑工厂近景[/td][td]48.59 FPS (P95 40.02 ms)[/td][td]69.86 FPS (P95 17.47 ms)[/td][/tr]
+[tr][td]359k factory close view (CMAM) / 35.9 万建筑工厂近景[/td][td]47.04 FPS (P95 45.64 ms)[/td][td]77.29 FPS (P95 15.87 ms)[/td][/tr]
+[tr][td]Paste 439,539-building blueprint / 粘贴巨型蓝图到可预览[/td][td]9.89 s[/td][td]0.84 s[/td][/tr]
+[tr][td]Drag same blueprint, max frame / 拖动同一蓝图最长一帧[/td][td]2.88 s[/td][td]42.81 ms[/td][/tr]
+[tr][td]Place / export same blueprint / 放置与导出同一蓝图[/td][td]142.57 s / 5.21 s[/td][td]10.31 s / 0.54 s[/td][/tr]
+[tr][td]Place / remove 8,748 cross wires / 放置与拆除 8,748 段电线[/td][td]7.80 s / 66.27 s[/td][td]0.30 s / 96.69 ms[/td][/tr]
+[tr][td]CMAM remove buildings / undo / CMAM 只拆建筑与撤销[/td][td]10.12 s / 10.70 s[/td][td]4.44 s / 6.97 s[/td][/tr]
+[tr][td]Hold 359k selection, close view / 近景保持 35.9 万建筑选区[/td][td]0.71 FPS (P95 1,645.76 ms)[/td][td]23.86 FPS (P95 48.40 ms)[/td][/tr]
+[tr][td]Drag selection, 1-layer / all-layer P95 / 单层与全层拖动框选 P95[/td][td]772.13 ms / 1,815.03 ms[/td][td]70.41 ms / 136.87 ms[/td][/tr]
+[tr][td]Map slider drag, frame P95 (ReadPixels count/time) / 创建地图拖滑块（读回次数/累计）[/td][td]187.92 ms (1,334 / 4.01 s)[/td][td]15.37 ms (0 / 0 s)[/td][/tr]
+[tr][td]Preview at 289 superchunks, frame P95 (Canvas graphics) / 289 超区块预览（图形元素）[/td][td]58.79 ms (3,191)[/td][td]28.26 ms (878)[/td][/tr]
+[tr][td]441 superchunks pregen / shape asteroid mesh P95 / 资源预生成与形状矿簇建网[/td][td]3.385 s / 7.35 ms[/td][td]1.376 s / 0.39 ms[/td][/tr]
+[tr][td]Fluid jumps far away / 125 zoom changes / 流体跳板远景与 125 次来回缩放[/td][td]75.19 / 79.89 L/s[/td][td]87.26 / 87.96 L/s[/td][/tr]
+[tr][td]Miners after blockage, base / max rate (longest gap) / 堵带恢复基础速与满科技速（最大间隔）[/td][td]15 (2,000 ms) / 30 (1,333 ms)[/td][td]19 (1,499 ms) / 34 (991 ms)[/td][/tr]
 [/table]
 
-[h2]In game / 游戏内变化[/h2]
+Asteroids: seed 326679, both frequencies 1000%, base 4, growth 100%, max 8. All 962,307 tiles match stock. Fluid: ~15 simulated s at full input, unrestricted output. Miners: 14 s blocked, 16 s measured after release.
+小行星种子 326679，双频率 1000%、基础 4、成长 100%、最大 8。962,307 格与原版一致。流体满载约 15 模拟秒，排除出口限速。采矿机堵带 14 秒，放开后计 16 秒。
+
+[h2]Performance improvements / 性能优化[/h2]
 [list]
-[*]Blueprints load by folder on demand and parse in the background (Esc to cancel). / 蓝图库按目录按需读取，点选或粘贴后后台解析（可按 Esc 取消）。
-[*]Large platform blueprints preview footprint first, with I/O arrows near the cursor in close view and full details once settled. / 拖动大型蓝图优先显示占地与近景箭头，停稳再显示细节。
-[*]Bulk edits batch wire, pipe, and conveyor updates, and selections reuse cached draw data across unchanged chunks and still cameras. / 批量建拆合并线路更新，大选区复用未变化区块与停稳视图绘制数据。
-[*]Eligible simulation branches update in parallel without altering 12 Hz circuit results; blocked space belts keep received shapes. / 满足条件的模拟支路并行更新且电路逐 tick 等价；太空传送带堵塞保留已收货物。
-[*]Faster saves, clean exit after pending disk writes, and workaround for the Windows Unity quit crash. / 加快保存、退出等待写盘并避开当前 Windows 版 Unity 退出崩溃。
+[*]On-demand blueprint folders, streamed import/export, background parsing and encoding, cached footprints. Esc cancels parsing. / 蓝图库按目录读取，流式读写，缓存占地。后台解析可按 Esc 取消，复制可后台编码。
+[*]Large platform previews show footprints and nearby I/O arrows, then local detail when stationary. Overlap, layer and tech warnings remain. / 大平台蓝图先画占地和近处进出口箭头，停稳后画细节，保留冲突、超层和科技提示。
+[*]Batch edits for wires, pipes, belts and renderers. Index ports and tiles, cut undo costs, and catch up item predictions faster. / 合批处理线路和模拟及动画渲染，索引端口和占地，减少撤销开销，加快预测追平。
+[*]Reuse selection chunks, building and draw data. Cull platforms and buildings by view. / 复用框选区块、建筑和绘制数据，按镜头裁剪平台和建筑。
+[*]Split disconnected clusters, reuse snapshots and run eligible branches in parallel. Cut single-port fluid, signal and merger prediction costs. / 按连通分量拆簇、复用快照，符合条件的支路并行。减少单端口管网、信号网和合流器预测开销。
+[*]Batch loading and prediction setup. Fast compression and segmented state writes shorten save stalls. / 合批读档和初始化预测，快速压缩与分段写入缩短手动和自动保存停顿。
+[*]Dense asteroid previews skip pixel readback and merge UI graphics. Cache layouts and speed up meshes and drawing. / 小行星预览免像素读回并合并 Canvas 元素，缓存矿簇布局，加快建网和绘制。
+[*]Waypoint distance sort reuses memory. Zero managed allocations in steady state. / 路标按距离排序复用内存，稳态零托管分配。
 [/list]
 
+[h2]Base-game bug fixes / 原版 Bug 修复[/h2]
+[list]
+[*]Blocked space belts keep cargo. Blueprint train stations keep stock defaults. / 太空带堵塞时保留货物，蓝图车站保留原版默认配置。
+[*]Blocked miners queue up to three shapes and feed them out when clear. Mining stays at the stock quarter-belt rate, with stock belts and mergers. / 采矿机堵带时依次暂存最多 3 件图形，通畅后补位。单台仍为 1/4 满带，带与合流器沿用原版。
+[*]Fluid jumps, space senders and discard ports keep launch cadence with coarse steps. Packets draw at LOD 4. Clearing a discard port clears in-flight fluid. / 流体跳板、太空发射器和排废口在粗模拟步下保持节拍，LOD 4 可绘制液包。清空排废口会清除在途液包。
+[*]Space-pipe senders and controlled global transmitters restore buffers from optional .spz2 entries. Stock can open the saves. / 太空管道待发液包和受控信号发射器控制端状态写入可选存档条目，原版可读同一存档。 Entries / 条目：[code]shapez2-performance-bugfix/{space-fluid-port-buffers-v1.bin, controlled-signal-inputs-v1.bin}[/code]
+[*]Release the command buffer after rendering stock 256×256, 8× MSAA icons. / 释放图标命令缓冲，保留 256×256、8× MSAA。
+[*]Quit waits for saves and analytics, skips forced GC and avoids the Windows Unity exit crash (0xC0000005). / 退出等待保存和统计收尾，跳过强制回收，绕过 Windows Unity 退出崩溃（0xC0000005）。
+[/list]
+
+Asteroid counts keep the stock while (k > 100) rule so the same seed and settings produce the same resources.
+小行星数量沿用原版 while (k > 100) 频率循环，同种子和参数生成的资源布局一致。
+
 [h2]Install / 安装[/h2]
-Subscribe to this mod, [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3720742050]HarmonyX[/url], and its required items, then enable them and launch the game.
-订阅本模组、[url=https://steamcommunity.com/sharedfiles/filedetails/?id=3720742050]HarmonyX[/url] 及其所需前置，在游戏内启用后启动即可。
+Subscribe to the mod and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3720742050]HarmonyX[/url] with its dependencies. Enable both in-game and restart.
+订阅本模组、HarmonyX 及其前置，在游戏内启用后重启。
 
 [url=https://github.com/MengLeiFudge/MLJ_Shapez_Mods/blob/master/shapez2/Shapez2Performance/README.md#%E5%AE%9E%E6%B5%8B]Full benchmark table & diagnostics / 完整实测与排障说明[/url]

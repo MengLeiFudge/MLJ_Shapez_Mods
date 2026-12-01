@@ -9,6 +9,7 @@ namespace Shapez2Performance;
 
 internal static class PendingSaveOnExit
 {
+    internal const string DisableArgument = "--mlj-perf-original-pending-save-on-exit";
     private static SaveFileAccessor? _accessor;
     private static AccessTools.FieldRef<Task> _currentWrite = null!;
     private static Action<SaveFileAccessor> _finishWrite = null!;

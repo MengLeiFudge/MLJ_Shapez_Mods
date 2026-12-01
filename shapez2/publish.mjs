@@ -81,7 +81,7 @@ async function thunderstore(command, args) {
 namespace = "${team}"
 name = "${name}"
 versionNumber = "${version}"
-description = "For Shapez 2 1.2.0-rc3. Faster save loading, large blueprints, bulk edits, and factory simulation. Keeps the original 12 Hz circuit timing."
+description = "For Shapez 2 1.2.0-rc3. Faster loading, saves, blueprints, large factories and asteroid maps. Fixes item loss, fluid jumps, miner output and Windows shutdown."
 websiteUrl = "https://github.com/MengLeiFudge/MLJ_Shapez_Mods"
 containsNsfwContent = false
 

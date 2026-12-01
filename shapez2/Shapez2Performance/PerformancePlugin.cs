@@ -130,11 +130,21 @@ internal sealed class PerformanceRuntime : IDisposable
         if (profile || ExitTiming.Enabled)
             InstallTimingProbes(_harmony, args, exitOnly: !profile);
 
+        InstallOptimizations(_harmony, args, profile);
+        if (Application.version == "1.2.0-rc3")
+            InstallBugFixes(args);
+        Application.quitting += OnQuitting;
+        _benchmark = LoadBenchmark.TryStart(_harmony, Logger);
+    }
+
+    private void InstallOptimizations(Harmony harmony, string[] args, bool profile)
+    {
+
         if (args.Contains(LargeBlueprintPreview.Argument, StringComparer.Ordinal))
         {
             try
             {
-                LargeBlueprintPreview.Install(_harmony, Logger);
+                LargeBlueprintPreview.Install(harmony, Logger);
             }
             catch (Exception exception)
             {
@@ -146,7 +156,7 @@ internal sealed class PerformanceRuntime : IDisposable
         {
             try
             {
-                ClearTraversalSet.Install(_harmony, Logger);
+                ClearTraversalSet.Install(harmony, Logger);
             }
             catch (Exception exception)
             {
@@ -158,7 +168,7 @@ internal sealed class PerformanceRuntime : IDisposable
         {
             try
             {
-                OnDemandBlueprintLibrary.Install(_harmony, Logger);
+                OnDemandBlueprintLibrary.Install(harmony, Logger);
             }
             catch (Exception exception)
             {
@@ -169,7 +179,7 @@ internal sealed class PerformanceRuntime : IDisposable
         {
             try
             {
-                ParallelBlueprintParsing.Install(_harmony, Logger);
+                ParallelBlueprintParsing.Install(harmony, Logger);
             }
             catch (Exception exception)
             {
@@ -184,7 +194,7 @@ internal sealed class PerformanceRuntime : IDisposable
             {
                 try
                 {
-                    BlueprintRemoval.Install(_harmony);
+                    BlueprintRemoval.Install(harmony);
                     Logger.LogInfo("[performance] 已启用蓝图拆除优化。");
                 }
                 catch (Exception e)
@@ -207,7 +217,7 @@ internal sealed class PerformanceRuntime : IDisposable
             {
                 try
                 {
-                    PlatformRenderInvalidation.Install(_harmony);
+                    PlatformRenderInvalidation.Install(harmony);
                     Logger.LogInfo("[performance] 已启用批量编辑渲染缓存优化。");
                 }
                 catch (Exception e)
@@ -219,14 +229,11 @@ internal sealed class PerformanceRuntime : IDisposable
                 InstallPatch(SaveCompression.Install, "存档快速压缩");
             if (!args.Contains(SaveSerialization.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(SaveSerialization.Install, "存档状态数据块写入");
-            InstallPatch(PendingSaveOnExit.Install, "退出时等待已提交的保存");
-            if (!args.Contains(WindowsAccessibilityOnExit.OriginalArgument, StringComparer.Ordinal))
-                WindowsAccessibilityOnExit.Install(Logger);
             if (!args.Contains(AnalyticsExitWait.OriginalArgument, StringComparer.Ordinal))
                 InstallPatch(AnalyticsExitWait.Install, "等待 GameAnalytics 完成退出收尾");
             bool skipExitCollect = !args.Contains(SessionExitCollection.OriginalArgument, StringComparer.Ordinal);
             if (skipExitCollect || profile || ExitTiming.Enabled)
-                InstallPatch(harmony => SessionExitCollection.Install(harmony, skipExitCollect),
+                InstallPatch(patcher => SessionExitCollection.Install(patcher, skipExitCollect),
                     skipExitCollect ? "退出进程时省略会话强制回收" : "会话强制回收计时");
             if (!args.Contains(WorldLoadBatches.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(WorldLoadBatches.Install, "读档和预测模拟合批");
@@ -234,16 +241,13 @@ internal sealed class PerformanceRuntime : IDisposable
                 InstallPatch(PredictionLayoutCopy.Install, "预测地图初始复制");
             if (!args.Contains(WorldLoadBatches.RestoreModelDisableArgument, StringComparer.Ordinal))
                 InstallPatch(WorldLoadBatches.InstallRestorePlacement, "存档建筑恢复");
-            InstallPatch(TrainBlueprintConfiguration.Install, "蓝图车站默认配置修复");
-            if (!args.Contains(FastBeltCargo.DisableArgument, StringComparer.Ordinal))
-                InstallPatch(FastBeltCargo.Install, "太空传送带堵塞时保留货物");
             if (!args.Contains(PlatformFootprintPreview.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(PlatformFootprintPreview.Install, "平台占地预览");
             if (!args.Contains(ClipboardBlueprintLoad.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(ClipboardBlueprintLoad.Install, "剪贴板蓝图后台解析");
             try
             {
-                BlueprintAutoCopy.Install(_harmony, Logger);
+                BlueprintAutoCopy.Install(harmony, Logger);
             }
             catch (Exception e)
             {
@@ -275,6 +279,14 @@ internal sealed class PerformanceRuntime : IDisposable
                 InstallPatch(CullingIslandIndex.Install, "平台裁剪索引");
             if (!args.Contains(FrustumBounds.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(FrustumBounds.Install, "完整视锥检测");
+            if (!args.Contains(AsteroidMapPreview.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(AsteroidMapPreview.Install, "小行星地图预览");
+            if (!args.Contains(AsteroidGeneration.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(AsteroidGeneration.Install, "小行星矿簇生成");
+            if (!args.Contains(AsteroidRendering.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(AsteroidRendering.Install, "小行星网格和渲染");
+            if (!args.Contains(WaypointDrawOrder.DisableArgument, StringComparer.Ordinal))
+                InstallPatch(WaypointDrawOrder.Install, "路标按距离排序复用缓冲");
             if (!args.Contains(BuildingSelectionRendering.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(BuildingSelectionRendering.Install, "大型建筑选区与蓝图绘制");
             if (!args.Contains(BuildingSelectionArea.DisableArgument, StringComparer.Ordinal))
@@ -292,7 +304,7 @@ internal sealed class PerformanceRuntime : IDisposable
             if (!args.Contains(ClusterUpdateSnapshots.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(ClusterUpdateSnapshots.Install, "模拟区块快照");
             if (!args.Contains(MegaClusterParallel.DisableArgument, StringComparer.Ordinal))
-                InstallPatch(harmony => MegaClusterParallel.Install(harmony, Logger,
+                InstallPatch(patcher => MegaClusterParallel.Install(patcher, Logger,
                     args.Contains(MegaClusterParallel.OriginalPlanArgument, StringComparer.Ordinal),
                     !args.Contains(MegaClusterParallel.OriginalNodeLoopArgument, StringComparer.Ordinal),
                     !args.Contains(MegaClusterParallel.OriginalMainStagesArgument, StringComparer.Ordinal)), "大型世界模拟簇并行");
@@ -307,8 +319,32 @@ internal sealed class PerformanceRuntime : IDisposable
             if (!args.Contains(PlatformBuildingBatches.DisableArgument, StringComparer.Ordinal))
                 InstallPatch(PlatformBuildingBatches.Install, "平台建筑合批");
         }
-        Application.quitting += OnQuitting;
-        _benchmark = LoadBenchmark.TryStart(_harmony, Logger);
+    }
+
+    private void InstallBugFixes(string[] args)
+    {
+        if (!args.Contains(PendingSaveOnExit.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(PendingSaveOnExit.Install, "退出时等待已提交的保存");
+        if (!args.Contains(WindowsAccessibilityOnExit.OriginalArgument, StringComparer.Ordinal))
+            WindowsAccessibilityOnExit.Install(Logger);
+        if (!args.Contains(TrainBlueprintConfiguration.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(TrainBlueprintConfiguration.Install, "蓝图车站默认配置修复");
+        if (!args.Contains(FastBeltCargo.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(FastBeltCargo.Install, "太空传送带堵塞时保留货物");
+        if (!args.Contains(FluidPortTiming.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(FluidPortTiming.Install, "流体跳板发射计时");
+        if (!args.Contains(FluidPortRendering.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(FluidPortRendering.Install, "流体跳板远景绘制");
+        if (!args.Contains(SpaceFluidPortBufferSave.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(SpaceFluidPortBufferSave.Install, "太空管道流体发射器缓冲存档");
+        if (!args.Contains(MeshPreviewResources.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(MeshPreviewResources.Install, "图形图标命令缓冲释放");
+        if (!args.Contains(ControlledSignalInputSave.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(ControlledSignalInputSave.Install, "受控全局信号发射器控制端存档");
+        if (!args.Contains(FluidPortDiscardClear.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(FluidPortDiscardClear.Install, "流体排废口清空在途液包");
+        if (!args.Contains(ExtractorOutputBuffer.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(ExtractorOutputBuffer.Install, "采矿机堵塞时暂存产出");
     }
 
     private void InstallTimingProbes(Harmony harmony, string[] args, bool exitOnly)

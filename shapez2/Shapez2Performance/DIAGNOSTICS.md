@@ -77,6 +77,10 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | 局部建拆后整张重建框选缓存 | `--mlj-perf-original-building-selection-invalidation` |
 | 已确认选区每帧重新整理模型与方向提示占地 | `--mlj-perf-original-confirmed-selection-draw` |
 | 蓝图库、剪贴板导入、平台预览 | `--mlj-perf-original-blueprint-library`、`--mlj-perf-original-clipboard-paste`、`--mlj-perf-original-platform-preview` |
+| 创建地图时的小行星预览和滑块更新 | `--mlj-perf-original-asteroid-preview` |
+| 开图时的流体小行星装饰数据构建 | `--mlj-perf-original-asteroid-generation` |
+| 进图后的形状小行星网格生成及小行星绘制 | `--mlj-perf-original-asteroid-rendering` |
+| 路标面板按距离排序 | `--mlj-perf-original-waypoint-sort` |
 | 存档 ZIP 压缩、解压和缓冲 | `--mlj-perf-original-save-compression`、`--mlj-perf-original-save-archive-buffers` |
 | 保存状态数据块的长度回填 | `--mlj-perf-original-save-blob-writing` |
 | 平台建筑合批、拆除及渲染缓存 | `--mlj-perf-original-platform-batches`、`--mlj-perf-original-blueprint-removal`、`--mlj-perf-original-platform-render-cache` |
@@ -100,7 +104,6 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | 信号和管网端口、管网与传送带占地 | `--mlj-perf-original-signal-connector-index`、`--mlj-perf-original-fluid-connector-index`、`--mlj-perf-original-network-occupancy` |
 | 管网合批与单端口模拟 | `--mlj-perf-original-fluid-networks`、`--mlj-perf-original-fluid-tick-allocation` |
 | 模拟分簇、模拟更新的簇快照 | `--mlj-perf-original-platform-cluster-split`、`--mlj-perf-original-cluster-update-snapshots` |
-| 太空传送带堵塞处理 | `--mlj-perf-original-fast-belt-cargo` |
 | 信号网络更新末尾的空循环、完整视锥检测 | `--mlj-perf-original-signal-tick-loop`、`--mlj-perf-original-frustum-bounds` |
 | 合流器的物品流动预测 | `--mlj-perf-original-merger-predictions` |
 | 模拟节点断开时的空闲端口登记 | `--mlj-perf-original-free-connector-registration` |
@@ -109,3 +112,27 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 </details>
 
 细分对照还可加 `--mlj-perf-no-clipboard-cache`、`--mlj-perf-original-building-restore`、`--mlj-perf-original-restore-building-models` 或 `--mlj-perf-original-platform-layout-delete`。`--mlj-perf-light-preview` 会在预览至少 10,000 座建筑的平台蓝图时暂停物品流动预测。
+
+## Bug 修复开关
+
+| 恢复原版的部分 | 游戏启动参数 |
+| --- | --- |
+| 太空传送带堵塞处理 | `--mlj-perf-original-fast-belt-cargo` |
+| 采矿机出口受阻时暂存产出 | `--mlj-perf-original-extractor-buffer` |
+| 蓝图放置时的车站默认配置 | `--mlj-perf-original-train-blueprint-configuration` |
+| 退出时等待进行中的保存 | `--mlj-perf-original-pending-save-on-exit` |
+| Unity 的 Windows 辅助功能清理 | `--mlj-perf-original-exit-uia` |
+| 流体跳板、太空管道发射器和排废口的发射节拍 | `--mlj-perf-original-fluid-port-transfer` |
+| 成对流体跳板的区块绘制 LOD | `--mlj-perf-original-fluid-port-rendering` |
+| 太空管道流体发射器的缓冲存档与恢复 | `--mlj-perf-original-space-fluid-port-buffer-save` |
+| 受控全局信号发射器的控制端信号缓冲存档与恢复 | `--mlj-perf-original-controlled-signal-input-save` |
+| 流体排废口清空时处理在途液包 | `--mlj-perf-original-fluid-port-discard-clear` |
+| 图形图标生成后的原生命令缓冲释放 | `--mlj-perf-original-mesh-preview-resources` |
+
+两种附加缓冲分别保存在 `.spz2` 的 `shapez2-performance-bugfix/space-fluid-port-buffers-v1.bin` 和 `shapez2-performance-bugfix/controlled-signal-inputs-v1.bin`。原版可正常打开同一份存档，原版重存时会省略这两个可选条目。
+
+采矿机的出口缓存是运行时队列，最多保留三件已经开采的图形。出口恢复后按接收端能接收的节拍补料。清空建筑会一起清空队列，存档重读从空队列开始。
+
+创建地图沿用 `DefaultMapGenerator.Generate` 的 `while (k > 100)`，因此调整密度时仍按原版规则计算簇数。同一个种子与生成参数会得到相同的地图资源。
+
+补丁代码见 [Optimizations/](Optimizations) 和 [BugFixes/](BugFixes)，计时和对照采样入口见 [Diagnostics/](Diagnostics)。
