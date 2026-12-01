@@ -26,24 +26,37 @@ internal static class ClipboardBlueprintLoad
     private static Action<HUDBlueprintHistory, string> _paste = null!;
     private static Func<HUDPart, Player> _player = null!;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         _cacheEnabled = !Environment.GetCommandLineArgs().Contains(DisableCacheArgument, StringComparer.Ordinal);
-        var paste = AccessTools.DeclaredMethod(typeof(HUDBlueprintHistory), "HandleBlueprintPaste", new[] { typeof(string) })
-            ?? throw new MissingMethodException(nameof(HUDBlueprintHistory), "HandleBlueprintPaste(string)");
-        _player = AccessTools.MethodDelegate<Func<HUDPart, Player>>(AccessTools.PropertyGetter(typeof(HUDPart), "Player"));
         Type patch = typeof(ClipboardBlueprintLoad);
         Type runner = typeof(EntityPlacementRunner);
-        harmony.Patch(paste, prefix: new HarmonyMethod(patch, nameof(QueuePaste)),
+        MethodInfo paste = PatchGuard.RequireMethod(typeof(HUDBlueprintHistory), "HandleBlueprintPaste",
+            new[] { typeof(string) }, typeof(void));
+        PatchGuard.RequireBody(paste, "AllowBlueprints", "TryImport");
+        MethodInfo dispose = PatchGuard.RequireMethod(typeof(HUDBlueprintHistory), "OnDispose", Type.EmptyTypes, typeof(void));
+        PatchGuard.RequireBody(dispose, "get_OnStartPlacement", "RequestStartPastedBlueprintPlacement");
+        MethodInfo start = PatchGuard.RequireMethod(runner, nameof(EntityPlacementRunner.StartPlacement),
+            new[] { typeof(IEntityPlacer), typeof(bool), typeof(GridRotation) }, typeof(void));
+        PatchGuard.RequireBody(start, "ClearSelection", "OnStartPlacement");
+        MethodInfo stop = PatchGuard.RequireMethod(runner, nameof(EntityPlacementRunner.StopCurrentPlacement),
+            Type.EmptyTypes, typeof(void));
+        PatchGuard.RequireBody(stop, "TryGetCurrentPlacer", "StopPlacement");
+        MethodInfo update = PatchGuard.RequireMethod(runner, nameof(EntityPlacementRunner.Update),
+            new[] { typeof(InputDownstreamContext), typeof(FrameDrawOptions) }, typeof(void));
+        PatchGuard.RequireBody(update, "UpdateCurrentPlacer", "OnPlacementDataChange");
+        PropertyInfo player = PatchGuard.RequireProperty(typeof(HUDPart), "Player", typeof(Player));
+        MethodInfo getter = player.GetGetMethod(nonPublic: true) ??
+            throw new MissingMethodException(typeof(HUDPart).FullName, "get_Player");
+        batch.Patch(paste, prefix: new HarmonyMethod(patch, nameof(QueuePaste)),
             transpiler: new HarmonyMethod(patch, nameof(UsePreparedImport)));
+        batch.Patch(dispose, prefix: new HarmonyMethod(patch, nameof(Release)));
+        batch.Patch(start, prefix: new HarmonyMethod(patch, nameof(Cancel)));
+        batch.Patch(stop, prefix: new HarmonyMethod(patch, nameof(Cancel)));
+        batch.Patch(update, prefix: new HarmonyMethod(patch, nameof(CancelOnEscape)));
+
         _paste = AccessTools.MethodDelegate<Action<HUDBlueprintHistory, string>>(paste);
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(HUDBlueprintHistory), "OnDispose"), prefix: new HarmonyMethod(patch, nameof(Release)));
-        harmony.Patch(AccessTools.DeclaredMethod(runner, nameof(EntityPlacementRunner.StartPlacement),
-            new[] { typeof(IEntityPlacer), typeof(bool), typeof(GridRotation) }), prefix: new HarmonyMethod(patch, nameof(Cancel)));
-        harmony.Patch(AccessTools.DeclaredMethod(runner, nameof(EntityPlacementRunner.StopCurrentPlacement)),
-            prefix: new HarmonyMethod(patch, nameof(Cancel)));
-        harmony.Patch(AccessTools.DeclaredMethod(runner, nameof(EntityPlacementRunner.Update)),
-            prefix: new HarmonyMethod(patch, nameof(CancelOnEscape)));
+        _player = AccessTools.MethodDelegate<Func<HUDPart, Player>>(getter);
     }
 
     private static bool QueuePaste(HUDBlueprintHistory __instance, string __0, IBlueprintImporter ___BlueprintImporter,
@@ -127,12 +140,12 @@ internal static class ClipboardBlueprintLoad
     private static IEnumerable<CodeInstruction> UsePreparedImport(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        MethodInfo import = AccessTools.DeclaredMethod(typeof(IBlueprintImporter), nameof(IBlueprintImporter.TryImport));
+        MethodInfo import = PatchGuard.RequireMethod(typeof(IBlueprintImporter), nameof(IBlueprintImporter.TryImport), new[] { typeof(string), typeof(IAnnotatedBlueprint).MakeByRefType(), typeof(int).MakeByRefType(), typeof(BlueprintException).MakeByRefType() }, typeof(bool));
         int index = body.FindIndex(op => op.Calls(import));
         if (index < 0 || body.Count(op => op.Calls(import)) != 1)
             throw new InvalidOperationException("找不到游戏内粘贴蓝图的导入调用。");
         body[index].opcode = OpCodes.Call;
-        body[index].operand = AccessTools.DeclaredMethod(typeof(ClipboardBlueprintLoad), nameof(Import));
+        body[index].operand = PatchGuard.RequireOwnedHook(typeof(ClipboardBlueprintLoad), nameof(Import));
         return body;
     }
 

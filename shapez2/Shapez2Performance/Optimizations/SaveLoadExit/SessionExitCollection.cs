@@ -11,23 +11,24 @@ namespace Shapez2Performance;
 internal static class SessionExitCollection
 {
     internal const string OriginalArgument = "--mlj-perf-original-exit-gc";
+    private const string ListenerType = "Game.Orchestration.EngineShutdownCallback+ShutdownCallbackListenerBehavior, Game.Orchestration";
 
     [ThreadStatic] private static bool _quitting;
 
-    internal static void Install(Harmony harmony, bool skipCollect)
+    internal static void Install(PatchBatch batch, bool skipCollect)
     {
-        MethodInfo dispose = AccessTools.DeclaredMethod(typeof(GameSessionOrchestrator), nameof(GameSessionOrchestrator.Dispose), Type.EmptyTypes)
-            ?? throw new MissingMethodException(nameof(GameSessionOrchestrator), nameof(GameSessionOrchestrator.Dispose));
-        harmony.Patch(dispose, transpiler: new HarmonyMethod(typeof(SessionExitCollection), nameof(ReplaceCollect)));
-        if (!skipCollect)
-            return;
-
-        Type listener = AccessTools.Inner(typeof(EngineShutdownCallback), "ShutdownCallbackListenerBehavior")
-            ?? throw new TypeLoadException("EngineShutdownCallback.ShutdownCallbackListenerBehavior");
-        MethodInfo onQuit = AccessTools.DeclaredMethod(listener, "OnApplicationQuit", Type.EmptyTypes)
-            ?? throw new MissingMethodException(listener.FullName, "OnApplicationQuit");
-        harmony.Patch(onQuit, prefix: new HarmonyMethod(typeof(SessionExitCollection), nameof(BeginQuit)),
-            finalizer: new HarmonyMethod(typeof(SessionExitCollection), nameof(EndQuit)));
+        MethodInfo dispose = PatchGuard.RequireMethod(typeof(GameSessionOrchestrator), nameof(GameSessionOrchestrator.Dispose),
+            Type.EmptyTypes, typeof(void));
+        batch.Patch(PatchGuard.RequireBody(dispose, "Collect", "ReleaseInstance"),
+            transpiler: new HarmonyMethod(typeof(SessionExitCollection), nameof(ReplaceCollect)));
+        if (skipCollect)
+        {
+            Type listener = PatchGuard.RequireType(ListenerType);
+            MethodInfo onQuit = PatchGuard.RequireMethod(listener, "OnApplicationQuit", Type.EmptyTypes, typeof(void));
+            batch.Patch(PatchGuard.RequireBody(onQuit, "OnQuitApplication"),
+                prefix: new HarmonyMethod(typeof(SessionExitCollection), nameof(BeginQuit)),
+                finalizer: new HarmonyMethod(typeof(SessionExitCollection), nameof(EndQuit)));
+        }
     }
 
     private static void BeginQuit(out bool __state)
@@ -41,11 +42,11 @@ internal static class SessionExitCollection
     private static IEnumerable<CodeInstruction> ReplaceCollect(IEnumerable<CodeInstruction> instructions)
     {
         var code = instructions.ToList();
-        var collect = AccessTools.DeclaredMethod(typeof(GC), nameof(GC.Collect), Type.EmptyTypes);
+        MethodInfo collect = PatchGuard.RequireMethod(typeof(GC), nameof(GC.Collect), Type.EmptyTypes, typeof(void));
         if (code.Count < 2 || !code[^2].Calls(collect) || code[^1].opcode != OpCodes.Ret)
             throw new InvalidOperationException("未找到会话清理末尾的 GC.Collect 调用。");
 
-        code[^2].operand = AccessTools.DeclaredMethod(typeof(SessionExitCollection), nameof(CollectAfterDispose));
+        code[^2].operand = PatchGuard.RequireOwnedHook(typeof(SessionExitCollection), nameof(CollectAfterDispose));
         return code;
     }
 

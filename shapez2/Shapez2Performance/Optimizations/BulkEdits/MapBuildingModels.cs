@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using Core.Events;
 using Core.Events.Logging;
 using Core.Logging;
@@ -17,19 +18,40 @@ internal static class MapBuildingModels
     [ThreadStatic] private static BuildingDefinition? _definition;
     [ThreadStatic] private static bool _definitionHasOrigin;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         _mainThread = Environment.CurrentManagedThreadId;
         Type owner = typeof(MapModel);
         Type patch = typeof(MapBuildingModels);
-        harmony.Patch(AccessTools.DeclaredMethod(owner, "OnBuildingInstanceAdded"), prefix: new HarmonyMethod(patch, nameof(BuildingAdded)));
-        harmony.Patch(AccessTools.DeclaredMethod(owner, "OnBeforeBuildingInstanceRemoved"), prefix: new HarmonyMethod(patch, nameof(BuildingRemoved)));
-        var lookup = AccessTools.DeclaredMethod(owner, nameof(MapModel.TryGetBuilding),
-            new[] { typeof(BuildingId).MakeByRefType(), typeof(BuildingModel).MakeByRefType() });
-        harmony.Patch(lookup, prefix: new HarmonyMethod(patch, nameof(TryLookup)));
-        foreach (string name in new[] { nameof(MapLayout.AddIsland), nameof(MapLayout.RemoveIsland), nameof(MapLayout.Clear) })
-            harmony.Patch(AccessTools.DeclaredMethod(typeof(MapLayout), name), postfix: new HarmonyMethod(patch, nameof(InvalidateLayout)));
-        harmony.Patch(AccessTools.DeclaredMethod(owner, nameof(MapModel.Dispose)), prefix: new HarmonyMethod(patch, nameof(DisposeMap)));
+        MethodInfo added = PatchGuard.RequireMethod(owner, "OnBuildingInstanceAdded",
+            new[] { typeof(BuildingId), typeof(BuildingInstance) }, typeof(void));
+        MethodInfo removed = PatchGuard.RequireMethod(owner, "OnBeforeBuildingInstanceRemoved",
+            new[] { typeof(BuildingId), typeof(BuildingInstance) }, typeof(void));
+        MethodInfo lookup = PatchGuard.RequireMethod(owner, nameof(MapModel.TryGetBuilding),
+            new[] { typeof(BuildingId).MakeByRefType(), typeof(BuildingModel).MakeByRefType() }, typeof(bool));
+        MethodInfo dispose = PatchGuard.RequireMethod(owner, nameof(MapModel.Dispose), Type.EmptyTypes, typeof(void));
+        MethodInfo addIsland = PatchGuard.RequireMethod(typeof(MapLayout), nameof(MapLayout.AddIsland),
+            new[] { typeof(IslandInstance) }, typeof(void));
+        MethodInfo removeIsland = PatchGuard.RequireMethod(typeof(MapLayout), nameof(MapLayout.RemoveIsland),
+            new[] { typeof(IslandInstance) }, typeof(void));
+        MethodInfo clear = PatchGuard.RequireMethod(typeof(MapLayout), nameof(MapLayout.Clear), Type.EmptyTypes, typeof(void));
+
+        PatchGuard.RequireBody(added, "OnBuildingAdded", "CreateModel");
+        PatchGuard.RequireBody(removed, "OnBeforeBuildingRemoved", "CreateModel");
+        PatchGuard.RequireBody(lookup, "TryGetBuilding");
+        PatchGuard.RequireBody(dispose, "Unregister", "OnBeforeIslandRemoved");
+        PatchGuard.RequireBody(addIsland, "IslandsByPosition", "_OnIslandAdded");
+        PatchGuard.RequireBody(removeIsland, "IslandsByPosition", "_OnIslandRemoved");
+        PatchGuard.RequireBody(clear, "BuildingsByPosition", "IslandsByPosition");
+
+        batch.Patch(added, prefix: new HarmonyMethod(patch, nameof(BuildingAdded)));
+        batch.Patch(removed, prefix: new HarmonyMethod(patch, nameof(BuildingRemoved)));
+        batch.Patch(lookup, prefix: new HarmonyMethod(patch, nameof(TryLookup)));
+        var invalidate = new HarmonyMethod(patch, nameof(InvalidateLayout));
+        batch.Patch(addIsland, postfix: invalidate);
+        batch.Patch(removeIsland, postfix: invalidate);
+        batch.Patch(clear, postfix: invalidate);
+        batch.Patch(dispose, prefix: new HarmonyMethod(patch, nameof(DisposeMap)));
     }
 
     private static bool TryLookup(MapModel __instance, in BuildingId __0, out BuildingModel __1, Map ___Map,

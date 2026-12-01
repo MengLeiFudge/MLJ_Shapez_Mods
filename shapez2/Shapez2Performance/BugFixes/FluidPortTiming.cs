@@ -1,3 +1,5 @@
+using System;
+using System.Reflection;
 using Game.Core.Simulation;
 using HarmonyLib;
 
@@ -8,16 +10,37 @@ internal static class FluidPortTiming
     internal const string DisableArgument = "--mlj-perf-original-fluid-port-transfer";
     private static AccessTools.FieldRef<FluidPackageLaunchSimulation, IFluidPackageReceiver> _receiver = null!;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
-        _receiver = AccessTools.FieldRefAccess<FluidPackageLaunchSimulation, IFluidPackageReceiver>("PackageReceiver");
-        Patch(typeof(FluidPortTransferSimulation), nameof(UpdatePair));
-        Patch(typeof(SpaceFluidPortSenderSimulation), nameof(UpdateSpaceSender));
-        Patch(typeof(FluidPortDiscardSimulation), nameof(UpdateDiscard));
+        _receiver = AccessTools.FieldRefAccess<FluidPackageLaunchSimulation, IFluidPackageReceiver>(
+            PatchGuard.RequireField(typeof(FluidPackageLaunchSimulation), "PackageReceiver",
+                typeof(IFluidPackageReceiver)));
+        PatchGuard.RequireMethod(typeof(FluidPackageLaunchSimulation), nameof(FluidPackageLaunchSimulation.Update),
+            new[] { typeof(Ticks) }, typeof(void));
+        MethodInfo transfer = Patch(typeof(FluidPortTransferSimulation), nameof(UpdatePair),
+            "LaunchSimulation", "ProvidingFluidContainer.Update", "FluidPortSender");
+        MethodInfo space = Patch(typeof(SpaceFluidPortSenderSimulation), nameof(UpdateSpaceSender),
+            "LaunchSimulation", "UpdateInput", "FluidContainer");
+        MethodInfo discard = Patch(typeof(FluidPortDiscardSimulation), nameof(UpdateDiscard),
+            "LaunchSimulation", "FluidPortSender");
 
-        void Patch(System.Type simulation, string patch) => harmony.Patch(
-            AccessTools.DeclaredMethod(simulation, "Update", new[] { typeof(Ticks), typeof(Ticks) }),
-            prefix: new HarmonyMethod(typeof(FluidPortTiming), patch) { priority = Priority.Low });
+        var patch = typeof(FluidPortTiming);
+        batch.Patch(transfer,
+            prefix: new HarmonyMethod(patch, nameof(UpdatePair)) { priority = Priority.Low });
+        batch.Patch(space,
+            prefix: new HarmonyMethod(patch, nameof(UpdateSpaceSender)) { priority = Priority.Low });
+        batch.Patch(discard,
+            prefix: new HarmonyMethod(patch, nameof(UpdateDiscard)) { priority = Priority.Low });
+
+
+        MethodInfo Patch(Type simulation, string prefix, params string[] anchors)
+        {
+            MethodInfo update = PatchGuard.RequireMethod(simulation, "Update",
+                new[] { typeof(Ticks), typeof(Ticks) }, typeof(void));
+            PatchGuard.RequireField(simulation, "LaunchDuration_T", typeof(Ticks));
+            PatchGuard.RequireBody(update, anchors);
+            return update;
+        }
     }
 
     private static bool UpdatePair(FluidPortTransferSimulation __instance, Ticks deltaTicks, Ticks ___LaunchDuration_T)

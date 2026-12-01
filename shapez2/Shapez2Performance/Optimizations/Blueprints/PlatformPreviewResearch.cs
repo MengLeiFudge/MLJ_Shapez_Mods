@@ -13,13 +13,17 @@ internal sealed class PlatformPreviewResearch
 {
     private static readonly ConditionalWeakTable<ResearchUnlockProgressManager, ResearchRevision> Revisions = new();
     private static readonly AccessTools.FieldRef<BaseMapInteractionMode, ResearchUnlockProgressManager> Progress =
-        AccessTools.FieldRefAccess<BaseMapInteractionMode, ResearchUnlockProgressManager>("Progress");
+        AccessTools.FieldRefAccess<BaseMapInteractionMode, ResearchUnlockProgressManager>(
+            PatchGuard.RequireField(typeof(BaseMapInteractionMode), "Progress", typeof(ResearchUnlockProgressManager)));
     private static readonly AccessTools.FieldRef<GeneralIslandPlacementRulesProcessor, IIslandPlacementRequirement[]> Requirements =
-        AccessTools.FieldRefAccess<GeneralIslandPlacementRulesProcessor, IIslandPlacementRequirement[]>("IslandPlacementRequirements");
+        AccessTools.FieldRefAccess<GeneralIslandPlacementRulesProcessor, IIslandPlacementRequirement[]>(
+            PatchGuard.RequireField(typeof(GeneralIslandPlacementRulesProcessor), "IslandPlacementRequirements", typeof(IIslandPlacementRequirement[])));
     private static readonly AccessTools.FieldRef<BlueprintCachedDataProcessor, List<ICachedBlueprintData>> CachedData =
-        AccessTools.FieldRefAccess<BlueprintCachedDataProcessor, List<ICachedBlueprintData>>("CachedData");
+        AccessTools.FieldRefAccess<BlueprintCachedDataProcessor, List<ICachedBlueprintData>>(
+            PatchGuard.RequireField(typeof(BlueprintCachedDataProcessor), "CachedData", typeof(List<ICachedBlueprintData>)));
     private static readonly AccessTools.FieldRef<BlueprintCachedDataProcessor, bool> Computed =
-        AccessTools.FieldRefAccess<BlueprintCachedDataProcessor, bool>("Computed");
+        AccessTools.FieldRefAccess<BlueprintCachedDataProcessor, bool>(
+            PatchGuard.RequireField(typeof(BlueprintCachedDataProcessor), "Computed", typeof(bool)));
 
     private readonly BlueprintCachedDataProcessor _buildings;
     private readonly ResearchRevision _revision;

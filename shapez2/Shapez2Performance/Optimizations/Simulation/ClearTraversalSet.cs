@@ -17,14 +17,18 @@ internal static class ClearTraversalSet
     private const int SparseCount = 32;
     private static readonly Predicate<SimulationNode> RemoveAll = static _ => true;
 
-    internal static void Install(Harmony harmony, PerformanceLog log)
+    internal static void Install(PatchBatch batch)
     {
         Type cluster = typeof(SimulationCluster);
-        MethodInfo? reorder = AccessTools.DeclaredMethod(cluster, "RecomputeUpdateOrder");
-        if (reorder?.GetParameters() is not { Length: 1 } parameters || !parameters[0].IsOut)
+        Type arguments = PatchGuard.RequireType(ClusterTraversal.ArgumentsType);
+        MethodInfo reorder = PatchGuard.RequireMethod(cluster, "RecomputeUpdateOrder",
+            new[] { arguments.MakeByRefType() }, typeof(void));
+        if (!reorder.GetParameters()[0].IsOut)
             throw new MissingMethodException(cluster.FullName, "RecomputeUpdateOrder");
-        harmony.Patch(reorder, transpiler: new HarmonyMethod(typeof(ClearTraversalSet), nameof(ReplaceClear)));
-        log.LogInfo("[graph traversal] 已启用模拟簇排序优化。");
+
+        batch.Patch(PatchGuard.RequireBody(reorder, "get_ClusterTime", "get_Count", "Add", "Clear"),
+            transpiler: new HarmonyMethod(typeof(ClearTraversalSet), nameof(ReplaceClear)));
+
     }
 
     private static IEnumerable<CodeInstruction> ReplaceClear(IEnumerable<CodeInstruction> instructions,
@@ -32,26 +36,32 @@ internal static class ClearTraversalSet
     {
         var body = instructions.ToList();
         string[] args = Environment.GetCommandLineArgs();
-        MethodInfo clear = AccessTools.DeclaredMethod(typeof(HashSet<SimulationNode>), nameof(HashSet<SimulationNode>.Clear));
+        MethodInfo clear = PatchGuard.RequireMethod(typeof(HashSet<SimulationNode>), nameof(HashSet<SimulationNode>.Clear),
+            Type.EmptyTypes, typeof(void));
+        MethodInfo compact = PatchGuard.RequireMethod(typeof(ClearTraversalSet), nameof(Clear),
+            new[] { typeof(HashSet<SimulationNode>) }, typeof(void));
         int index = body.FindIndex(instruction => instruction.Calls(clear));
         if (index < 0 || body.Count(instruction => instruction.Calls(clear)) != 1)
             throw new InvalidOperationException("无法确认模拟簇排序中的集合清除指令。");
         body[index].opcode = OpCodes.Call;
-        body[index].operand = AccessTools.DeclaredMethod(typeof(ClearTraversalSet), nameof(Clear));
+        body[index].operand = compact;
         if (!args.Contains(OriginalScratchDisposeArgument, StringComparer.Ordinal))
         {
             var locals = original.GetMethodBody()?.LocalVariables;
             if (locals == null || locals.Count < 3 || locals[1].LocalType != typeof(ScopedHashSet<SimulationNode>) ||
                 locals[2].LocalType != typeof(ScopedHashSet<SimulationNode>))
                 throw new InvalidOperationException("模拟簇排序的临时集合类型已改变。");
-            var dispose = AccessTools.DeclaredMethod(typeof(IDisposable), nameof(IDisposable.Dispose));
+            MethodInfo dispose = PatchGuard.RequireMethod(typeof(IDisposable), nameof(IDisposable.Dispose),
+                Type.EmptyTypes, typeof(void));
+            MethodInfo disposeSparse = PatchGuard.RequireMethod(typeof(ClearTraversalSet), nameof(DisposeSparse),
+                new[] { typeof(ScopedHashSet<SimulationNode>) }, typeof(void));
             int changed = 0;
             for (int i = 1; i < body.Count; i++)
             {
                 if (!body[i].Calls(dispose) || (body[i - 1].opcode != OpCodes.Ldloc_1 && body[i - 1].opcode != OpCodes.Ldloc_2))
                     continue;
                 body[i].opcode = OpCodes.Call;
-                body[i].operand = AccessTools.DeclaredMethod(typeof(ClearTraversalSet), nameof(DisposeSparse));
+                body[i].operand = disposeSparse;
                 changed++;
             }
             if (changed != 2)
@@ -61,8 +71,11 @@ internal static class ClearTraversalSet
             ClusterTraversal.AddFastPath(body, generator, original.GetParameters()[0].ParameterType.GetElementType()!);
         if (!args.Contains(OriginalSingleNodeArgument, StringComparer.Ordinal))
         {
-            var order = AccessTools.DeclaredField(typeof(SimulationCluster), "UpdateOrder");
-            var valid = AccessTools.PropertySetter(typeof(SimulationCluster), "HasValidUpdateOrder");
+            FieldInfo order = PatchGuard.RequireField(typeof(SimulationCluster), "UpdateOrder", typeof(List<SimulationNode>));
+            MethodInfo valid = PatchGuard.RequireMethod(typeof(SimulationCluster), "set_HasValidUpdateOrder",
+                new[] { typeof(bool) }, typeof(void));
+            MethodInfo keepSingle = PatchGuard.RequireMethod(typeof(ClearTraversalSet), nameof(KeepSingleNode),
+                new[] { typeof(List<SimulationNode>) }, typeof(bool));
             var argsType = original.GetParameters()[0].ParameterType.GetElementType();
             var originalBody = generator.DefineLabel();
             body[0].labels.Add(originalBody);
@@ -70,7 +83,7 @@ internal static class ClearTraversalSet
             {
                 new CodeInstruction(OpCodes.Ldarg_0),
                 new CodeInstruction(OpCodes.Ldfld, order),
-                CodeInstruction.Call(typeof(ClearTraversalSet), nameof(KeepSingleNode)),
+                new CodeInstruction(OpCodes.Call, keepSingle),
                 new CodeInstruction(OpCodes.Brfalse, originalBody),
                 new CodeInstruction(OpCodes.Ldarg_0),
                 new CodeInstruction(OpCodes.Ldc_I4_1),

@@ -1,3 +1,6 @@
+using Game.Placement.Data;
+using Game.Core.Coordinates;
+using Game.Core.Blueprint;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -13,25 +16,24 @@ internal static class TrainBlueprintConfiguration
 {
     internal const string DisableArgument = "--mlj-perf-original-train-blueprint-configuration";
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type processor = typeof(IslandBlueprintProcessor);
-        MethodInfo build = processor.GetMethods(BindingFlags.NonPublic | BindingFlags.Instance)
-            .Single(method => method.Name == "AddIslandBlueprintToPlacementData" && method.GetParameters().Length == 10);
-        harmony.Patch(build, transpiler: new HarmonyMethod(typeof(TrainBlueprintConfiguration), nameof(UseStationDefaults)));
+        MethodInfo build = PatchGuard.RequireBody(PatchGuard.RequireMethod(processor, "AddIslandBlueprintToPlacementData", new[] { typeof(IPlacementData), typeof(IslandBlueprint), typeof(IReadOnlyMapLayoutModel), typeof(GlobalChunkTransform), typeof(bool), typeof(bool), typeof(ICachedBuildingBlueprintData<PlacementAllowability>), typeof(int).MakeByRefType(), typeof(int).MakeByRefType(), typeof(int).MakeByRefType() }, typeof(void)), "IslandConfigurationCachedConverter", "TryGetConfig", "AddIslandPlacement");
+        batch.Patch(build, transpiler: new HarmonyMethod(typeof(TrainBlueprintConfiguration), nameof(UseStationDefaults)));
     }
 
     private static IEnumerable<CodeInstruction> UseStationDefaults(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
         Type converter = typeof(BlueprintProcessorConfigCachedConverter<IIslandConfiguration>);
-        MethodInfo read = AccessTools.DeclaredMethod(converter, nameof(BlueprintProcessorConfigCachedConverter<IIslandConfiguration>.TryGetConfig));
+        MethodInfo read = PatchGuard.RequireMethod(converter, nameof(BlueprintProcessorConfigCachedConverter<IIslandConfiguration>.TryGetConfig), new[] { typeof(GameVersion), typeof(IEntityDefinition), typeof(int), typeof(byte[]), typeof(IIslandConfiguration).MakeByRefType() }, typeof(bool));
         int index = body.FindIndex(op => op.Calls(read));
         if (index < 0 || body.Count(op => op.Calls(read)) != 1)
             throw new InvalidOperationException("找不到平台蓝图读取车站配置的位置。");
 
         body[index].opcode = OpCodes.Call;
-        body[index].operand = AccessTools.DeclaredMethod(typeof(TrainBlueprintConfiguration), nameof(ReadConfiguration));
+        body[index].operand = PatchGuard.RequireOwnedHook(typeof(TrainBlueprintConfiguration), nameof(ReadConfiguration));
         return body;
     }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using Game.Content.Features.Predictions;
@@ -18,37 +19,36 @@ internal static class FluidConnectorIndex
     private static AccessTools.FieldRef<FluidNetworkPredictionSimulation, List<ItemPredictionReceiver>> _receivers = null!;
     private static AccessTools.FieldRef<FluidNetworkPredictionSimulation, List<ItemPredictionProvider>> _providers = null!;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
-        _receivers = AccessTools.FieldRefAccess<FluidNetworkPredictionSimulation, List<ItemPredictionReceiver>>("Receivers");
-        _providers = AccessTools.FieldRefAccess<FluidNetworkPredictionSimulation, List<ItemPredictionProvider>>("Providers");
-        InstallPortMethods(harmony, typeof(ConnectableFluidNetworkSimulation), nameof(RemoveWorld), static (FluidNetworkConnector port) => port.Pivot);
-        InstallPortMethods(harmony, typeof(ConnectableFluidNetworkPredictionSimulation), nameof(RemovePrediction), static (FluidNetworkPredictionConnector port) => port.Pivot);
+        _receivers = AccessTools.FieldRefAccess<FluidNetworkPredictionSimulation, List<ItemPredictionReceiver>>(
+            PatchGuard.RequireField(typeof(FluidNetworkPredictionSimulation), "Receivers", typeof(List<ItemPredictionReceiver>)));
+        _providers = AccessTools.FieldRefAccess<FluidNetworkPredictionSimulation, List<ItemPredictionProvider>>(
+            PatchGuard.RequireField(typeof(FluidNetworkPredictionSimulation), "Providers", typeof(List<ItemPredictionProvider>)));
+        InstallPortMethods(batch, typeof(ConnectableFluidNetworkSimulation), nameof(RemoveWorld),
+            static (FluidNetworkConnector port) => port.Pivot);
+        InstallPortMethods(batch, typeof(ConnectableFluidNetworkPredictionSimulation), nameof(RemovePrediction),
+            static (FluidNetworkPredictionConnector port) => port.Pivot);
     }
 
-    private static void InstallPortMethods<T>(Harmony harmony, Type owner, string remove, Func<T, GlobalTilePivot> pivot)
+    private static void InstallPortMethods<T>(PatchBatch batch, Type owner, string remove, Func<T, GlobalTilePivot> pivot)
     {
         Type index = typeof(Ports<T>);
         Ports<T>.Pivot = pivot;
-        var create = AccessTools.DeclaredMethod(owner, "CreateConnector");
-        var delete = AccessTools.DeclaredMethod(owner, "TryRemoveConnector");
-        var clear = AccessTools.DeclaredMethod(owner, nameof(ConnectableFluidNetwork.Clear));
-        var append = new HarmonyMethod(index, nameof(Ports<T>.TrackAppend));
-        var removePort = new HarmonyMethod(typeof(FluidConnectorIndex), remove) { priority = Priority.Low };
-        var reset = new HarmonyMethod(index, nameof(Ports<T>.Reset));
-        try
-        {
-            harmony.Patch(create, transpiler: append);
-            harmony.Patch(delete, prefix: removePort);
-            harmony.Patch(clear, prefix: reset);
-        }
-        catch
-        {
-            harmony.Unpatch(create, append.method);
-            harmony.Unpatch(delete, removePort.method);
-            harmony.Unpatch(clear, reset.method);
-            throw;
-        }
+        MethodInfo create = PatchGuard.RequireMethod(owner, "CreateConnector",
+            new[] { typeof(GlobalTilePivot).MakeByRefType() }, typeof(void));
+        MethodInfo delete = PatchGuard.RequireMethod(owner, "TryRemoveConnector",
+            new[] { typeof(GlobalTilePivot).MakeByRefType() }, typeof(bool));
+        MethodInfo clear = PatchGuard.RequireMethod(owner, nameof(ConnectableFluidNetwork.Clear),
+            Type.EmptyTypes, typeof(void));
+
+        PatchGuard.RequireBody(create, "Connectors", "Add");
+        PatchGuard.RequireBody(delete, "Connectors", "RemoveAt");
+        PatchGuard.RequireBody(clear, "Connectors", "Clear");
+
+        batch.Patch(create, transpiler: new HarmonyMethod(index, nameof(Ports<T>.TrackAppend)));
+        batch.Patch(delete, prefix: new HarmonyMethod(typeof(FluidConnectorIndex), remove) { priority = Priority.Low });
+        batch.Patch(clear, prefix: new HarmonyMethod(index, nameof(Ports<T>.Reset)));
     }
 
     private static bool RemoveWorld(in GlobalTilePivot __0, List<FluidNetworkConnector> ___Connectors, ref bool __result)
@@ -145,12 +145,12 @@ internal static class FluidConnectorIndex
         internal static IEnumerable<CodeInstruction> TrackAppend(IEnumerable<CodeInstruction> instructions)
         {
             var body = instructions.ToList();
-            var add = AccessTools.DeclaredMethod(typeof(List<T>), nameof(List<T>.Add));
+            var add = PatchGuard.RequireMethod(typeof(List<T>), nameof(List<T>.Add), new[] { typeof(T) }, typeof(void));
             var calls = body.Where(op => op.Calls(add)).ToArray();
             if (calls.Length != 1)
                 throw new InvalidOperationException("找不到管网端口的追加调用。");
             calls[0].opcode = OpCodes.Call;
-            calls[0].operand = AccessTools.DeclaredMethod(typeof(Ports<T>), nameof(Append));
+            calls[0].operand = PatchGuard.RequireOwnedHook(typeof(Ports<T>), nameof(Append));
             return body;
         }
     }

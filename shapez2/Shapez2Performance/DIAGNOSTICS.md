@@ -15,6 +15,8 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 
 ## 读日志
 
+启动日志会先给出游戏版本。`[performance] …未能启用` 后面列出失败的目标或 IL 校验项。如果某个模块在安装中途失败，模组会撤回该模块已装入的补丁，再继续安装其他模块。反馈时请附上游戏版本和这一段完整日志。
+
 日常启动默认关闭分段计时。手动排查时加 `--mlj-perf-profile`，现有的 `--mlj-perf-save=...` 对照采样也会自动开启。只测操作完成时间、不接入分段测点时，加 `--mlj-perf-no-profile`。
 
 在 r2modman 配置的 `BepInEx/LogOutput.log` 搜索 `Shapez 2 Performance` 和 `[perf`。`InitWorld` 记录世界恢复，`SaveCurrent` 和 `WriteSaveArchive` 分别记录保存与 ZIP 写入，`Tick` 记录游戏更新中的预览、地图绘制和编辑。排查卡顿时看 `单次最大`。`总计` 含子阶段，`自身` 扣除了已记录的直接子阶段。

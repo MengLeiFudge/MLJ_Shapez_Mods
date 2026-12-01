@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Emit;
 using Game.Content.FluidNetwork.Prediction;
 using HarmonyLib;
@@ -17,24 +18,19 @@ internal static class NetworkBuildingObservers
     [ThreadStatic] private static IBuildingObserverSimulationSystem? _fluidObserver;
     [ThreadStatic] private static (SignalNetworkSystem? System, SimulationStateContainer? State) _checkedSignal;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
-        var reveal = AccessTools.DeclaredMethod(typeof(Simulator), "RevealBuilding");
-        var conceal = AccessTools.DeclaredMethod(typeof(Simulator), "ConcealBuilding");
-        var patch = typeof(NetworkBuildingObservers);
-        var add = AccessTools.DeclaredMethod(patch, nameof(ForwardAddition));
-        var remove = AccessTools.DeclaredMethod(patch, nameof(ForwardRemoval));
-        try
-        {
-            harmony.Patch(reveal, transpiler: new HarmonyMethod(add));
-            harmony.Patch(conceal, transpiler: new HarmonyMethod(remove));
-        }
-        catch
-        {
-            harmony.Unpatch(reveal, add);
-            harmony.Unpatch(conceal, remove);
-            throw;
-        }
+        Type patch = typeof(NetworkBuildingObservers);
+        MethodInfo reveal = PatchGuard.RequireMethod(typeof(Simulator), "RevealBuilding",
+            new[] { typeof(BuildingInstance), typeof(IReadOnlyMapLayout) }, typeof(void));
+        MethodInfo conceal = PatchGuard.RequireMethod(typeof(Simulator), "ConcealBuilding",
+            new[] { typeof(BuildingInstance), typeof(IReadOnlyMapLayout) }, typeof(void));
+
+        PatchGuard.RequireBody(reveal, "GenericBuildingObserverSystems", "BuildingWasAdded");
+        PatchGuard.RequireBody(conceal, "GenericBuildingObserverSystems", "BuildingWillBeRemoved");
+
+        batch.Patch(reveal, transpiler: new HarmonyMethod(patch, nameof(ForwardAddition)));
+        batch.Patch(conceal, transpiler: new HarmonyMethod(patch, nameof(ForwardRemoval)));
     }
 
     private static IEnumerable<CodeInstruction> ForwardAddition(IEnumerable<CodeInstruction> instructions) =>
@@ -46,9 +42,12 @@ internal static class NetworkBuildingObservers
     private static IEnumerable<CodeInstruction> Forward(IEnumerable<CodeInstruction> instructions, string name, string replacement, bool genericFirst)
     {
         var body = instructions.ToList();
-        var original = AccessTools.DeclaredMethod(typeof(IBuildingObserverSimulationSystem), name);
-        var generic = AccessTools.DeclaredField(typeof(Simulator), "GenericBuildingObserverSystems");
-        var specialized = AccessTools.DeclaredField(typeof(Simulator), "SpecializedBuildingObserverSystemsByType");
+        var original = PatchGuard.RequireMethod(typeof(IBuildingObserverSimulationSystem), name,
+            new[] { typeof(BuildingInstance).MakeByRefType(), typeof(IReadOnlyMapLayout) }, typeof(void));
+        var generic = PatchGuard.RequireField(typeof(Simulator), "GenericBuildingObserverSystems",
+            typeof(List<IBuildingObserverSimulationSystem>));
+        var specialized = PatchGuard.RequireField(typeof(Simulator), "SpecializedBuildingObserverSystemsByType",
+            typeof(Dictionary<BuildingDefinitionId, List<ISpecializedBuildingObserverSimulationSystem>>));
         int genericAt = body.FindIndex(op => op.LoadsField(generic));
         int specializedAt = body.FindIndex(op => op.LoadsField(specialized));
         var calls = body.Select((op, index) => (op, index)).Where(site => site.op.Calls(original)).ToArray();
@@ -58,7 +57,9 @@ internal static class NetworkBuildingObservers
             throw new InvalidOperationException($"找不到模拟器的通用建筑观察器 {name} 调用。");
         var call = calls[genericFirst ? 0 : 1].op;
         call.opcode = OpCodes.Call;
-        call.operand = AccessTools.DeclaredMethod(typeof(NetworkBuildingObservers), replacement);
+        call.operand = PatchGuard.RequireMethod(typeof(NetworkBuildingObservers), replacement,
+            new[] { typeof(IBuildingObserverSimulationSystem), typeof(BuildingInstance).MakeByRefType(), typeof(IReadOnlyMapLayout) },
+            typeof(void));
         return body;
     }
 

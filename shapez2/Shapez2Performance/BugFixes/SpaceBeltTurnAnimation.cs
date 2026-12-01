@@ -1,3 +1,5 @@
+using Unity.Mathematics;
+using Game.Core.Coordinates;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -15,12 +17,12 @@ internal static class SpaceBeltTurnAnimation
     private static readonly int NearMultiplier = Shader.PropertyToID("_BeltArrowMultiplierNear");
     private static readonly Dictionary<MaterialInstanceId, BeltMaterial> Materials = new();
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
 #pragma warning disable CS0618
-        var draw = AccessTools.DeclaredMethod(typeof(SpacePathPlatformDrawer), nameof(SpacePathPlatformDrawer.Draw));
+        var draw = PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(SpacePathPlatformDrawer), nameof(SpacePathPlatformDrawer.Draw), new[] { typeof(FrameDrawOptions), typeof(GlobalChunkTransform).MakeByRefType(), typeof(IIslandConfiguration), typeof(LODMaterialAsset), typeof(float3) }, typeof(void)), "MeshProvider", "ISpacePathResources.GetMeshMaterials", "ILODMeshMaterial.TryGet");
 #pragma warning restore CS0618
-        harmony.Patch(draw, transpiler: new HarmonyMethod(typeof(SpaceBeltTurnAnimation), nameof(UseSynchronizedMaterial)));
+        batch.Patch(draw, transpiler: new HarmonyMethod(typeof(SpaceBeltTurnAnimation), nameof(UseSynchronizedMaterial)));
     }
 
     internal static void Release()
@@ -33,17 +35,17 @@ internal static class SpaceBeltTurnAnimation
     private static IEnumerable<CodeInstruction> UseSynchronizedMaterial(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var select = AccessTools.DeclaredMethod(typeof(ILODMeshMaterial), nameof(ILODMeshMaterial.TryGet));
+        var select = PatchGuard.RequireMethod(typeof(ILODMeshMaterial), nameof(ILODMeshMaterial.TryGet), new[] { typeof(int), typeof(int), typeof(IMeshReference).MakeByRefType(), typeof(IMaterialReference).MakeByRefType() }, typeof(bool));
         int call = body.FindIndex(op => op.Calls(select));
         if (call < 0 || body.Count(op => op.Calls(select)) != 1)
             throw new InvalidOperationException("找不到太空传送带绘制时的材质选择调用。");
 
 #pragma warning disable CS0618
-        var provider = AccessTools.DeclaredField(typeof(SpacePathPlatformDrawer), "MeshProvider");
+        var provider = PatchGuard.RequireField(typeof(SpacePathPlatformDrawer), "MeshProvider", typeof(ISpacePathResources));
 #pragma warning restore CS0618
         var ldarg = new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(body[call]).MoveBlocksFrom(body[call]);
         body[call].opcode = OpCodes.Call;
-        body[call].operand = AccessTools.DeclaredMethod(typeof(SpaceBeltTurnAnimation), nameof(TryGetMaterial));
+        body[call].operand = PatchGuard.RequireOwnedHook(typeof(SpaceBeltTurnAnimation), nameof(TryGetMaterial));
         body.InsertRange(call, new[] { ldarg, new CodeInstruction(OpCodes.Ldfld, provider) });
         return body;
     }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Emit;
 using Core.Events;
 using Core.Events.Logging;
@@ -14,22 +15,29 @@ internal static class BuildingCountNotifications
     internal const string DisableArgument = "--mlj-perf-original-building-count-notifications";
     [ThreadStatic] private static Batch? _active;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type patch = typeof(BuildingCountNotifications);
-        Type tracker = typeof(MapStructureCountTracker);
-        Type islands = typeof(ActionModifyIsland);
-        Type buildings = typeof(ActionModifyBuildings);
-        var targets = new[]
-        {
-            (AccessTools.DeclaredMethod(tracker, "BuildingAdded"), new HarmonyMethod(patch, nameof(CollectNotifications))),
-            (AccessTools.DeclaredMethod(tracker, "BuildingRemoved"), new HarmonyMethod(patch, nameof(CollectNotifications))),
-        };
-        foreach (var (target, transpiler) in targets)
-            harmony.Patch(target, transpiler: transpiler);
+        MethodInfo added = PatchGuard.RequireMethod(typeof(MapStructureCountTracker), "BuildingAdded",
+            new[] { typeof(BuildingModel) }, typeof(void));
+        MethodInfo removed = PatchGuard.RequireMethod(typeof(MapStructureCountTracker), "BuildingRemoved",
+            new[] { typeof(BuildingModel) }, typeof(void));
+        MethodInfo islands = PatchGuard.RequireMethod(typeof(ActionModifyIsland), "ExecuteInternal",
+            new[] { typeof(IInteractionMode), typeof(IPlayerAction).MakeByRefType() }, typeof(void));
+        MethodInfo buildings = PatchGuard.RequireMethod(typeof(ActionModifyBuildings), "ExecuteInternal",
+            new[] { typeof(IInteractionMode), typeof(IPlayerAction).MakeByRefType() }, typeof(void));
+
+        PatchGuard.RequireBody(added, "BuildingCounts", "Emit", "InvokeSafe");
+        PatchGuard.RequireBody(removed, "BuildingCounts", "Emit", "InvokeSafe");
+        PatchGuard.RequireBody(islands, "ExecuteDelete", "ExecutePlace");
+        PatchGuard.RequireBody(buildings, "CreateReversePlacement", "ApplySerializedState", "TryPlaceBuilding");
+
+        var transpiler = new HarmonyMethod(patch, nameof(CollectNotifications));
+        batch.Patch(added, transpiler: transpiler);
+        batch.Patch(removed, transpiler: transpiler);
         var end = new HarmonyMethod(patch, nameof(End));
-        harmony.Patch(AccessTools.DeclaredMethod(islands, "ExecuteInternal"), prefix: new HarmonyMethod(patch, nameof(BeginIslands)), finalizer: end);
-        harmony.Patch(AccessTools.DeclaredMethod(buildings, "ExecuteInternal"), prefix: new HarmonyMethod(patch, nameof(BeginBuildings)), finalizer: end);
+        batch.Patch(islands, prefix: new HarmonyMethod(patch, nameof(BeginIslands)), finalizer: end);
+        batch.Patch(buildings, prefix: new HarmonyMethod(patch, nameof(BeginBuildings)), finalizer: end);
     }
 
     private static void BeginIslands(ActionModifyIsland __instance, out Batch? __state)
@@ -79,7 +87,7 @@ internal static class BuildingCountNotifications
             if (calls.Length != 1)
                 throw new InvalidOperationException($"建筑计数通知 {original.Name} 的调用已改变。");
             calls[0].opcode = OpCodes.Call;
-            calls[0].operand = AccessTools.DeclaredMethod(typeof(BuildingCountNotifications), hook);
+            calls[0].operand = PatchGuard.RequireOwnedHook(typeof(BuildingCountNotifications), hook);
         }
     }
 

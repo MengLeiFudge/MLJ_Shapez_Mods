@@ -3,9 +3,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
+using Core.Events;
 using Game.Content.BuildingPath;
 using Game.Content.BuildingPath.Simulation;
 using Game.Core.Coordinates;
+using Game.Core.Map.Simulation;
 using HarmonyLib;
 
 namespace Shapez2Performance;
@@ -22,46 +24,61 @@ internal static class ConveyorPathRemoval
     internal static int BatchedPaths { get; private set; }
     internal static int BatchedBuildings { get; private set; }
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type pathSystem = typeof(BuildingPathSimulationSystem<ConnectableConveyorSimulation, BuildingItemInput, BuildingItemOutput>);
-        _deletePath = AccessTools.MethodDelegate<Action<ConveyorSimulationSystem, ConnectableConveyorSimulation>>(Method(pathSystem, "DeletePath"));
-        _removeTile = AccessTools.MethodDelegate<Action<ConveyorSimulationSystem, BuildingInstance>>(Method(pathSystem, "RemoveBuildingFromPath"));
-        var paths = AccessTools.FieldRefAccess<ConveyorSimulationSystem, Dictionary<GlobalTileCoordinate, ConnectableConveyorSimulation>>("PathByPosition");
+        MethodInfo deletePath = PatchGuard.RequireMethod(pathSystem, "DeletePath",
+            new[] { typeof(ConnectableConveyorSimulation) }, typeof(void));
+        MethodInfo removeBuilding = PatchGuard.RequireMethod(pathSystem, "RemoveBuildingFromPath",
+            new[] { typeof(BuildingInstance) }, typeof(void));
+        _deletePath = AccessTools.MethodDelegate<Action<ConveyorSimulationSystem, ConnectableConveyorSimulation>>(deletePath);
+        _removeTile = AccessTools.MethodDelegate<Action<ConveyorSimulationSystem, BuildingInstance>>(removeBuilding);
+        var paths = AccessTools.FieldRefAccess<ConveyorSimulationSystem, Dictionary<GlobalTileCoordinate, ConnectableConveyorSimulation>>(
+            PatchGuard.RequireField(pathSystem, "PathByPosition",
+                typeof(Dictionary<GlobalTileCoordinate, ConnectableConveyorSimulation>)));
         _getPaths = system => paths(system);
+
+        MethodInfo terminate = PatchGuard.RequireMethod(typeof(Simulator), "TerminateBuildingOffer",
+            new[] { typeof(BuildingInstance), typeof(int), typeof(IReadOnlyMapLayout) }, typeof(void));
+        MethodInfo deleteIsland = PatchGuard.RequireMethod(typeof(Map), nameof(Map.DeleteIsland),
+            new[] { typeof(IslandId).MakeByRefType() }, typeof(void));
+        MethodInfo deletePlatforms = PatchGuard.RequireMethod(typeof(ActionModifyIsland), "ExecuteDelete",
+            new[] { typeof(Core.Logging.ILogger), typeof(List<ActionModifyIsland.PlacePayload>) }, typeof(void));
+        MethodInfo editBuildings = PatchGuard.RequireMethod(typeof(ActionModifyBuildings), "ExecuteInternal",
+            new[] { typeof(IInteractionMode), typeof(IPlayerAction).MakeByRefType() }, typeof(void));
+        MethodInfo findTile = PatchGuard.RequireMethod(typeof(Simulator), nameof(Simulator.TryFindTileSimulation),
+            new[] { typeof(GlobalTileCoordinate).MakeByRefType(), typeof(ILocalizedTileSimulation).MakeByRefType() }, typeof(bool));
+        MethodInfo addBuilding = PatchGuard.RequireMethod(typeof(MapLayout), nameof(MapLayout.AddBuilding),
+            new[] { typeof(BuildingInstance) }, typeof(void));
+
+        PatchGuard.RequireBody(deletePath, "OnBeforeSimulationDestroyed", "PathByPosition");
+        PatchGuard.RequireBody(removeBuilding, "PathByPosition", "DeletePath");
+        PatchGuard.RequireBody(terminate, "BuildingOfferIsTerminated");
+        PatchGuard.RequireBody(deleteIsland, "_OnBeforeIslandRemoved", "IMapLayout.RemoveIsland");
+        PatchGuard.RequireBody(deletePlatforms, "GetIslandBuildings", "DeleteIsland");
+        PatchGuard.RequireBody(editBuildings, "CreateReversePlacement", "TryPlaceBuilding");
+        PatchGuard.RequireBody(findTile, "TileBasedSystems", "TryGetTileSimulation");
+        PatchGuard.RequireBody(addBuilding, "BuildingsByPosition", "_OnBuildingAdded");
 
         Type patch = typeof(ConveyorPathRemoval);
         var targets = new (MethodInfo Original, string? Prefix, string? Transpiler, string? Finalizer)[]
         {
-            (Method(typeof(Simulator), "TerminateBuildingOffer"), null, nameof(UsePathRemoval), null),
-            (Method(typeof(Map), nameof(Map.DeleteIsland)), nameof(Begin), nameof(FinishBeforeIslandEvent), nameof(End)),
-            (Method(typeof(ActionModifyIsland), "ExecuteDelete"), nameof(BeginIslandAction), null, nameof(End)),
-            (Method(typeof(ActionModifyBuildings), "ExecuteInternal"), nameof(BeginBuildingAction), null, nameof(End)),
-            (Method(typeof(Simulator), nameof(Simulator.TryFindTileSimulation)), nameof(FlushBeforeLookup), null, null),
-            (Method(typeof(MapLayout), nameof(MapLayout.AddBuilding)), nameof(FlushBeforeAdd), null, null),
+            (terminate, null, nameof(UsePathRemoval), null),
+            (deleteIsland, nameof(Begin), nameof(FinishBeforeIslandEvent), nameof(End)),
+            (deletePlatforms, nameof(BeginIslandAction), null, nameof(End)),
+            (editBuildings, nameof(BeginBuildingAction), null, nameof(End)),
+            (findTile, nameof(FlushBeforeLookup), null, null),
+            (addBuilding, nameof(FlushBeforeAdd), null, null),
         };
-        try
+        foreach (var target in targets)
         {
-            foreach (var target in targets)
-            {
-                harmony.Patch(target.Original,
-                    prefix: target.Prefix == null ? null : new HarmonyMethod(patch, target.Prefix),
-                    transpiler: target.Transpiler == null ? null : new HarmonyMethod(patch, target.Transpiler),
-                    finalizer: target.Finalizer == null ? null : new HarmonyMethod(patch, target.Finalizer));
-            }
-        }
-        catch
-        {
-            foreach (var target in targets)
-                foreach (string? name in new[] { target.Prefix, target.Transpiler, target.Finalizer })
-                    if (name != null)
-                        harmony.Unpatch(target.Original, Method(patch, name));
-            throw;
+            batch.Patch(target.Original,
+                prefix: target.Prefix == null ? null : new HarmonyMethod(patch, target.Prefix),
+                transpiler: target.Transpiler == null ? null : new HarmonyMethod(patch, target.Transpiler),
+                finalizer: target.Finalizer == null ? null : new HarmonyMethod(patch, target.Finalizer));
         }
     }
 
-    private static MethodInfo Method(Type type, string name) => AccessTools.DeclaredMethod(type, name)
-        ?? throw new MissingMethodException(type.FullName, name);
 
     private static void BeginIslandAction(ActionModifyIsland __instance, ActionModifyIsland.Payload ___Data, out PlatformRemoval? __state)
     {
@@ -125,23 +142,34 @@ internal static class ConveyorPathRemoval
     private static IEnumerable<CodeInstruction> UsePathRemoval(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        MethodInfo original = Method(typeof(IBuildingTenantSimulationSystem), nameof(IBuildingTenantSimulationSystem.BuildingOfferIsTerminated));
+        MethodInfo original = PatchGuard.RequireMethod(typeof(IBuildingTenantSimulationSystem),
+            nameof(IBuildingTenantSimulationSystem.BuildingOfferIsTerminated), new[]
+            {
+                typeof(BuildingInstance).MakeByRefType(), typeof(IReadOnlyMapLayout),
+                typeof(SimulationSystemPropagationHandle).MakeByRefType(),
+            }, typeof(bool));
         var sites = body.Where(op => op.Calls(original)).ToArray();
         if (sites.Length != 2)
             throw new InvalidOperationException("找不到建筑模拟系统的注销调用。");
         sites[1].opcode = OpCodes.Call;
-        sites[1].operand = Method(typeof(ConveyorPathRemoval), nameof(TerminateOffer));
+        sites[1].operand = PatchGuard.RequireMethod(typeof(ConveyorPathRemoval), nameof(TerminateOffer), new[]
+        {
+            typeof(IBuildingTenantSimulationSystem), typeof(BuildingInstance).MakeByRefType(), typeof(IReadOnlyMapLayout),
+            typeof(SimulationSystemPropagationHandle).MakeByRefType(),
+        }, typeof(bool));
         return body;
     }
 
     private static IEnumerable<CodeInstruction> FinishBeforeIslandEvent(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var removalEvent = AccessTools.DeclaredField(typeof(Map), "_OnBeforeIslandRemoved");
+        var removalEvent = PatchGuard.RequireField(typeof(Map), "_OnBeforeIslandRemoved",
+            typeof(MultiRegisterEvent<IslandId, IslandInstance>));
         int index = body.FindIndex(op => op.LoadsField(removalEvent));
         if (index < 0 || body.Count(op => op.LoadsField(removalEvent)) != 1)
             throw new InvalidOperationException("找不到平台移除通知的位置。");
-        var flush = new CodeInstruction(OpCodes.Call, Method(typeof(ConveyorPathRemoval), nameof(FinishPlatform)));
+        var flush = new CodeInstruction(OpCodes.Call, PatchGuard.RequireMethod(typeof(ConveyorPathRemoval),
+            nameof(FinishPlatform), Type.EmptyTypes, typeof(void)));
         flush.labels.AddRange(body[index].labels);
         body[index].labels.Clear();
         body.Insert(index, flush);

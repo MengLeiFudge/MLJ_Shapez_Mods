@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Threading;
@@ -30,27 +31,32 @@ internal static class MegaClusterParallel
     private static int _parallelDispatch;
     [ThreadStatic] private static int _worldWorkers;
 
-    internal static void Install(Harmony harmony, PerformanceLog log, bool useOriginalPlan, bool cacheUpdates, bool splitMain)
+    internal static void Install(PatchBatch batch, PerformanceLog log, bool useOriginalPlan, bool cacheUpdates, bool splitMain)
     {
         Type graph = typeof(SimulationGraph);
         Type cluster = typeof(SimulationCluster);
         Type patch = typeof(MegaClusterParallel);
-        var dispatch = AccessTools.DeclaredMethod(graph, "UpdateClusters", Type.EmptyTypes);
-        var update = AccessTools.DeclaredMethod(cluster, nameof(SimulationCluster.Update), new[] { typeof(Ticks) });
-        var clear = AccessTools.DeclaredMethod(cluster, nameof(SimulationCluster.Clear), Type.EmptyTypes);
-        var arguments = cluster.Assembly.GetType("Game.Core.Map.Simulation.Clustering.ClusterCreationArguments");
-        var reorder = arguments == null ? null : AccessTools.DeclaredMethod(cluster, "RecomputeUpdateOrder", new[] { arguments.MakeByRefType() });
-        var connect = AccessTools.DeclaredMethod(graph, "ConnectNode", new[] { typeof(SimulationNode) });
-        var disconnect = AccessTools.DeclaredMethod(graph, "DisconnectNode", new[] { typeof(SimulationNode) });
-        if (dispatch == null || update == null || clear == null || reorder == null || connect == null || disconnect == null)
-            throw new MissingMethodException("模拟簇更新或拓扑变更的方法签名已改变。");
+        Type arguments = PatchGuard.RequireType(ClusterTraversal.ArgumentsType);
+        MethodInfo dispatch = PatchGuard.RequireMethod(graph, "UpdateClusters", Type.EmptyTypes, typeof(void));
+        MethodInfo update = PatchGuard.RequireMethod(cluster, nameof(SimulationCluster.Update), new[] { typeof(Ticks) }, typeof(void));
+        MethodInfo clear = PatchGuard.RequireMethod(cluster, nameof(SimulationCluster.Clear), Type.EmptyTypes, typeof(void));
+        MethodInfo reorder = PatchGuard.RequireMethod(cluster, "RecomputeUpdateOrder", new[] { arguments.MakeByRefType() }, typeof(void));
+        MethodInfo connect = PatchGuard.RequireMethod(graph, "ConnectNode", new[] { typeof(SimulationNode) }, typeof(void));
+        MethodInfo disconnect = PatchGuard.RequireMethod(graph, "DisconnectNode", new[] { typeof(SimulationNode) }, typeof(void));
+        MethodInfo validOrder = PatchGuard.RequireMethod(cluster, "get_HasValidUpdateOrder", Type.EmptyTypes, typeof(bool));
+        MethodInfo setDelta = PatchGuard.RequireMethod(cluster, "set_DeltaTime", new[] { typeof(Ticks) }, typeof(void));
+        Type debugExtensions = PatchGuard.RequireType(
+            "Game.Core.Map.Simulation.Clustering.SimulationClusterDebugExtensions, Game.Core.Map.Simulation");
+        MethodInfo debug = PatchGuard.RequireMethod(debugExtensions, "CreateDebugInfo",
+            new[] { typeof(SimulationCluster), typeof(int) }, typeof(string));
 
-        _order = AccessTools.FieldRefAccess<SimulationCluster, List<SimulationNode>>("UpdateOrder");
-        _orderVersion = AccessTools.FieldRefAccess<List<SimulationNode>, int>("_version");
-        _validOrder = AccessTools.MethodDelegate<Func<SimulationCluster, bool>>(AccessTools.PropertyGetter(cluster, "HasValidUpdateOrder"));
-        _setDelta = AccessTools.MethodDelegate<Action<SimulationCluster, Ticks>>(AccessTools.PropertySetter(cluster, nameof(SimulationCluster.DeltaTime)));
-        _debug = AccessTools.MethodDelegate<Func<SimulationCluster, int, string>>(AccessTools.DeclaredMethod(
-            AccessTools.TypeByName("Game.Core.Map.Simulation.Clustering.SimulationClusterDebugExtensions"), "CreateDebugInfo"));
+        _order = AccessTools.FieldRefAccess<SimulationCluster, List<SimulationNode>>(
+            PatchGuard.RequireField(cluster, "UpdateOrder", typeof(List<SimulationNode>)));
+        _orderVersion = AccessTools.FieldRefAccess<List<SimulationNode>, int>(
+            PatchGuard.RequireField(typeof(List<SimulationNode>), "_version", typeof(int)));
+        _validOrder = AccessTools.MethodDelegate<Func<SimulationCluster, bool>>(validOrder);
+        _setDelta = AccessTools.MethodDelegate<Action<SimulationCluster, Ticks>>(setDelta);
+        _debug = AccessTools.MethodDelegate<Func<SimulationCluster, int, string>>(debug);
         _log = log;
         _useOriginalPlan = useOriginalPlan;
         _cacheUpdates = cacheUpdates;
@@ -58,14 +64,16 @@ internal static class MegaClusterParallel
 
         var invalidate = new HarmonyMethod(patch, nameof(Invalidate));
         var invalidateConnections = new HarmonyMethod(patch, nameof(InvalidateConnections));
-        harmony.Patch(clear, prefix: invalidate);
-        harmony.Patch(reorder, prefix: invalidate);
-        harmony.Patch(connect, postfix: invalidateConnections);
-        harmony.Patch(disconnect, prefix: invalidateConnections);
-        harmony.Patch(dispatch, prefix: new HarmonyMethod(patch, nameof(EnterWorldWorker)),
+        batch.Patch(PatchGuard.RequireBody(clear, "Clear", "set_HasValidUpdateOrder"), prefix: invalidate);
+        batch.Patch(PatchGuard.RequireBody(reorder, "get_ClusterTime", "Clear"), prefix: invalidate);
+        batch.Patch(PatchGuard.RequireBody(connect, "TryConnect", "AddValue"), postfix: invalidateConnections);
+        batch.Patch(PatchGuard.RequireBody(disconnect, "TryDisconnect", "RemoveValue"), prefix: invalidateConnections);
+        batch.Patch(PatchGuard.RequireBody(dispatch, "TryTake", "Update"),
+            prefix: new HarmonyMethod(patch, nameof(EnterWorldWorker)),
             finalizer: new HarmonyMethod(patch, nameof(LeaveWorldWorker)));
-        harmony.Patch(update, prefix: new HarmonyMethod(patch, nameof(Update)) { priority = Priority.Last });
-        _installed = true;
+        batch.Patch(PatchGuard.RequireBody(update, "set_DeltaTime", "get_ClusterTime"),
+            prefix: new HarmonyMethod(patch, nameof(Update)) { priority = Priority.Last });
+        batch.OnCommit(() => _installed = true, () => _installed = false);
     }
 
     private static void EnterWorldWorker(SimulationGraph __instance, bool ___UpdateClustersBeforeModification, out int __state)

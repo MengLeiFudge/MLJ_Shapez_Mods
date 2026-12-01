@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using Game.Core.Coordinates;
@@ -24,21 +25,43 @@ internal static class AsteroidMapPreview
     private static readonly ConditionalWeakTable<HUDModeConfigMapPreviewChunk, ChunkImages> Images = new();
     private static readonly ConditionalWeakTable<HUDModeConfigShapeGenerationEntry, Pending> Samples = new();
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
-        var preview = typeof(HUDModeConfigMapPreview);
-        var chunk = typeof(HUDModeConfigMapPreviewChunk);
-        var entry = typeof(HUDModeConfigShapeGenerationEntry);
-        var patch = typeof(AsteroidMapPreview);
+        Type preview = typeof(HUDModeConfigMapPreview);
+        Type chunk = typeof(HUDModeConfigMapPreviewChunk);
+        Type entry = typeof(HUDModeConfigShapeGenerationEntry);
+        Type patch = typeof(AsteroidMapPreview);
         HarmonyMethod Hook(string name) => new(patch, name);
-        harmony.Patch(AccessTools.DeclaredMethod(preview, "OnUpdate"), prefix: Hook(nameof(UpdatePreview)), transpiler: Hook(nameof(SelectNextChunk)));
-        harmony.Patch(AccessTools.DeclaredMethod(preview, nameof(HUDModeConfigMapPreview.Clear)), postfix: Hook(nameof(ReleasePreview)));
-        harmony.Patch(AccessTools.DeclaredMethod(chunk, "Clear"), prefix: Hook(nameof(ReleaseChunk)));
-        harmony.Patch(AccessTools.DeclaredMethod(chunk, nameof(HUDModeConfigMapPreviewChunk.Build)), prefix: Hook(nameof(BuildChunk)), postfix: Hook(nameof(TrackStockTexture)));
-        harmony.Patch(AccessTools.DeclaredMethod(entry, nameof(HUDModeConfigShapeGenerationEntry.Clear)), postfix: Hook(nameof(ReleaseSamples)));
-        harmony.Patch(AccessTools.DeclaredMethod(entry, "RebuildTextures"), prefix: Hook(nameof(UpdateSamples)));
-        harmony.Patch(AccessTools.DeclaredMethod(entry, nameof(HUDModeConfigShapeGenerationEntry.RebuildShapeImages)), postfix: Hook(nameof(QueueSamples)));
-        harmony.Patch(AccessTools.DeclaredMethod(preview, nameof(HUDModeConfigMapPreview.Rebuild)), prefix: Hook(nameof(QueueRebuild)));
+        MethodInfo update = PatchGuard.RequireMethod(preview, "OnUpdate",
+            new[] { typeof(InputDownstreamContext) }, typeof(void));
+        PatchGuard.RequireBody(update, "GenerationQueue", "InstantiatedChunks");
+        MethodInfo release = PatchGuard.RequireMethod(preview, nameof(HUDModeConfigMapPreview.Clear),
+            Type.EmptyTypes, typeof(void));
+        PatchGuard.RequireBody(release, "ReleaseChildViews", "InstantiatedChunkCoordinates");
+        MethodInfo releaseChunk = PatchGuard.RequireMethod(chunk, "Clear", Type.EmptyTypes, typeof(void));
+        PatchGuard.RequireBody(releaseChunk, "InstantiatedResources");
+        MethodInfo build = PatchGuard.RequireMethod(chunk, nameof(HUDModeConfigMapPreviewChunk.Build),
+            Type.EmptyTypes, typeof(void));
+        PatchGuard.RequireBody(build, "Generate", "InstantiatedResources");
+        MethodInfo releaseSamples = PatchGuard.RequireMethod(entry, nameof(HUDModeConfigShapeGenerationEntry.Clear),
+            Type.EmptyTypes, typeof(void));
+        PatchGuard.RequireBody(releaseSamples, "_Data", "_PreviewDependencies");
+        MethodInfo rebuildTextures = PatchGuard.RequireMethod(entry, "RebuildTextures", Type.EmptyTypes, typeof(void));
+        PatchGuard.RequireBody(rebuildTextures, "GenerateClusterShape", "RenderToTexture");
+        MethodInfo queueSamples = PatchGuard.RequireMethod(entry, nameof(HUDModeConfigShapeGenerationEntry.RebuildShapeImages),
+            Type.EmptyTypes, typeof(void));
+        PatchGuard.RequireBody(queueSamples, "NeedsRebuild");
+        MethodInfo queueRebuild = PatchGuard.RequireMethod(preview, nameof(HUDModeConfigMapPreview.Rebuild),
+            Type.EmptyTypes, typeof(void));
+        PatchGuard.RequireBody(queueRebuild, "GenerateDependencies", "Clear");
+        batch.Patch(update, prefix: Hook(nameof(UpdatePreview)), transpiler: Hook(nameof(SelectNextChunk)));
+        batch.Patch(release, postfix: Hook(nameof(ReleasePreview)));
+        batch.Patch(releaseChunk, prefix: Hook(nameof(ReleaseChunk)));
+        batch.Patch(build, prefix: Hook(nameof(BuildChunk)), postfix: Hook(nameof(TrackStockTexture)));
+        batch.Patch(releaseSamples, postfix: Hook(nameof(ReleaseSamples)));
+        batch.Patch(rebuildTextures, prefix: Hook(nameof(UpdateSamples)));
+        batch.Patch(queueSamples, postfix: Hook(nameof(QueueSamples)));
+        batch.Patch(queueRebuild, prefix: Hook(nameof(QueueRebuild)));
     }
 
     private static bool QueueRebuild(HUDModeConfigMapPreview __instance, HUDModeConfigShapeGenerationPreviewDependencies? ____Dependencies)
@@ -96,12 +119,13 @@ internal static class AsteroidMapPreview
     private static IEnumerable<CodeInstruction> SelectNextChunk(IEnumerable<CodeInstruction> instructions)
     {
         var codes = new List<CodeInstruction>(instructions);
-        var sort = AccessTools.Method(typeof(List<SuperChunkCoordinate>), nameof(List<SuperChunkCoordinate>.Sort), new[] { typeof(Comparison<SuperChunkCoordinate>) });
+        var sort = PatchGuard.RequireMethod(typeof(List<SuperChunkCoordinate>), nameof(List<SuperChunkCoordinate>.Sort),
+            new[] { typeof(Comparison<SuperChunkCoordinate>) }, typeof(void));
         var calls = codes.FindAll(code => code.Calls(sort));
         if (calls.Count != 1)
             throw new InvalidOperationException("未匹配地图预览队列的排序指令。");
         calls[0].opcode = OpCodes.Call;
-        calls[0].operand = AccessTools.Method(typeof(AsteroidMapPreview), nameof(MoveNearestToFront));
+        calls[0].operand = PatchGuard.RequireOwnedHook(typeof(AsteroidMapPreview), nameof(MoveNearestToFront));
         return codes;
     }
 

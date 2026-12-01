@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using Core.Logging;
 using Game.Content.Features.Signals;
 using Game.Content.Features.Signals.Conductor;
@@ -20,18 +21,29 @@ internal static class ControlledSignalInputSave
     private static AccessTools.FieldRef<SignalBuffer, SignalTicks> _lastSignalTick = null!;
     private static AccessTools.FieldRef<SignalBuffer, bool> _wasPushed = null!;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
-        _values = AccessTools.FieldRefAccess<SignalBuffer, ISignal[]>("Values");
-        _lastStartTicks = AccessTools.FieldRefAccess<SignalBuffer, Ticks>("LastStartTicks_T");
-        _lastSignalTick = AccessTools.FieldRefAccess<SignalBuffer, SignalTicks>("LastSignalTick");
-        _wasPushed = AccessTools.FieldRefAccess<SignalBuffer, bool>("WasPushedThisStartTick");
-        var type = typeof(MapSerializer);
+        _values = AccessTools.FieldRefAccess<SignalBuffer, ISignal[]>(
+            PatchGuard.RequireField(typeof(SignalBuffer), "Values", typeof(ISignal[])));
+        _lastStartTicks = AccessTools.FieldRefAccess<SignalBuffer, Ticks>(
+            PatchGuard.RequireField(typeof(SignalBuffer), "LastStartTicks_T", typeof(Ticks)));
+        _lastSignalTick = AccessTools.FieldRefAccess<SignalBuffer, SignalTicks>(
+            PatchGuard.RequireField(typeof(SignalBuffer), "LastSignalTick", typeof(SignalTicks)));
+        _wasPushed = AccessTools.FieldRefAccess<SignalBuffer, bool>(
+            PatchGuard.RequireField(typeof(SignalBuffer), "WasPushedThisStartTick", typeof(bool)));
+        PatchGuard.RequireField(typeof(MapSerializer), "Map", typeof(IMapModel));
+        PatchGuard.RequireField(typeof(MapSerializer), "Logger", typeof(ILogger));
+        MethodInfo serialize = PatchGuard.RequireMethod(typeof(MapSerializer), nameof(MapSerializer.Serialize),
+            new[] { typeof(ISavegameBlobWriter), typeof(int) }, typeof(void));
+        MethodInfo deserialize = PatchGuard.RequireMethod(typeof(MapSerializer), nameof(MapSerializer.Deserialize),
+            new[] { typeof(SavegameBlobReader) }, typeof(void));
+        PatchGuard.RequireBody(serialize, "get_Islands", "Write", "MapSimulationSerializer.Serialize");
+        PatchGuard.RequireBody(deserialize, "Deserialize_NEW", "Deserialize_PRE_1104",
+            "Deserialize_PRE_1114");
+
         var patch = typeof(ControlledSignalInputSave);
-        harmony.Patch(AccessTools.DeclaredMethod(type, nameof(MapSerializer.Serialize)),
-            postfix: new HarmonyMethod(patch, nameof(WriteInputs)));
-        harmony.Patch(AccessTools.DeclaredMethod(type, nameof(MapSerializer.Deserialize)),
-            postfix: new HarmonyMethod(patch, nameof(RestoreInputs)));
+        batch.Patch(serialize, postfix: new HarmonyMethod(patch, nameof(WriteInputs)));
+        batch.Patch(deserialize, postfix: new HarmonyMethod(patch, nameof(RestoreInputs)));
     }
 
     private static void WriteInputs(ISavegameBlobWriter writer, IMapModel ___Map)

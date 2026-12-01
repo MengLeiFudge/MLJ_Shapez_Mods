@@ -13,25 +13,25 @@ internal static class LargeBlueprintPreview
     private const int LargeBlueprintBuildingCount = 10000;
     private static IEntityPlacer? _largePlacer;
 
-    internal static void Install(Harmony harmony, PerformanceLog log)
+    internal static void Install(PatchBatch batch)
     {
-        Type starter = typeof(GameSessionOrchestrator).Assembly.GetType("BlueprintStarter")
-            ?? throw new TypeLoadException("BlueprintStarter");
-        MethodInfo start = AccessTools.DeclaredMethod(starter, nameof(IBlueprintStarter.StartBlueprintPlacement),
-            new[] { typeof(IAnnotatedBlueprint), typeof(GridRotation?) })
-            ?? throw new MissingMethodException(starter.FullName, nameof(IBlueprintStarter.StartBlueprintPlacement));
-        MethodInfo stage = AccessTools.DeclaredMethod(typeof(EntityPlacementRunner), "ModifyLayoutWithPlacementData",
-            new[] { typeof(IPlacementData) }) ?? throw new MissingMethodException(nameof(EntityPlacementRunner), "ModifyLayoutWithPlacementData");
-        MethodInfo stop = AccessTools.DeclaredMethod(typeof(EntityPlacementRunner), nameof(EntityPlacementRunner.StopPlacement),
-            new[] { typeof(IEntityPlacer) }) ?? throw new MissingMethodException(nameof(EntityPlacementRunner), nameof(EntityPlacementRunner.StopPlacement));
-
-        harmony.Patch(stage, prefix: new HarmonyMethod(typeof(LargeBlueprintPreview), nameof(StagePrediction)));
-        harmony.Patch(stop, postfix: new HarmonyMethod(typeof(LargeBlueprintPreview), nameof(ClearPlacer)));
-        harmony.Patch(start, postfix: new HarmonyMethod(typeof(LargeBlueprintPreview), nameof(ObserveBlueprint)));
-        log.LogInfo($"[light preview] 已启用。平台蓝图达到 {LargeBlueprintBuildingCount} 座建筑时，预览期间暂停预测物品流动。");
+        Type patch = typeof(LargeBlueprintPreview);
+        Type starter = PatchGuard.RequireType("BlueprintStarter, Game.Orchestration");
+        MethodInfo start = PatchGuard.RequireMethod(starter, nameof(IBlueprintStarter.StartBlueprintPlacement),
+            new[] { typeof(IAnnotatedBlueprint), typeof(GridRotation?) }, typeof(void));
+        PatchGuard.RequireBody(start, "CreateBlueprintPlacer", "StartPlacement");
+        MethodInfo stage = PatchGuard.RequireMethod(typeof(EntityPlacementRunner), "ModifyLayoutWithPlacementData",
+            new[] { typeof(IPlacementData) }, typeof(void));
+        PatchGuard.RequireBody(stage, "ComputeBuildingsToModify", "ComputeIslandsToModify");
+        MethodInfo stop = PatchGuard.RequireMethod(typeof(EntityPlacementRunner), nameof(EntityPlacementRunner.StopPlacement),
+            new[] { typeof(IEntityPlacer) }, typeof(void));
+        PatchGuard.RequireBody(stop, "EndPlacement", "OnEndPlacement");
+        batch.Patch(stage, prefix: new HarmonyMethod(patch, nameof(StagePrediction)));
+        batch.Patch(stop, postfix: new HarmonyMethod(patch, nameof(ClearPlacer)));
+        batch.Patch(start, postfix: new HarmonyMethod(patch, nameof(ObserveBlueprint)));
     }
 
-    private static void ObserveBlueprint(IAnnotatedBlueprint __0, EntityPlacementRunner ___PlacementRunner)
+    private static void ObserveBlueprint(IAnnotatedBlueprint __0, IEntityPlacementRunner ___PlacementRunner)
     {
         if (__0 is AnnotatedIslandBlueprint blueprint && blueprint.IslandBlueprint.BuildingCount >= LargeBlueprintBuildingCount &&
             ___PlacementRunner.TryGetCurrentPlacer(out IEntityPlacer placer))

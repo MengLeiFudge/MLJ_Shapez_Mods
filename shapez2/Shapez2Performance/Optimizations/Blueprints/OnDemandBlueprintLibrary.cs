@@ -21,80 +21,122 @@ internal static class OnDemandBlueprintLibrary
     private static readonly ConditionalWeakTable<IEnumerable<IBlueprintLibraryEntry>, Folder> ChildLists = new();
     private static readonly ConditionalWeakTable<GroupToolbarElement, ToolbarFolder> ToolbarFolders = new();
     private static readonly AccessTools.FieldRef<BlueprintLibraryFolder, List<IBlueprintLibraryEntry>> Children =
-        AccessTools.FieldRefAccess<BlueprintLibraryFolder, List<IBlueprintLibraryEntry>>("_Children");
+        AccessTools.FieldRefAccess<BlueprintLibraryFolder, List<IBlueprintLibraryEntry>>(
+            PatchGuard.RequireField(typeof(BlueprintLibraryFolder), "_Children", typeof(List<IBlueprintLibraryEntry>)));
     private static readonly AccessTools.FieldRef<BlueprintLibraryEntryBase, MultiRegisterEvent> FolderMetadataChanged =
-        AccessTools.FieldRefAccess<BlueprintLibraryEntryBase, MultiRegisterEvent>("_MetadataChanged");
+        AccessTools.FieldRefAccess<BlueprintLibraryEntryBase, MultiRegisterEvent>(
+            PatchGuard.RequireField(typeof(BlueprintLibraryEntryBase), "_MetadataChanged", typeof(MultiRegisterEvent)));
     private static readonly AccessTools.FieldRef<BlueprintLibrary, IBlueprintImporter> Importer =
-        AccessTools.FieldRefAccess<BlueprintLibrary, IBlueprintImporter>("BlueprintImporter");
+        AccessTools.FieldRefAccess<BlueprintLibrary, IBlueprintImporter>(
+            PatchGuard.RequireField(typeof(BlueprintLibrary), "BlueprintImporter", typeof(IBlueprintImporter)));
     private static readonly AccessTools.FieldRef<BlueprintLibraryEntry, int> EntryVersion =
-        AccessTools.FieldRefAccess<BlueprintLibraryEntry, int>("<Version>k__BackingField");
+        AccessTools.FieldRefAccess<BlueprintLibraryEntry, int>(
+            PatchGuard.RequireField(typeof(BlueprintLibraryEntry), "<Version>k__BackingField", typeof(int)));
     private static Action<BlueprintLibrary, BlueprintLibraryFolder> _setRoot = null!;
     private static Action<BlueprintLibrary> _restoreToolbar = null!;
     private static Action<HUDBlueprintLibrary> _rerender = null!;
     private static Action<BlueprintsToolbarBuilder, IParentToolbarElement, IEnumerable<IBlueprintLibraryEntry>, bool, bool> _buildToolbar = null!;
     private static PerformanceLog _log = null!;
 
-    internal static void Install(Harmony harmony, PerformanceLog log)
+    internal static void Install(PatchBatch batch, PerformanceLog log)
     {
-        _log = log;
+        Type patch = typeof(OnDemandBlueprintLibrary);
         Type library = typeof(BlueprintLibrary);
         Type hud = typeof(HUDBlueprintLibrary);
-        MethodInfo toolbar = Method(typeof(BlueprintsToolbarBuilder), "BuildSlotsForBlueprintEntry");
-        _setRoot = AccessTools.MethodDelegate<Action<BlueprintLibrary, BlueprintLibraryFolder>>(Method(library, "set_RootEntry"));
-        _restoreToolbar = AccessTools.MethodDelegate<Action<BlueprintLibrary>>(Method(library, "DeserializeBlueprintToolbarUnsafe"));
-        _rerender = AccessTools.MethodDelegate<Action<HUDBlueprintLibrary>>(Method(hud, "Rerender"));
-        _buildToolbar = AccessTools.MethodDelegate<Action<BlueprintsToolbarBuilder, IParentToolbarElement, IEnumerable<IBlueprintLibraryEntry>, bool, bool>>(toolbar);
+        Type runner = typeof(EntityPlacementRunner);
+        Type starter = PatchGuard.RequireType("BlueprintStarter, Game.Orchestration");
+        MethodInfo toolbar = PatchGuard.RequireMethod(typeof(BlueprintsToolbarBuilder), "BuildSlotsForBlueprintEntry", new[]
+        {
+            typeof(IParentToolbarElement), typeof(IEnumerable<IBlueprintLibraryEntry>), typeof(bool), typeof(bool),
+        }, typeof(void));
+        PatchGuard.RequireBody(toolbar, "BlueprintEntryToolbarElement", "GroupToolbarElement");
+        MethodInfo setRoot = PatchGuard.RequireMethod(library, "set_RootEntry",
+            new[] { typeof(BlueprintLibraryFolder) }, typeof(void));
+        PatchGuard.RequireBody(setRoot, "<RootEntry>k__BackingField");
+        MethodInfo restoreToolbar = PatchGuard.RequireMethod(library, "DeserializeBlueprintToolbarUnsafe",
+            Type.EmptyTypes, typeof(void));
+        PatchGuard.RequireBody(restoreToolbar, "get_ToolbarConfigFilePath", "_Shortcuts");
+        MethodInfo rerender = PatchGuard.RequireMethod(hud, "Rerender", Type.EmptyTypes, typeof(void));
+        PatchGuard.RequireBody(rerender, "ClearEntries", "UIFolderNavigators");
+        MethodInfo navEntry = PatchGuard.RequireMethod(typeof(HUDBlueprintLibraryNavEntry), "RebuildView",
+            Type.EmptyTypes, typeof(void));
+        PatchGuard.RequireBody(navEntry, "UIIconRenderer", "UIBlueprintVersionWarning");
         var patches = new[]
         {
-            (Method(hud, "Run"), nameof(Initialize)),
-            (Method(hud, "Show"), nameof(Open)),
-            (Method(hud, "Hide"), nameof(CancelPendingPlacement)),
-            (Method(library, "Dispose"), nameof(CancelPendingPlacement)),
-            (Method(typeof(EntityPlacementRunner), "StopCurrentPlacement"), nameof(CancelPendingPlacement)),
-            (AccessTools.DeclaredMethod(typeof(EntityPlacementRunner), nameof(EntityPlacementRunner.StartPlacement),
-                new[] { typeof(IEntityPlacer), typeof(bool), typeof(GridRotation) })
-                ?? throw new MissingMethodException(nameof(EntityPlacementRunner.StartPlacement)), nameof(CancelPendingPlacement)),
-            (Method(typeof(EntityPlacementRunner), "Update"), nameof(CancelOnEscape)),
-            (Method(hud, "Rerender"), nameof(MarkRendered)),
-            (Method(hud, "OnBlueprintAddToLibraryRequest"), nameof(Open)),
-            (Method(hud, "RequestDelete"), nameof(PrepareDelete)),
-            (Method(hud, "RequestEdit"), nameof(PrepareEdit)),
-            (Method(library, "TryScanDirectory"), nameof(ScanRoot)),
-            (Method(library, "TryFindEntryByRelativePath"), nameof(FindShortcut)),
-            (Method(library, "TrySaveEntry"), nameof(PrepareSave)),
-            (Method(library, "TryMoveEntry"), nameof(PrepareMove)),
-            (Method(typeof(HUDBlueprintLibraryFolderNavigator), "set_Folder"), nameof(OpenFolder)),
-            (Method(typeof(HUDEditBlueprintLibraryEntryDialog), "UpdateFolderDropdown"), nameof(IndexForEditDialog)),
-            (Method(typeof(HUDEditBlueprintLibraryEntryDialog), "HandleSaveAs"), nameof(IndexForEditDialog)),
-            (Method(typeof(BlueprintLibraryEntry), "get_BlueprintIcon"), nameof(ReadIcon)),
+            (Target(PatchGuard.RequireMethod(hud, "Run", Type.EmptyTypes, typeof(void)), "Refresh"), nameof(Initialize)),
+            (Target(PatchGuard.RequireMethod(hud, "Show", Type.EmptyTypes, typeof(void)),
+                "UIMainCanvasGroup", "UIBackground"), nameof(Open)),
+            (Target(PatchGuard.RequireMethod(hud, "Hide", Type.EmptyTypes, typeof(void)),
+                "DOFade", "UIBackground"), nameof(CancelPendingPlacement)),
+            (Target(PatchGuard.RequireMethod(library, "Dispose", Type.EmptyTypes, typeof(void)),
+                "_OnChanged"), nameof(CancelPendingPlacement)),
+            (Target(PatchGuard.RequireMethod(runner, "StopCurrentPlacement", Type.EmptyTypes, typeof(void)),
+                "TryGetCurrentPlacer", "StopPlacement"), nameof(CancelPendingPlacement)),
+            (Target(PatchGuard.RequireMethod(runner, "StartPlacement",
+                new[] { typeof(IEntityPlacer), typeof(bool), typeof(GridRotation) }, typeof(void)),
+                "ClearSelection", "OnStartPlacement"), nameof(CancelPendingPlacement)),
+            (Target(PatchGuard.RequireMethod(runner, "Update",
+                new[] { typeof(InputDownstreamContext), typeof(FrameDrawOptions) }, typeof(void)),
+                "UpdateCurrentPlacer", "OnPlacementDataChange"), nameof(CancelOnEscape)),
+            (rerender, nameof(MarkRendered)),
+            (Target(PatchGuard.RequireMethod(hud, "OnBlueprintAddToLibraryRequest",
+                new[] { typeof(IAnnotatedBlueprint), typeof(int) }, typeof(void)),
+                "ShowBlueprintAddRequest"), nameof(Open)),
+            (Target(PatchGuard.RequireMethod(hud, "RequestDelete",
+                new[] { typeof(IBlueprintLibraryEntry) }, typeof(void)),
+                "DoDelete", "get_Children"), nameof(PrepareDelete)),
+            (Target(PatchGuard.RequireMethod(hud, "RequestEdit",
+                new[] { typeof(IBlueprintLibraryEntry) }, typeof(void)),
+                "InitForExisting", "get_OnEdited"), nameof(PrepareEdit)),
+            (Target(PatchGuard.RequireMethod(library, "TryScanDirectory",
+                new[] { typeof(string), typeof(int), typeof(BlueprintLibraryFolder).MakeByRefType() }, typeof(bool)),
+                "TryImport", "TryScanDirectory"), nameof(ScanRoot)),
+            (Target(PatchGuard.RequireMethod(library, "TryFindEntryByRelativePath",
+                new[] { typeof(BlueprintLibraryFolder), typeof(string), typeof(IBlueprintLibraryEntry).MakeByRefType() }, typeof(bool)),
+                "get_RelativePath", "TryFindEntryByRelativePath"), nameof(FindShortcut)),
+            (Target(PatchGuard.RequireMethod(library, "TrySaveEntry", new[]
+                {
+                    typeof(string), typeof(IAnnotatedBlueprint), typeof(BlueprintLibraryFolder), typeof(bool), typeof(int),
+                }, typeof(bool)), "SanitizeName", "HandleNewChild"), nameof(PrepareSave)),
+            (Target(PatchGuard.RequireMethod(library, "TryMoveEntry",
+                new[] { typeof(IBlueprintLibraryEntry), typeof(BlueprintLibraryFolder) }, typeof(bool)),
+                "TryFindParentFolder", "TrySaveEntry"), nameof(PrepareMove)),
+            (Target(PatchGuard.RequireMethod(typeof(HUDBlueprintLibraryFolderNavigator), "set_Folder",
+                new[] { typeof(BlueprintLibraryFolder) }, typeof(void)),
+                "RefreshChildList", "UpdateFolderMetadata"), nameof(OpenFolder)),
+            (Target(PatchGuard.RequireMethod(typeof(HUDEditBlueprintLibraryEntryDialog), "UpdateFolderDropdown",
+                Type.EmptyTypes, typeof(void)), "get_AllChildren", "UIFolderDropdown"), nameof(IndexForEditDialog)),
+            (Target(PatchGuard.RequireMethod(typeof(HUDEditBlueprintLibraryEntryDialog), "HandleSaveAs",
+                Type.EmptyTypes, typeof(void)),
+                "UIDialogSimpleSelectPrefab", "HUDDialogSimpleSelect.Init"), nameof(IndexForEditDialog)),
+            (Target(PatchGuard.RequireMethod(typeof(BlueprintLibraryEntry), "get_BlueprintIcon",
+                Type.EmptyTypes, typeof(BlueprintIcon)), "_BlueprintIcon"), nameof(ReadIcon)),
             (toolbar, nameof(DeferToolbarFolder)),
-            (Method(typeof(GroupToolbarElement), "get_IsUnlocked"), nameof(AllowToolbarFolderSelection)),
-            (Method(typeof(GroupToolbarElement), "Select"), nameof(OpenToolbarFolder)),
-            (Method(AccessTools.TypeByName("BlueprintStarter") ?? throw new TypeLoadException("BlueprintStarter"), "StartBlueprintPlacement"), nameof(SelectBlueprint)),
+            (Target(PatchGuard.RequireMethod(typeof(GroupToolbarElement), "get_IsUnlocked",
+                Type.EmptyTypes, typeof(bool)), "get_Children", "Any"), nameof(AllowToolbarFolderSelection)),
+            (Target(PatchGuard.RequireMethod(typeof(GroupToolbarElement), "Select",
+                Type.EmptyTypes, typeof(void)), "PreferredIndex", "IsUnlocked"), nameof(OpenToolbarFolder)),
+            (Target(PatchGuard.RequireMethod(starter, "StartBlueprintPlacement",
+                new[] { typeof(IAnnotatedBlueprint), typeof(GridRotation?) }, typeof(void)),
+                "CreateBlueprintPlacer", "StartPlacement"), nameof(SelectBlueprint)),
         };
-        MethodInfo navEntry = Method(typeof(HUDBlueprintLibraryNavEntry), "RebuildView");
-        MethodInfo folderIcon = Method(typeof(OnDemandBlueprintLibrary), nameof(ShowUnlistedFolderIcon));
-        int installed = 0;
-        try
-        {
-            foreach (var (target, prefix) in patches)
-            {
-                harmony.Patch(target, prefix: new HarmonyMethod(typeof(OnDemandBlueprintLibrary), prefix));
-                installed++;
-            }
-            harmony.Patch(navEntry, postfix: new HarmonyMethod(folderIcon));
-        }
-        catch
-        {
-            for (int i = 0; i < installed; i++)
-                harmony.Unpatch(patches[i].Item1, Method(typeof(OnDemandBlueprintLibrary), patches[i].Item2));
-            throw;
-        }
-        log.LogInfo("[blueprint library] 已启用按需读取。");
+        foreach (var (target, prefix) in patches)
+            batch.Patch(target, prefix: new HarmonyMethod(patch, prefix));
+        batch.Patch(navEntry, postfix: new HarmonyMethod(patch, nameof(ShowUnlistedFolderIcon)));
+
+        _setRoot = AccessTools.MethodDelegate<Action<BlueprintLibrary, BlueprintLibraryFolder>>(setRoot);
+        _restoreToolbar = AccessTools.MethodDelegate<Action<BlueprintLibrary>>(restoreToolbar);
+        _rerender = AccessTools.MethodDelegate<Action<HUDBlueprintLibrary>>(rerender);
+        _buildToolbar = AccessTools.MethodDelegate<
+            Action<BlueprintsToolbarBuilder, IParentToolbarElement, IEnumerable<IBlueprintLibraryEntry>, bool, bool>>(toolbar);
+        _log = log;
     }
 
-    private static MethodInfo Method(Type type, string name) => AccessTools.DeclaredMethod(type, name)
-        ?? throw new MissingMethodException(type.FullName, name);
+    private static MethodInfo Target(MethodInfo method, params string[] anchors)
+    {
+        PatchGuard.RequireBody(method, anchors);
+        return method;
+    }
 
     internal static void CheckInGame(string relativePath)
     {
@@ -104,7 +146,7 @@ internal static class OnDemandBlueprintLibrary
             throw new InvalidOperationException("进入世界时蓝图库目录应当尚未读取。");
 
         var timer = Stopwatch.StartNew();
-        Method(typeof(HUDBlueprintLibrary), "Show").Invoke(hud, null);
+        PatchGuard.RequireMethod(typeof(HUDBlueprintLibrary), "Show", Type.EmptyTypes, typeof(void)).Invoke(hud, null);
         _log.LogInfo($"[blueprint library] 打开库并生成根目录界面，用时 {timer.Elapsed.TotalMilliseconds:F2} 毫秒。");
         if (!folder.Listed || root.Children.Count == 0)
             throw new InvalidOperationException("打开蓝图库后应列出根目录中的条目。");
@@ -121,7 +163,7 @@ internal static class OnDemandBlueprintLibrary
             throw new InvalidOperationException("打开目录后应当尚未解析蓝图。");
         var icon = entry.BlueprintIcon;
         bool hasSeparateIcon = entry.Version >= 5;
-        MethodInfo select = AccessTools.DeclaredMethod(typeof(HUDBlueprintLibrary), "SelectBlueprint", new[] { typeof(BlueprintLibraryEntry) });
+        MethodInfo select = PatchGuard.RequireMethod(typeof(HUDBlueprintLibrary), "SelectBlueprint", new[] { typeof(BlueprintLibraryEntry) }, typeof(void));
         select.Invoke(hud, new object[] { entry });
         if (entry.Blueprint is LibraryBlueprintFile || (hasSeparateIcon && !icon.Equals(entry.BlueprintIcon)))
             throw new InvalidOperationException("选中蓝图后应导入内容并保留列表图标。");
@@ -129,14 +171,14 @@ internal static class OnDemandBlueprintLibrary
 
         if (!library.Shortcuts.OfType<BlueprintLibraryFolder>().Any(item => item.Filename == parts[0]))
             return;
-        Type toolbarType = AccessTools.TypeByName("HUDToolbarView") ?? throw new TypeLoadException("HUDToolbarView");
+        Type toolbarType = PatchGuard.RequireType("HUDToolbarView, Game.Hud.View");
         var toolbarView = UnityEngine.Object.FindFirstObjectByType(toolbarType, UnityEngine.FindObjectsInactive.Include);
         var toolbar = Traverse.Create(toolbarView).Field("Toolbar").GetValue<IToolbar>();
         var category = toolbar.RootElement.GetChildren().OfType<BlueprintCategoryToolbarElement>().Single();
         var group = category.GetChildren().OfType<GroupToolbarElement>().First(item =>
             ToolbarFolders.TryGetValue(item, out var slot) && slot.Folder.Entry.Filename == parts[0]);
-        Method(toolbarType, "Select").Invoke(toolbarView, new object[] { category });
-        Method(toolbarType, "Select").Invoke(toolbarView, new object[] { group });
+        PatchGuard.RequireMethod(toolbarType, "Select", new[] { typeof(IToolbarElement) }, typeof(void)).Invoke(toolbarView, new object[] { category });
+        PatchGuard.RequireMethod(toolbarType, "Select", new[] { typeof(IToolbarElement) }, typeof(void)).Invoke(toolbarView, new object[] { group });
         if (group.GetChildren().Count == 0 || ToolbarFolders.TryGetValue(group, out _))
             throw new InvalidOperationException("点选快捷栏文件夹后应当列出其中的蓝图。");
         _log.LogInfo("[blueprint library] 快捷栏按需展开验证通过。");

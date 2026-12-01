@@ -1,3 +1,4 @@
+using Game.Core.Serialization;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -24,39 +25,26 @@ internal static class SignalNetworkPlacement
     private static AccessTools.FieldRef<SignalNetworkSystem, MultiRegisterEvent<IConnectableSimulation>> _created = null!;
     private static AccessTools.FieldRef<SignalNetworkSystem, ILogger> _logger = null!;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type patch = typeof(SignalNetworkPlacement);
         Type system = typeof(SignalNetworkSystem);
-        var action = AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "ExecuteInternal");
-        var restore = AccessTools.DeclaredMethod(typeof(MapSerializer), "<Deserialize_NEW>b__19_0");
-        var building = AccessTools.DeclaredMethod(system, nameof(SignalNetworkSystem.BuildingWasAdded));
-        _create = AccessTools.MethodDelegate<Create>(AccessTools.DeclaredMethod(system, "CreateNetwork", new[] { typeof(SignalNetworkJunction).MakeByRefType() }));
-        _add = AccessTools.MethodDelegate<Add>(AccessTools.DeclaredMethod(system, "AddToNetwork"));
-        _make = AccessTools.MethodDelegate<Func<SignalNetworkSystem, ConnectableSignalNetwork>>(AccessTools.DeclaredMethod(system, "CreateNetwork", Type.EmptyTypes));
-        _created = AccessTools.FieldRefAccess<SignalNetworkSystem, MultiRegisterEvent<IConnectableSimulation>>("OnSimulationCreated");
-        _logger = AccessTools.FieldRefAccess<SignalNetworkSystem, ILogger>("Logger");
-        var begin = AccessTools.DeclaredMethod(patch, nameof(Begin));
-        var end = AccessTools.DeclaredMethod(patch, nameof(End));
-        var merge = AccessTools.DeclaredMethod(patch, nameof(MergeNewNetworksBySize));
-        harmony.Patch(action, prefix: new HarmonyMethod(begin), finalizer: new HarmonyMethod(end));
-        try
-        {
-            harmony.Patch(building, transpiler: new HarmonyMethod(merge));
-            harmony.Patch(restore, prefix: new HarmonyMethod(patch, nameof(BeginRestore)), finalizer: new HarmonyMethod(end));
-        }
-        catch
-        {
-            harmony.Unpatch(action, begin);
-            harmony.Unpatch(action, end);
-            if (restore != null)
-            {
-                harmony.Unpatch(restore, AccessTools.DeclaredMethod(patch, nameof(BeginRestore)));
-                harmony.Unpatch(restore, end);
-            }
-            harmony.Unpatch(building, merge);
-            throw;
-        }
+        var action = PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(ActionModifyBuildings), "ExecuteInternal", new[] { typeof(IInteractionMode), typeof(IPlayerAction).MakeByRefType() }, typeof(void)), "CreateReversePlacement", "TryPlaceBuilding", "ApplySerializedState");
+        var restore = PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(MapSerializer), "<Deserialize_NEW>b__19_0", new[] { typeof(BinaryStringLUTSerializationVisitor) }, typeof(void)), "ReadInt_4", "IslandLayoutSerializer.Deserialize");
+        var building = PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(SignalNetworkSystem), nameof(SignalNetworkSystem.BuildingWasAdded), new[] { typeof(BuildingInstance).MakeByRefType(), typeof(IReadOnlyMapLayout) }, typeof(void)), "TryGetJunctions", "MergeNetworks", "OnSimulationCreated");
+        _create = AccessTools.MethodDelegate<Create>(PatchGuard.RequireMethod(system, "CreateNetwork", new[] { typeof(SignalNetworkJunction).MakeByRefType() }, typeof(void)));
+        _add = AccessTools.MethodDelegate<Add>(PatchGuard.RequireMethod(system, "AddToNetwork", new[] { typeof(SignalNetworkJunction).MakeByRefType(), typeof(ConnectableSignalNetwork) }, typeof(void)));
+        _make = AccessTools.MethodDelegate<Func<SignalNetworkSystem, ConnectableSignalNetwork>>(PatchGuard.RequireMethod(system, "CreateNetwork", Type.EmptyTypes, typeof(ConnectableSignalNetwork)));
+        _created = AccessTools.FieldRefAccess<SignalNetworkSystem, MultiRegisterEvent<IConnectableSimulation>>(
+            PatchGuard.RequireField(typeof(SignalNetworkSystem), "OnSimulationCreated", typeof(MultiRegisterEvent<IConnectableSimulation>)));
+        _logger = AccessTools.FieldRefAccess<SignalNetworkSystem, ILogger>(
+            PatchGuard.RequireField(typeof(SignalNetworkSystem), "Logger", typeof(ILogger)));
+        var begin = PatchGuard.RequireOwnedHook(patch, nameof(Begin));
+        var end = PatchGuard.RequireOwnedHook(patch, nameof(End));
+        var merge = PatchGuard.RequireOwnedHook(patch, nameof(MergeNewNetworksBySize));
+        batch.Patch(action, prefix: new HarmonyMethod(begin), finalizer: new HarmonyMethod(end));
+        batch.Patch(building, transpiler: new HarmonyMethod(merge));
+        batch.Patch(restore, prefix: new HarmonyMethod(patch, nameof(BeginRestore)), finalizer: new HarmonyMethod(end));
     }
 
     private static void Begin(ActionModifyBuildings __instance, bool ___UseBunchEditMode, out HashSet<ConnectableSignalNetwork>? __state)
@@ -92,7 +80,7 @@ internal static class SignalNetworkPlacement
     private static IEnumerable<CodeInstruction> MergeNewNetworksBySize(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var create = AccessTools.DeclaredMethod(typeof(SignalNetworkSystem), "CreateNetwork", new[] { typeof(SignalNetworkJunction).MakeByRefType() });
+        var create = PatchGuard.RequireMethod(typeof(SignalNetworkSystem), "CreateNetwork", new[] { typeof(SignalNetworkJunction).MakeByRefType() }, typeof(void));
         var first = SymbolExtensions.GetMethodInfo(() => Enumerable.First((IEnumerable<ConnectableSignalNetwork>)null!));
         ReplaceCall(create, nameof(CreateAndTrack));
         ReplaceCall(first, nameof(SelectNetwork));
@@ -104,7 +92,7 @@ internal static class SignalNetworkPlacement
             if (calls.Length != 1)
                 throw new InvalidOperationException($"找不到信号线路放置中的 {original.Name} 调用。");
             calls[0].opcode = OpCodes.Call;
-            calls[0].operand = AccessTools.DeclaredMethod(typeof(SignalNetworkPlacement), replacement);
+            calls[0].operand = PatchGuard.RequireOwnedHook(typeof(SignalNetworkPlacement), replacement);
         }
     }
 

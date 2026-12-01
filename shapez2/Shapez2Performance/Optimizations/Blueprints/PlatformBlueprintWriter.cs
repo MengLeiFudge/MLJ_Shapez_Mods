@@ -11,7 +11,8 @@ namespace Shapez2Performance;
 internal static class PlatformBlueprintWriter
 {
     private static readonly AccessTools.FieldRef<BlueprintWriter, IEntityResolver> EntityResolver =
-        AccessTools.FieldRefAccess<BlueprintWriter, IEntityResolver>("EntityResolver");
+        AccessTools.FieldRefAccess<BlueprintWriter, IEntityResolver>(
+            PatchGuard.RequireField(typeof(BlueprintWriter), "EntityResolver", typeof(IEntityResolver)));
 
     [ThreadStatic] internal static bool WritingBuildings;
 

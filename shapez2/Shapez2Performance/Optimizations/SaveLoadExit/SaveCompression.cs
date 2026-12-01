@@ -12,11 +12,12 @@ internal static class SaveCompression
 {
     internal const string DisableArgument = "--mlj-perf-original-save-compression";
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
-        MethodInfo write = AccessTools.DeclaredMethod(typeof(SaveFileAccessor), "WriteToStream")
-            ?? throw new MissingMethodException(nameof(SaveFileAccessor), "WriteToStream");
-        harmony.Patch(write, prefix: new HarmonyMethod(typeof(SaveCompression), nameof(WriteArchive)));
+        MethodInfo write = PatchGuard.RequireMethod(typeof(SaveFileAccessor), "WriteToStream",
+            new[] { typeof(Stream), typeof(IReadOnlyDictionary<string, byte[]>) }, typeof(void));
+        batch.Patch(PatchGuard.RequireBody(write, "PutNextEntry", "CloseEntry", "Finish"),
+            prefix: new HarmonyMethod(typeof(SaveCompression), nameof(WriteArchive)));
     }
 
     private static bool WriteArchive(Stream __0, IReadOnlyDictionary<string, byte[]> __1)

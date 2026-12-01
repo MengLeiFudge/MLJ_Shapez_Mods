@@ -12,16 +12,14 @@ internal static class PlacementRotation
 {
     internal const string DisableArgument = "--mlj-perf-original-placement-rotation";
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         var runner = typeof(EntityPlacementRunner);
         var patch = typeof(PlacementRotation);
-        harmony.Patch(AccessTools.DeclaredMethod(runner, nameof(EntityPlacementRunner.StartPlacement),
-            new[] { typeof(IEntityPlacer), typeof(bool), typeof(GridRotation) }),
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(runner, nameof(EntityPlacementRunner.StartPlacement), new[] { typeof(IEntityPlacer), typeof(bool), typeof(GridRotation) }, typeof(void)), "CurrentPlacer", "StopPlacement", "GetPreferredRotationForPlacer"),
             transpiler: new HarmonyMethod(patch, nameof(KeepExplicitRotation)));
-        harmony.Patch(AccessTools.DeclaredMethod(runner, nameof(EntityPlacementRunner.StartPlacement),
-            new[] { typeof(IEntityPlacer) }), prefix: new HarmonyMethod(patch, nameof(StopBeforeReadingPreferences)));
-        harmony.Patch(AccessTools.DeclaredMethod(runner, "SavePreferencesAfterPlacementStops"),
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(runner, nameof(EntityPlacementRunner.StartPlacement), new[] { typeof(IEntityPlacer) }, typeof(void)), "FlippingPreferencePerPlacer", "GetPreferredRotationForPlacer", "StartPlacement"), prefix: new HarmonyMethod(patch, nameof(StopBeforeReadingPreferences)));
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(runner, "SavePreferencesAfterPlacementStops", new[] { typeof(IEntityPlacer), typeof(PlacementInputHolder) }, typeof(void)), "FlippingPreferencePerPlacer", "PreferredBuildingRotation", "PreferredIslandRotation"),
             prefix: new HarmonyMethod(patch, nameof(SaveWithoutPlacement)));
     }
 
@@ -34,8 +32,8 @@ internal static class PlacementRotation
     private static IEnumerable<CodeInstruction> KeepExplicitRotation(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var preferred = AccessTools.DeclaredMethod(typeof(EntityPlacementRunner), "GetPreferredRotationForPlacer");
-        var stop = AccessTools.DeclaredMethod(typeof(EntityPlacementRunner), nameof(EntityPlacementRunner.StopPlacement));
+        var preferred = PatchGuard.RequireMethod(typeof(EntityPlacementRunner), "GetPreferredRotationForPlacer", new[] { typeof(IEntityPlacer) }, typeof(GridRotation));
+        var stop = PatchGuard.RequireMethod(typeof(EntityPlacementRunner), nameof(EntityPlacementRunner.StopPlacement), new[] { typeof(IEntityPlacer) }, typeof(void));
         int call = body.FindIndex(op => op.Calls(preferred));
         if (call < 3 || call + 1 >= body.Count || body.Count(op => op.Calls(preferred)) != 1 ||
             !body[call - 3].Calls(stop) || !body[call - 2].IsLdarg(0) || !body[call - 1].IsLdarg(1) ||

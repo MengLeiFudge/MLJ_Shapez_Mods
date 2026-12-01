@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Emit;
 using Game.Core.Map.Simulation.Clustering;
 using Game.Core.Simulation;
@@ -21,31 +22,39 @@ internal static class PlatformClusterSplit
     private static Action<SimulationGraph, SimulationCluster> _prepareCluster = null!;
     private static Action<SimulationGraph, SimulationCluster> _addToChunkLookup = null!;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type graph = typeof(SimulationGraph);
         Type cluster = typeof(SimulationCluster);
-        _hasValidOrder = AccessTools.MethodDelegate<Func<SimulationCluster, bool>>(AccessTools.PropertyGetter(cluster, "HasValidUpdateOrder"));
-        _updateOrder = AccessTools.FieldRefAccess<SimulationCluster, List<SimulationNode>>("UpdateOrder");
-        _createCluster = AccessTools.MethodDelegate<Func<SimulationGraph, Ticks, SimulationCluster>>(
-            AccessTools.DeclaredMethod(graph, "CreateCluster", new[] { typeof(Ticks) }));
-        _prepareCluster = AccessTools.MethodDelegate<Action<SimulationGraph, SimulationCluster>>(
-            AccessTools.DeclaredMethod(graph, "PrepareClusterForUpdate", new[] { cluster }));
-        var addToChunkLookup = AccessTools.DeclaredMethod(graph, "AddToChunkLookup", new[] { cluster });
+        MethodInfo finalize = PatchGuard.RequireMethod(graph, "FinalizeBunchEditMode", Type.EmptyTypes, typeof(void));
+        MethodInfo prepare = PatchGuard.RequireMethod(graph, "PrepareClusterForUpdate", new[] { cluster }, typeof(void));
+        MethodInfo createCluster = PatchGuard.RequireMethod(graph, "CreateCluster", new[] { typeof(Ticks) }, typeof(SimulationCluster));
+        MethodInfo addToChunkLookup = PatchGuard.RequireMethod(graph, "AddToChunkLookup", new[] { cluster }, typeof(void));
+        MethodInfo hasValidOrder = PatchGuard.RequireMethod(cluster, "get_HasValidUpdateOrder", Type.EmptyTypes, typeof(bool));
+        _hasValidOrder = AccessTools.MethodDelegate<Func<SimulationCluster, bool>>(hasValidOrder);
+        _updateOrder = AccessTools.FieldRefAccess<SimulationCluster, List<SimulationNode>>(
+            PatchGuard.RequireField(cluster, "UpdateOrder", typeof(List<SimulationNode>)));
+        _createCluster = AccessTools.MethodDelegate<Func<SimulationGraph, Ticks, SimulationCluster>>(createCluster);
+        _prepareCluster = AccessTools.MethodDelegate<Action<SimulationGraph, SimulationCluster>>(prepare);
         _addToChunkLookup = AccessTools.MethodDelegate<Action<SimulationGraph, SimulationCluster>>(addToChunkLookup);
+
         Type patch = typeof(PlatformClusterSplit);
-        harmony.Patch(AccessTools.DeclaredMethod(graph, "FinalizeBunchEditMode"),
+        batch.Patch(PatchGuard.RequireBody(finalize, "RecomputeChunks", "AddToChunkLookup"),
             transpiler: new HarmonyMethod(patch, nameof(PrepareAtBatchCommit)));
-        harmony.Patch(AccessTools.DeclaredMethod(graph, "PrepareClusterForUpdate", new[] { cluster }),
+        batch.Patch(PatchGuard.RequireBody(prepare, "ValidateCluster", "CreateCluster"),
             prefix: new HarmonyMethod(patch, nameof(PrepareIfSplit)));
-        Enabled = true;
+        batch.OnCommit(() => Enabled = true, () => Enabled = false);
     }
 
     private static IEnumerable<CodeInstruction> PrepareAtBatchCommit(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var add = AccessTools.DeclaredMethod(typeof(SimulationGraph), "AddToChunkLookup", new[] { typeof(SimulationCluster) });
-        var recompute = AccessTools.DeclaredMethod(typeof(SimulationCluster), nameof(SimulationCluster.RecomputeChunks));
+        MethodInfo add = PatchGuard.RequireMethod(typeof(SimulationGraph), "AddToChunkLookup",
+            new[] { typeof(SimulationCluster) }, typeof(void));
+        MethodInfo recompute = PatchGuard.RequireMethod(typeof(SimulationCluster), nameof(SimulationCluster.RecomputeChunks),
+            Type.EmptyTypes, typeof(void));
+        MethodInfo indexAndSplit = PatchGuard.RequireMethod(typeof(PlatformClusterSplit), nameof(IndexAndSplitBatch),
+            new[] { typeof(SimulationGraph), typeof(SimulationCluster) }, typeof(void));
         int i = body.FindIndex(op => op.Calls(recompute));
         if (i < 1 || i + 3 >= body.Count || !body[i - 1].IsLdloc() || !body[i + 1].IsLdarg(0) ||
             body[i - 1].opcode != body[i + 2].opcode || !Equals(body[i - 1].operand, body[i + 2].operand) ||
@@ -55,7 +64,7 @@ internal static class PlatformClusterSplit
         body[i].opcode = OpCodes.Pop;
         body[i].operand = null;
         body[i + 3].opcode = OpCodes.Call;
-        body[i + 3].operand = AccessTools.DeclaredMethod(typeof(PlatformClusterSplit), nameof(IndexAndSplitBatch));
+        body[i + 3].operand = indexAndSplit;
         return body;
     }
 

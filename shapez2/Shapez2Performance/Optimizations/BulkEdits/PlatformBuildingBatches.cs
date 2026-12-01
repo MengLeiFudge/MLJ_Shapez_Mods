@@ -29,7 +29,7 @@ internal static class PlatformBuildingBatches
     private static Action<BuildingModel, PlaceBuildingPayload> _deserializeState = null!;
     private static bool _fastRestore;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         _splitClusters = PlatformClusterSplit.Enabled;
         string[] args = Environment.GetCommandLineArgs();
@@ -41,41 +41,34 @@ internal static class PlatformBuildingBatches
                 BatchSize = value;
         }
         Type action = typeof(ActionModifyIsland);
-        MethodInfo place = AccessTools.DeclaredMethod(action, "ExecutePlace",
-            new[] { typeof(IInteractionMode), typeof(List<ActionModifyIsland.DeletePayload>) })
-            ?? throw new MissingMethodException(action.FullName, "ExecutePlace");
-        harmony.Patch(place, prefix: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(Begin)),
+        MethodInfo place = PatchGuard.RequireBody(PatchGuard.RequireMethod(action, "ExecutePlace", new[] { typeof(IInteractionMode), typeof(List<ActionModifyIsland.DeletePayload>) }, typeof(void)), "TryPlaceIsland", "TryPlaceBuildings", "ApplySerializedState");
+        batch.Patch(place, prefix: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(Begin)),
             transpiler: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(FlushBeforeRestore)),
             finalizer: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(End)));
-        MethodInfo child = AccessTools.DeclaredMethod(action, "TryPlaceBuildings",
-            new[] { typeof(IInteractionMode), typeof(IReadOnlyList<PlaceBuildingPayload>), typeof(int).MakeByRefType() })
-            ?? throw new MissingMethodException(action.FullName, "TryPlaceBuildings");
-        harmony.Patch(child, prefix: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(BeginChild)));
+        MethodInfo child = PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(ActionModifyIsland), "TryPlaceBuildings", new[] { typeof(IInteractionMode), typeof(IReadOnlyList<PlaceBuildingPayload>), typeof(int).MakeByRefType() }, typeof(bool)), "ActionModifyBuildings", "PlayerAction.ExecuteChildAction");
+        batch.Patch(child, prefix: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(BeginChild)));
         _fastRestore = !args.Contains(OriginalBuildingRestoreArgument, StringComparer.Ordinal);
         if (_fastRestore)
         {
-            MethodInfo state = AccessTools.DeclaredMethod(action, "PreparePlacePayloadWithIslandId")
-                ?? throw new MissingMethodException(action.FullName, "PreparePlacePayloadWithIslandId");
+            MethodInfo state = PatchGuard.RequireBody(PatchGuard.RequireMethod(action, "PreparePlacePayloadWithIslandId", new[] { typeof(IEnumerable<PlaceBuildingPayload>), typeof(IslandId) }, typeof(List<PlaceBuildingPayload>)), "Enumerable.Select", "Enumerable.ToList");
             _deserializeState = AccessTools.MethodDelegate<Action<BuildingModel, PlaceBuildingPayload>>(
-                AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "DeserializeBuildingState"));
-            harmony.Patch(state, prefix: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(CollectStates)));
-            harmony.Patch(AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), nameof(ActionModifyBuildings.ApplySerializedState)),
+                PatchGuard.RequireMethod(typeof(ActionModifyBuildings), "DeserializeBuildingState", new[] { typeof(BuildingModel), typeof(PlaceBuildingPayload) }, typeof(void)));
+            batch.Patch(state, prefix: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(CollectStates)));
+            batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(ActionModifyBuildings), nameof(ActionModifyBuildings.ApplySerializedState), new[] { typeof(IMapModel), typeof(IReadOnlyCollection<PlaceBuildingPayload>) }, typeof(void)), "TryGetIsland", "TryGetBuilding", "DeserializeBuildingState"),
                 prefix: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(HasStateToRestore)));
         }
 
         Type graph = typeof(SimulationGraph);
-        MethodInfo find = AccessTools.DeclaredMethod(graph, "FindConnectableNodes")
-            ?? throw new MissingMethodException(graph.FullName, "FindConnectableNodes");
-        MethodInfo prepare = AccessTools.DeclaredMethod(graph, "PrepareClustersConnectableToNewNodeForModification")
-            ?? throw new MissingMethodException(graph.FullName, "PrepareClustersConnectableToNewNodeForModification");
-        MethodInfo settle = AccessTools.DeclaredMethod(graph, "FinalizeBunchEditMode")
-            ?? throw new MissingMethodException(graph.FullName, "FinalizeBunchEditMode");
+        MethodInfo find = PatchGuard.RequireMethod(graph, "FindConnectableNodes", new[] { typeof(SimulationNode), typeof(HashSet<SimulationNode>) }, typeof(void));
+        MethodInfo prepare = PatchGuard.RequireMethod(graph, "PrepareClustersConnectableToNewNodeForModification", new[] { typeof(SimulationNode) }, typeof(void));
+        MethodInfo settle = PatchGuard.RequireBody(PatchGuard.RequireMethod(graph, "FinalizeBunchEditMode", Type.EmptyTypes, typeof(void)), "PrepareClustersConnectableToNewNodeForModification", "ConnectNode", "ConsumeClusterFast");
         _findNeighbors = AccessTools.MethodDelegate<Action<SimulationGraph, SimulationNode, HashSet<SimulationNode>>>(find);
         _prepareNeighbors = AccessTools.MethodDelegate<Action<SimulationGraph, SimulationNode>>(prepare);
-        _hasValidOrder = AccessTools.MethodDelegate<Func<SimulationCluster, bool>>(AccessTools.PropertyGetter(typeof(SimulationCluster), "HasValidUpdateOrder"));
-        _hasValidChunks = AccessTools.MethodDelegate<Func<SimulationCluster, bool>>(AccessTools.PropertyGetter(typeof(SimulationCluster), "HasValidChunks"));
-        _updateBeforeModification = AccessTools.FieldRefAccess<SimulationGraph, bool>("UpdateClustersBeforeModification");
-        harmony.Patch(settle, transpiler: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(SkipEmptyNeighborPreparation)));
+        _hasValidOrder = AccessTools.MethodDelegate<Func<SimulationCluster, bool>>(PatchGuard.RequireMethod(typeof(SimulationCluster), "get_HasValidUpdateOrder", Type.EmptyTypes, typeof(bool)));
+        _hasValidChunks = AccessTools.MethodDelegate<Func<SimulationCluster, bool>>(PatchGuard.RequireMethod(typeof(SimulationCluster), "get_HasValidChunks", Type.EmptyTypes, typeof(bool)));
+        _updateBeforeModification = AccessTools.FieldRefAccess<SimulationGraph, bool>(
+            PatchGuard.RequireField(typeof(SimulationGraph), "UpdateClustersBeforeModification", typeof(bool)));
+        batch.Patch(settle, transpiler: new HarmonyMethod(typeof(PlatformBuildingBatches), nameof(SkipEmptyNeighborPreparation)));
     }
 
     private static void Begin(ActionModifyIsland __instance, ActionModifyIsland.Payload ___Data, out BuildingBatch? __state)
@@ -101,23 +94,23 @@ internal static class PlatformBuildingBatches
     private static IEnumerable<CodeInstruction> FlushBeforeRestore(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        MethodInfo apply = AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), nameof(ActionModifyBuildings.ApplySerializedState));
+        MethodInfo apply = PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(ActionModifyBuildings), nameof(ActionModifyBuildings.ApplySerializedState), new[] { typeof(IMapModel), typeof(IReadOnlyCollection<PlaceBuildingPayload>) }, typeof(void)), "TryGetIsland", "TryGetBuilding", "DeserializeBuildingState");
         int index = body.FindIndex(op => op.Calls(apply));
         if (index < 0 || body.Count(op => op.Calls(apply)) != 1)
             throw new InvalidOperationException("找不到平台蓝图恢复建筑状态的调用。");
-        body[index].operand = AccessTools.DeclaredMethod(typeof(PlatformBuildingBatches), nameof(RestoreState));
+        body[index].operand = PatchGuard.RequireOwnedHook(typeof(PlatformBuildingBatches), nameof(RestoreState));
         return body;
     }
 
     private static IEnumerable<CodeInstruction> SkipEmptyNeighborPreparation(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        MethodInfo prepare = AccessTools.DeclaredMethod(typeof(SimulationGraph), "PrepareClustersConnectableToNewNodeForModification");
+        MethodInfo prepare = PatchGuard.RequireMethod(typeof(SimulationGraph), "PrepareClustersConnectableToNewNodeForModification", new[] { typeof(SimulationNode) }, typeof(void));
         int index = body.FindIndex(op => op.Calls(prepare));
         if (index < 0 || body.Count(op => op.Calls(prepare)) != 1)
             throw new InvalidOperationException("找不到模拟图批处理中的相邻簇准备步骤。");
         body[index].opcode = OpCodes.Call;
-        body[index].operand = AccessTools.DeclaredMethod(typeof(PlatformBuildingBatches), nameof(PrepareExistingNeighbors));
+        body[index].operand = PatchGuard.RequireOwnedHook(typeof(PlatformBuildingBatches), nameof(PrepareExistingNeighbors));
         return body;
     }
 

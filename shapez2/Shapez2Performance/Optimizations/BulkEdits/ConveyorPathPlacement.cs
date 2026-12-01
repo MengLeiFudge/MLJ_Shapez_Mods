@@ -7,6 +7,7 @@ using Game.Content.BuildingPath;
 using Game.Content.BuildingPath.Prediction;
 using Game.Content.BuildingPath.Simulation;
 using Game.Core.Coordinates;
+using Game.Core.Map.Simulation;
 using HarmonyLib;
 
 namespace Shapez2Performance;
@@ -16,45 +17,51 @@ internal static class ConveyorPathPlacement
     internal const string DisableArgument = "--mlj-perf-original-conveyor-placement";
     [ThreadStatic] private static Edit? _edit;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         PathSystem<ConnectableConveyorSimulation>.Bind();
         PathSystem<ConnectablePathPredictionSimulation>.Bind();
         Type simulator = typeof(Simulator);
         Type patch = typeof(ConveyorPathPlacement);
-        var initialize = Method(simulator, "InitializeSystemsWithLayoutContent");
-        var start = Method(simulator, "StartBunchEdit");
-        var targets = new[]
-        {
-            (Method(simulator, "OfferBuilding"), nameof(CollectOffers), true),
-            (Method(simulator, "FinishBunchEdit"), nameof(Finish), false),
-            (Method(simulator, nameof(Simulator.TryFindTileSimulation)), nameof(FlushBeforeLookup), false),
-            (Method(simulator, "TerminateBuildingOffer"), nameof(FlushBeforeRemove), false),
-            (Method(typeof(ActionModifyBuildings), nameof(ActionModifyBuildings.ApplySerializedState)), nameof(FlushBeforeRestore), false),
-        };
-        try
-        {
-            foreach (var (target, name, transpile) in targets)
-            {
-                var hook = new HarmonyMethod(patch, name);
-                harmony.Patch(target, prefix: transpile ? null : hook, transpiler: transpile ? hook : null);
-            }
-            harmony.Patch(start, prefix: new HarmonyMethod(patch, nameof(Begin)), finalizer: new HarmonyMethod(patch, nameof(AbortStart)));
-            harmony.Patch(initialize, finalizer: new HarmonyMethod(patch, nameof(AbortInitialization)));
-        }
-        catch
-        {
-            foreach (var (target, name, _) in targets)
-                harmony.Unpatch(target, Method(patch, name));
-            harmony.Unpatch(start, Method(patch, nameof(Begin)));
-            harmony.Unpatch(start, Method(patch, nameof(AbortStart)));
-            harmony.Unpatch(initialize, Method(patch, nameof(AbortInitialization)));
-            throw;
-        }
-    }
+        MethodInfo initialize = PatchGuard.RequireMethod(simulator, "InitializeSystemsWithLayoutContent",
+            new[] { typeof(IReadOnlyMapLayout) }, typeof(void));
+        MethodInfo start = PatchGuard.RequireMethod(simulator, "StartBunchEdit", Type.EmptyTypes, typeof(void));
+        MethodInfo offers = PatchGuard.RequireMethod(simulator, "OfferBuilding",
+            new[] { typeof(BuildingInstance), typeof(int), typeof(IReadOnlyMapLayout) }, typeof(void));
+        MethodInfo finish = PatchGuard.RequireMethod(simulator, "FinishBunchEdit", Type.EmptyTypes, typeof(void));
+        MethodInfo findTile = PatchGuard.RequireMethod(simulator, nameof(Simulator.TryFindTileSimulation),
+            new[] { typeof(GlobalTileCoordinate).MakeByRefType(), typeof(ILocalizedTileSimulation).MakeByRefType() }, typeof(bool));
+        MethodInfo terminate = PatchGuard.RequireMethod(simulator, "TerminateBuildingOffer",
+            new[] { typeof(BuildingInstance), typeof(int), typeof(IReadOnlyMapLayout) }, typeof(void));
+        MethodInfo restore = PatchGuard.RequireMethod(typeof(ActionModifyBuildings),
+            nameof(ActionModifyBuildings.ApplySerializedState),
+            new[] { typeof(IMapModel), typeof(IReadOnlyCollection<PlaceBuildingPayload>) }, typeof(void));
 
-    private static MethodInfo Method(Type type, string name) => AccessTools.DeclaredMethod(type, name)
-        ?? throw new MissingMethodException(type.FullName, name);
+        PatchGuard.RequireBody(initialize, "StartBunchEdit", "FinishBunchEdit", "RevealBuilding");
+        PatchGuard.RequireBody(start, "BunchEditSystems");
+        PatchGuard.RequireBody(offers, "BuildingIsOffered", "SpecializedBuildingTenantSystemsByType");
+        PatchGuard.RequireBody(finish, "BunchEditSystems", "FinalizeBunchEditMode");
+        PatchGuard.RequireBody(findTile, "TileBasedSystems", "TryGetTileSimulation");
+        PatchGuard.RequireBody(terminate, "BuildingOfferIsTerminated");
+        PatchGuard.RequireBody(restore, "DeserializeBuildingState");
+
+        var targets = new (MethodInfo Original, string Name, bool Transpile)[]
+        {
+            (offers, nameof(CollectOffers), true),
+            (finish, nameof(Finish), false),
+            (findTile, nameof(FlushBeforeLookup), false),
+            (terminate, nameof(FlushBeforeRemove), false),
+            (restore, nameof(FlushBeforeRestore), false),
+        };
+        foreach (var (target, name, transpile) in targets)
+        {
+            var hook = new HarmonyMethod(patch, name);
+            batch.Patch(target, prefix: transpile ? null : hook, transpiler: transpile ? hook : null);
+        }
+        batch.Patch(start, prefix: new HarmonyMethod(patch, nameof(Begin)),
+            finalizer: new HarmonyMethod(patch, nameof(AbortStart)));
+        batch.Patch(initialize, finalizer: new HarmonyMethod(patch, nameof(AbortInitialization)));
+    }
 
     private static void Begin(Simulator __instance, out Edit? __state)
     {
@@ -112,14 +119,23 @@ internal static class ConveyorPathPlacement
     private static IEnumerable<CodeInstruction> CollectOffers(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var offer = Method(typeof(IBuildingTenantSimulationSystem), nameof(IBuildingTenantSimulationSystem.BuildingIsOffered));
+        var offer = PatchGuard.RequireMethod(typeof(IBuildingTenantSimulationSystem),
+            nameof(IBuildingTenantSimulationSystem.BuildingIsOffered), new[]
+            {
+                typeof(BuildingInstance).MakeByRefType(), typeof(IReadOnlyMapLayout),
+                typeof(SimulationSystemPropagationHandle).MakeByRefType(),
+            }, typeof(bool));
         int[] calls = Enumerable.Range(0, body.Count).Where(i => body[i].Calls(offer)).ToArray();
         if (calls.Length != 2)
             throw new InvalidOperationException("找不到传送带的专用模拟注册调用。");
         int at = calls[1];
         body.Insert(at, new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(body[at]).MoveBlocksFrom(body[at]));
         body[at + 1].opcode = OpCodes.Call;
-        body[at + 1].operand = Method(typeof(ConveyorPathPlacement), nameof(Offer));
+        body[at + 1].operand = PatchGuard.RequireMethod(typeof(ConveyorPathPlacement), nameof(Offer), new[]
+        {
+            typeof(IBuildingTenantSimulationSystem), typeof(BuildingInstance).MakeByRefType(), typeof(IReadOnlyMapLayout),
+            typeof(SimulationSystemPropagationHandle).MakeByRefType(), typeof(Simulator),
+        }, typeof(bool));
         return body;
     }
 
@@ -177,14 +193,36 @@ internal static class ConveyorPathPlacement
         internal static void Bind()
         {
             Type type = typeof(BuildingPathSimulationSystem<T, BuildingItemInput, BuildingItemOutput>);
-            Inputs = AccessTools.FieldRefAccess<BuildingPathSimulationSystem<T, BuildingItemInput, BuildingItemOutput>, Dictionary<GlobalTilePivot, T>>("PathByInputPivot");
-            Outputs = AccessTools.FieldRefAccess<BuildingPathSimulationSystem<T, BuildingItemInput, BuildingItemOutput>, Dictionary<GlobalTilePivot, T>>("PathByOutputPivot");
+            Inputs = AccessTools.FieldRefAccess<BuildingPathSimulationSystem<T, BuildingItemInput, BuildingItemOutput>, Dictionary<GlobalTilePivot, T>>(
+                PatchGuard.RequireField(type, "PathByInputPivot", typeof(Dictionary<GlobalTilePivot, T>)));
+            Outputs = AccessTools.FieldRefAccess<BuildingPathSimulationSystem<T, BuildingItemInput, BuildingItemOutput>, Dictionary<GlobalTilePivot, T>>(
+                PatchGuard.RequireField(type, "PathByOutputPivot", typeof(Dictionary<GlobalTilePivot, T>)));
             Create = AccessTools.MethodDelegate<Action<BuildingPathSimulationSystem<T, BuildingItemInput, BuildingItemOutput>, List<BuildingInstance>>>(
-                Method(type, "CreateNewPath").MakeGenericMethod(typeof(List<BuildingInstance>)));
+                RequireCreatePath(type).MakeGenericMethod(typeof(List<BuildingInstance>)));
             Initialize = AccessTools.MethodDelegate<Action<BuildingPathSimulationSystem<T, BuildingItemInput, BuildingItemOutput>, BuildingInstance>>(
-                Method(type, "OnBeforeIntegrateBuildingIntoPath"));
-            Input = AccessTools.MethodDelegate<Func<BuildingInstance, GlobalTilePivot>>(Method(type, "GetInputPivot"));
-            Output = AccessTools.MethodDelegate<Func<BuildingInstance, GlobalTilePivot>>(Method(type, "GetOutputPivot"));
+                PatchGuard.RequireMethod(type, "OnBeforeIntegrateBuildingIntoPath", new[] { typeof(BuildingInstance) }, typeof(void)));
+            Input = AccessTools.MethodDelegate<Func<BuildingInstance, GlobalTilePivot>>(
+                PatchGuard.RequireMethod(type, "GetInputPivot", new[] { typeof(BuildingInstance) }, typeof(GlobalTilePivot)));
+            Output = AccessTools.MethodDelegate<Func<BuildingInstance, GlobalTilePivot>>(
+                PatchGuard.RequireMethod(type, "GetOutputPivot", new[] { typeof(BuildingInstance) }, typeof(GlobalTilePivot)));
+        }
+
+        // CreateNewPath 只以泛型定义存在，按闭合后的参数类型核对泛型约束。
+        private static MethodInfo RequireCreatePath(Type type)
+        {
+            MethodInfo[] candidates = type.GetMethods(PatchGuard.Declared)
+                .Where(method => method.Name == "CreateNewPath" && method.IsGenericMethodDefinition)
+                .ToArray();
+            if (candidates.Length != 1 || candidates[0].ReturnType != typeof(void) ||
+                candidates[0].GetGenericArguments().Length != 1)
+                throw new MissingMethodException($"找不到 {type.FullName} 唯一的泛型 CreateNewPath。");
+            MethodInfo definition = candidates[0];
+            Type argument = definition.GetGenericArguments()[0];
+            ParameterInfo[] parameters = definition.GetParameters();
+            if (parameters.Length != 1 || parameters[0].ParameterType != argument ||
+                Array.IndexOf(argument.GetGenericParameterConstraints(), typeof(List<BuildingInstance>)) < 0)
+                throw new MissingMethodException($"{type.FullName}.CreateNewPath 的参数已改变。");
+            return definition;
         }
     }
 

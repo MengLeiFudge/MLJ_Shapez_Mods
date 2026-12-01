@@ -13,34 +13,36 @@ internal static class SignalNetworkTiles
     private const int MinimumJunctions = 128;
     private static readonly ConditionalWeakTable<ConnectableSignalNetwork, List<GlobalTileCoordinate>> Tiles = new();
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type network = typeof(ConnectableSignalNetwork);
         Type patch = typeof(SignalNetworkTiles);
-        var targets = new (MethodInfo? Original, string Prefix)[]
-        {
-            (AccessTools.DeclaredPropertyGetter(network, nameof(ConnectableSignalNetwork.NumOccupiedTiles)), nameof(ReadCount)),
-            (AccessTools.DeclaredMethod(network, nameof(ConnectableSignalNetwork.GetOccupiedTile)), nameof(ReadTile)),
-            (AccessTools.DeclaredMethod(network, nameof(ConnectableSignalNetwork.AddJunction)), nameof(Invalidate)),
-            (AccessTools.DeclaredMethod(network, nameof(ConnectableSignalNetwork.RemoveJunction)), nameof(Invalidate)),
-            (AccessTools.DeclaredMethod(network, nameof(ConnectableSignalNetwork.Clear)), nameof(Invalidate)),
-            (AccessTools.DeclaredMethod(network, nameof(ConnectableSignalNetwork.Dispose)), nameof(Invalidate)),
-        };
-        foreach (var (original, prefix) in targets)
-            if (original == null)
-                throw new MissingMethodException(network.FullName, $"target for {prefix}");
+        MethodInfo count = PatchGuard.RequireMethod(network, "get_NumOccupiedTiles", Type.EmptyTypes, typeof(int));
+        MethodInfo tile = PatchGuard.RequireMethod(network, nameof(ConnectableSignalNetwork.GetOccupiedTile),
+            new[] { typeof(int) }, typeof(GlobalTileCoordinate));
+        MethodInfo add = PatchGuard.RequireMethod(network, nameof(ConnectableSignalNetwork.AddJunction),
+            new[] { typeof(SignalNetworkJunction).MakeByRefType() }, typeof(void));
+        MethodInfo remove = PatchGuard.RequireMethod(network, nameof(ConnectableSignalNetwork.RemoveJunction),
+            new[] { typeof(SignalNetworkJunction).MakeByRefType() }, typeof(void));
+        MethodInfo clear = PatchGuard.RequireMethod(network, nameof(ConnectableSignalNetwork.Clear),
+            Type.EmptyTypes, typeof(void));
+        MethodInfo dispose = PatchGuard.RequireMethod(network, nameof(ConnectableSignalNetwork.Dispose),
+            Type.EmptyTypes, typeof(void));
 
-        try
-        {
-            foreach (var (original, prefix) in targets)
-                harmony.Patch(original!, prefix: new HarmonyMethod(patch, prefix));
-        }
-        catch
-        {
-            foreach (var (original, prefix) in targets)
-                harmony.Unpatch(original!, AccessTools.DeclaredMethod(patch, prefix));
-            throw;
-        }
+        PatchGuard.RequireBody(count, "Junctions");
+        PatchGuard.RequireBody(tile, "get_Tiles", "ToGlobal");
+        PatchGuard.RequireBody(add, "AddConnectionPivot");
+        PatchGuard.RequireBody(remove, "RemoveConnectionPivot");
+        PatchGuard.RequireBody(clear, "ClearComponents");
+        PatchGuard.RequireBody(dispose, "JunctionsByPivot");
+
+        batch.Patch(count, prefix: new HarmonyMethod(patch, nameof(ReadCount)));
+        batch.Patch(tile, prefix: new HarmonyMethod(patch, nameof(ReadTile)));
+        var invalidate = new HarmonyMethod(patch, nameof(Invalidate));
+        batch.Patch(add, prefix: invalidate);
+        batch.Patch(remove, prefix: invalidate);
+        batch.Patch(clear, prefix: invalidate);
+        batch.Patch(dispose, prefix: invalidate);
     }
 
     // 选中整张线路会连续读取所有下标。按原版顺序展开一次，避免每个下标都从头查找。

@@ -15,13 +15,12 @@ internal static class SpaceFluidPortBufferSave
     private const string Filename = "shapez2-performance-bugfix/space-fluid-port-buffers-v1.bin";
     private const int Capacity = FluidPortSenderToSpacePipeSimulationState.MaxItemsOnPathLane + FluidPortSenderToSpacePipeSimulationState.BufferCapacity;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
-        var type = typeof(MapSerializer);
         var patch = typeof(SpaceFluidPortBufferSave);
-        harmony.Patch(AccessTools.DeclaredMethod(type, nameof(MapSerializer.Deserialize)),
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(MapSerializer), nameof(MapSerializer.Deserialize), new[] { typeof(SavegameBlobReader) }, typeof(void)), "Deserialize_PRE_1104", "Deserialize_PRE_1114", "Deserialize_NEW"),
             postfix: new HarmonyMethod(patch, nameof(RestoreBuffers)));
-        harmony.Patch(AccessTools.DeclaredMethod(type, nameof(MapSerializer.Serialize)),
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(MapSerializer), nameof(MapSerializer.Serialize), new[] { typeof(ISavegameBlobWriter), typeof(int) }, typeof(void)), "ISavegameBlobWriter.Write", "MapSimulationSerializer.Serialize"),
             postfix: new HarmonyMethod(patch, nameof(WriteBuffers)));
     }
 

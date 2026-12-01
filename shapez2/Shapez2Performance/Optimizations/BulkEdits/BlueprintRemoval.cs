@@ -8,6 +8,7 @@ using Core.Events.Logging;
 using Core.Logging;
 using Game.Core.Coordinates;
 using Game.Core.Map.Simulation.Clustering;
+using Game.Core.Map.Simulation;
 using HarmonyLib;
 
 namespace Shapez2Performance;
@@ -16,8 +17,7 @@ internal static class BlueprintRemoval
 {
     internal const string DisableArgument = "--mlj-perf-original-blueprint-removal";
     private const int MinimumClusterSize = 128;
-    private static readonly AccessTools.FieldRef<SimulationCluster, List<SimulationNode>> UpdateOrder =
-        AccessTools.FieldRefAccess<SimulationCluster, List<SimulationNode>>("UpdateOrder");
+    private static AccessTools.FieldRef<SimulationCluster, List<SimulationNode>> _updateOrder = null!;
     private static Func<SimulationCluster, bool> _hasValidOrder = null!;
     private static AccessTools.FieldRef<SimulationCluster, bool> _validOrder = null!;
     private static AccessTools.FieldRef<SimulationCluster, bool> _validChunks = null!;
@@ -27,49 +27,47 @@ internal static class BlueprintRemoval
 
     internal static bool IsBulkRemoval => _firstLiveNodes != null;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type graph = typeof(SimulationGraph);
         Type patch = typeof(BlueprintRemoval);
-        _hasValidOrder = AccessTools.MethodDelegate<Func<SimulationCluster, bool>>(Method(typeof(SimulationCluster), "get_HasValidUpdateOrder"));
-        _validOrder = AccessTools.FieldRefAccess<SimulationCluster, bool>("<HasValidUpdateOrder>k__BackingField");
-        _validChunks = AccessTools.FieldRefAccess<SimulationCluster, bool>("<HasValidChunks>k__BackingField");
+        MethodInfo hasValidOrder = PatchGuard.RequireMethod(typeof(SimulationCluster), "get_HasValidUpdateOrder",
+            Type.EmptyTypes, typeof(bool));
+        _hasValidOrder = AccessTools.MethodDelegate<Func<SimulationCluster, bool>>(hasValidOrder);
+        _updateOrder = AccessTools.FieldRefAccess<SimulationCluster, List<SimulationNode>>(
+            PatchGuard.RequireField(typeof(SimulationCluster), "UpdateOrder", typeof(List<SimulationNode>)));
+        _validOrder = AccessTools.FieldRefAccess<SimulationCluster, bool>(
+            PatchGuard.RequireField(typeof(SimulationCluster), "<HasValidUpdateOrder>k__BackingField", typeof(bool)));
+        _validChunks = AccessTools.FieldRefAccess<SimulationCluster, bool>(
+            PatchGuard.RequireField(typeof(SimulationCluster), "<HasValidChunks>k__BackingField", typeof(bool)));
         _fastLayout = !Environment.GetCommandLineArgs().Contains("--mlj-perf-original-platform-layout-delete", StringComparer.Ordinal);
-        var remove = Method(graph, "ExecuteRemove");
-        var remember = Method(patch, nameof(UseRemovalCursor));
-        var delete = Method(typeof(ActionModifyIsland), "ExecuteDelete");
-        var deleteBuildings = Method(typeof(ActionModifyBuildings), "ExecuteInternal");
-        var deleteIsland = Method(typeof(Map), nameof(Map.DeleteIsland));
-        var removeBuilding = Method(typeof(MapLayout), nameof(MapLayout.RemoveBuilding));
-        harmony.Patch(remove, transpiler: new HarmonyMethod(remember));
-        try
-        {
-            harmony.Patch(delete, prefix: new HarmonyMethod(patch, nameof(Begin)),
-                finalizer: new HarmonyMethod(patch, nameof(End)));
-            harmony.Patch(deleteBuildings, prefix: new HarmonyMethod(patch, nameof(BeginBuildings)),
-                finalizer: new HarmonyMethod(patch, nameof(End)));
-            if (!_fastLayout)
-                return;
-            harmony.Patch(deleteIsland, prefix: new HarmonyMethod(patch, nameof(BeginIsland)),
-                finalizer: new HarmonyMethod(patch, nameof(EndIsland)));
-            harmony.Patch(removeBuilding, prefix: new HarmonyMethod(patch, nameof(RemoveFromIsland)));
-        }
-        catch
-        {
-            harmony.Unpatch(remove, remember);
-            harmony.Unpatch(delete, Method(patch, nameof(Begin)));
-            harmony.Unpatch(delete, Method(patch, nameof(End)));
-            harmony.Unpatch(deleteBuildings, Method(patch, nameof(BeginBuildings)));
-            harmony.Unpatch(deleteBuildings, Method(patch, nameof(End)));
-            harmony.Unpatch(deleteIsland, Method(patch, nameof(BeginIsland)));
-            harmony.Unpatch(deleteIsland, Method(patch, nameof(EndIsland)));
-            harmony.Unpatch(removeBuilding, Method(patch, nameof(RemoveFromIsland)));
-            throw;
-        }
-    }
+        MethodInfo remove = PatchGuard.RequireMethod(graph, "ExecuteRemove", new[] { typeof(IConnectableSimulation) }, typeof(void));
+        MethodInfo delete = PatchGuard.RequireMethod(typeof(ActionModifyIsland), "ExecuteDelete",
+            new[] { typeof(ILogger), typeof(List<ActionModifyIsland.PlacePayload>) }, typeof(void));
+        MethodInfo deleteBuildings = PatchGuard.RequireMethod(typeof(ActionModifyBuildings), "ExecuteInternal",
+            new[] { typeof(IInteractionMode), typeof(IPlayerAction).MakeByRefType() }, typeof(void));
+        MethodInfo deleteIsland = PatchGuard.RequireMethod(typeof(Map), nameof(Map.DeleteIsland),
+            new[] { typeof(IslandId).MakeByRefType() }, typeof(void));
+        MethodInfo removeBuilding = PatchGuard.RequireMethod(typeof(MapLayout), nameof(MapLayout.RemoveBuilding),
+            new[] { typeof(BuildingInstance) }, typeof(void));
 
-    private static MethodInfo Method(Type type, string name) => AccessTools.DeclaredMethod(type, name)
-        ?? throw new MissingMethodException(type.FullName, name);
+        PatchGuard.RequireBody(remove, "IsClusterEmpty", "RemoveNode");
+        PatchGuard.RequireBody(delete, "GetIslandBuildings", "DeleteIsland");
+        PatchGuard.RequireBody(deleteBuildings, "CreateReversePlacement", "ApplySerializedState");
+        PatchGuard.RequireBody(deleteIsland, "_OnBeforeIslandRemoved", "IMapLayout.RemoveIsland");
+        PatchGuard.RequireBody(removeBuilding, "BuildingsByPosition", "_OnBuildingRemoved");
+
+        batch.Patch(remove, transpiler: new HarmonyMethod(patch, nameof(UseRemovalCursor)));
+        batch.Patch(delete, prefix: new HarmonyMethod(patch, nameof(Begin)),
+            finalizer: new HarmonyMethod(patch, nameof(End)));
+        batch.Patch(deleteBuildings, prefix: new HarmonyMethod(patch, nameof(BeginBuildings)),
+            finalizer: new HarmonyMethod(patch, nameof(End)));
+        if (!_fastLayout)
+            return;
+        batch.Patch(deleteIsland, prefix: new HarmonyMethod(patch, nameof(BeginIsland)),
+            finalizer: new HarmonyMethod(patch, nameof(EndIsland)));
+        batch.Patch(removeBuilding, prefix: new HarmonyMethod(patch, nameof(RemoveFromIsland)));
+    }
 
     private static void Begin(ActionModifyIsland __instance, ActionModifyIsland.Payload ___Data,
         out (Dictionary<SimulationCluster, int>? Cursors, MapLayout? Layout) __state)
@@ -139,17 +137,21 @@ internal static class BlueprintRemoval
     private static IEnumerable<CodeInstruction> UseRemovalCursor(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        MethodInfo original = Method(typeof(SimulationGraph), "IsClusterEmpty");
+        MethodInfo original = PatchGuard.RequireMethod(typeof(SimulationGraph), "IsClusterEmpty",
+            new[] { typeof(SimulationCluster) }, typeof(bool));
         int index = body.FindIndex(op => op.Calls(original));
         if (index < 0 || body.Count(op => op.Calls(original)) != 1)
             throw new InvalidOperationException("找不到删除模拟节点后的空簇判断。");
-        body[index].operand = Method(typeof(BlueprintRemoval), nameof(IsEmpty));
-        var remove = Method(typeof(SimulationCluster), nameof(SimulationCluster.RemoveNode));
+        body[index].operand = PatchGuard.RequireMethod(typeof(BlueprintRemoval), nameof(IsEmpty),
+            new[] { typeof(SimulationCluster) }, typeof(bool));
+        var remove = PatchGuard.RequireMethod(typeof(SimulationCluster), nameof(SimulationCluster.RemoveNode),
+            new[] { typeof(SimulationNode) }, typeof(bool));
         var sites = body.Where(op => op.Calls(remove)).ToArray();
         if (sites.Length != 1)
             throw new InvalidOperationException("找不到模拟簇删除节点的调用。");
         sites[0].opcode = OpCodes.Call;
-        sites[0].operand = Method(typeof(BlueprintRemoval), nameof(RemoveClusterNode));
+        sites[0].operand = PatchGuard.RequireMethod(typeof(BlueprintRemoval), nameof(RemoveClusterNode),
+            new[] { typeof(SimulationCluster), typeof(SimulationNode) }, typeof(bool));
         return body;
     }
 
@@ -157,7 +159,7 @@ internal static class BlueprintRemoval
     {
         if (_firstLiveNodes is not { } cursors || !_validOrder(cluster))
             return cluster.RemoveNode(node);
-        var nodes = UpdateOrder(cluster);
+        var nodes = _updateOrder(cluster);
         if (nodes.Count < MinimumClusterSize)
             return cluster.RemoveNode(node);
 
@@ -174,7 +176,7 @@ internal static class BlueprintRemoval
 
     private static bool IsEmpty(SimulationCluster cluster)
     {
-        List<SimulationNode> nodes = UpdateOrder(cluster);
+        List<SimulationNode> nodes = _updateOrder(cluster);
         if (_hasValidOrder(cluster))
             return nodes.Count == 0;
 

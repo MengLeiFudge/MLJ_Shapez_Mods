@@ -1,3 +1,5 @@
+using System;
+using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -8,9 +10,19 @@ internal static class MeshPreviewResources
 {
     internal const string DisableArgument = "--mlj-perf-original-mesh-preview-resources";
 
-    internal static void Install(Harmony harmony) => harmony.Patch(
-        AccessTools.DeclaredMethod(typeof(MeshPreviewGenerator), nameof(MeshPreviewGenerator.GenerateMeshPreview)),
-        prefix: new HarmonyMethod(typeof(MeshPreviewResources), nameof(GeneratePreview)) { priority = Priority.Low });
+    internal static void Install(PatchBatch batch)
+    {
+        MethodInfo generate = PatchGuard.RequireMethod(typeof(MeshPreviewGenerator),
+            nameof(MeshPreviewGenerator.GenerateMeshPreview),
+            new[] { typeof(Mesh), typeof(MaterialReference), typeof(int), typeof(float) }, typeof(Texture2D));
+        PatchGuard.RequireMethod(typeof(MeshPreviewGenerator), nameof(MeshPreviewGenerator.ConvertRtToTexture),
+            new[] { typeof(RenderTexture) }, typeof(Texture2D));
+        PatchGuard.RequireBody(generate, "RenderTexture.GetTemporary", "ConvertRtToTexture",
+            "RenderTexture.ReleaseTemporary");
+
+        batch.Patch(generate,
+            prefix: new HarmonyMethod(typeof(MeshPreviewResources), nameof(GeneratePreview)) { priority = Priority.Low });
+    }
 
     private static bool GeneratePreview(Mesh mesh, MaterialReference material, int dimensions, float bounds, ref Texture2D __result)
     {

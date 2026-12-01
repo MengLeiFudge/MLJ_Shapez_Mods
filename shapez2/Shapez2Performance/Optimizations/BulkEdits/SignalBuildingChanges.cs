@@ -13,56 +13,37 @@ internal static class SignalBuildingChanges
 {
     internal const string DisableArgument = "--mlj-perf-original-signal-building-changes";
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type system = typeof(SignalNetworkSystem);
-        MethodInfo add = AccessTools.DeclaredMethod(system, nameof(SignalNetworkSystem.BuildingWasAdded));
-        MethodInfo remove = AccessTools.DeclaredMethod(system, nameof(SignalNetworkSystem.BuildingWillBeRemoved));
-        MethodInfo split = AccessTools.DeclaredMethod(system, "SplitNetwork");
+        MethodInfo add = PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(SignalNetworkSystem), nameof(SignalNetworkSystem.BuildingWasAdded), new[] { typeof(BuildingInstance).MakeByRefType(), typeof(IReadOnlyMapLayout) }, typeof(void)), "TryGetJunctions", "MergeNetworks", "OnSimulationCreated");
+        MethodInfo remove = PatchGuard.RequireBody(PatchGuard.RequireMethod(system, nameof(SignalNetworkSystem.BuildingWillBeRemoved), new[] { typeof(BuildingInstance).MakeByRefType(), typeof(IReadOnlyMapLayout) }, typeof(void)), "TryGetJunctions", "SplitNetwork");
+        MethodInfo split = PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(SignalNetworkSystem), "SplitNetwork", new[] { typeof(SignalNetworkJunction).MakeByRefType() }, typeof(void)), "NetworkByJunctionPivot", "RemoveFromNetwork", "FindNetworkParts");
         Type patch = typeof(SignalBuildingChanges);
-        MethodInfo hasJunctions = AccessTools.DeclaredMethod(patch, nameof(HasJunctions));
-        MethodInfo skip = AccessTools.DeclaredMethod(patch, nameof(SimplifySplitSearch));
-        MethodInfo search = AccessTools.DeclaredMethod(system, "FindNetworkParts");
-        MethodInfo skipBackEdge = AccessTools.DeclaredMethod(patch, nameof(SkipBackEdge));
+        MethodInfo hasJunctions = PatchGuard.RequireOwnedHook(patch, nameof(HasJunctions));
+        MethodInfo skip = PatchGuard.RequireOwnedHook(patch, nameof(SimplifySplitSearch));
+        MethodInfo search = PatchGuard.RequireBody(PatchGuard.RequireMethod(system, "FindNetworkParts", new[] { PatchGuard.RequireType("SignalNetworkSystem+SearchNetwork, Game.Content").MakeByRefType(), typeof(ConnectableSignalNetwork) }, typeof(void)), "InitialSearchPivots", "TryGetConnectedJunction", "Push");
+        MethodInfo skipBackEdge = PatchGuard.RequireOwnedHook(patch, nameof(SkipBackEdge));
         Type network = typeof(ConnectableSignalNetwork);
-        MethodInfo compute = AccessTools.DeclaredMethod(network, "ComputeOccupiedChunks");
-        MethodInfo dispose = AccessTools.DeclaredMethod(network, nameof(ConnectableSignalNetwork.Dispose));
-        MethodInfo keepChunks = AccessTools.DeclaredMethod(patch, nameof(KeepOccupiedChunks));
-        MethodInfo clearChunks = AccessTools.DeclaredMethod(patch, nameof(ClearOccupiedChunks));
-        try
-        {
-            harmony.Patch(add, prefix: new HarmonyMethod(hasJunctions));
-            harmony.Patch(remove, prefix: new HarmonyMethod(hasJunctions));
-            harmony.Patch(split, transpiler: new HarmonyMethod(skip));
-            harmony.Patch(search, transpiler: new HarmonyMethod(skipBackEdge));
-            harmony.Patch(compute, postfix: new HarmonyMethod(keepChunks));
-            harmony.Patch(dispose, prefix: new HarmonyMethod(clearChunks));
-        }
-        catch
-        {
-            if (add != null)
-                harmony.Unpatch(add, hasJunctions);
-            if (remove != null)
-                harmony.Unpatch(remove, hasJunctions);
-            if (split != null)
-                harmony.Unpatch(split, skip);
-            if (search != null)
-                harmony.Unpatch(search, skipBackEdge);
-            if (compute != null)
-                harmony.Unpatch(compute, keepChunks);
-            if (dispose != null)
-                harmony.Unpatch(dispose, clearChunks);
-            throw;
-        }
+        MethodInfo compute = PatchGuard.RequireBody(PatchGuard.RequireMethod(network, "ComputeOccupiedChunks", Type.EmptyTypes, typeof(void)), "OccupiedChunks", "Junctions", "ToChunkCoordinate");
+        MethodInfo dispose = PatchGuard.RequireBody(PatchGuard.RequireMethod(network, nameof(ConnectableSignalNetwork.Dispose), Type.EmptyTypes, typeof(void)), "Connectors", "JunctionsByPivot", "Clear");
+        MethodInfo keepChunks = PatchGuard.RequireOwnedHook(patch, nameof(KeepOccupiedChunks));
+        MethodInfo clearChunks = PatchGuard.RequireOwnedHook(patch, nameof(ClearOccupiedChunks));
+        batch.Patch(add, prefix: new HarmonyMethod(hasJunctions));
+        batch.Patch(remove, prefix: new HarmonyMethod(hasJunctions));
+        batch.Patch(split, transpiler: new HarmonyMethod(skip));
+        batch.Patch(search, transpiler: new HarmonyMethod(skipBackEdge));
+        batch.Patch(compute, postfix: new HarmonyMethod(keepChunks));
+        batch.Patch(dispose, prefix: new HarmonyMethod(clearChunks));
     }
 
     private static IEnumerable<CodeInstruction> SimplifySplitSearch(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
     {
         var body = instructions.ToList();
         var system = typeof(SignalNetworkSystem);
-        var remove = AccessTools.DeclaredMethod(system, "RemoveFromNetwork");
-        var networks = AccessTools.DeclaredField(system, "_Networks");
-        var dispose = AccessTools.DeclaredMethod(typeof(ConnectableSignalNetwork), nameof(ConnectableSignalNetwork.Dispose));
+        var remove = PatchGuard.RequireMethod(system, "RemoveFromNetwork", new[] { typeof(SignalNetworkJunction).MakeByRefType(), typeof(ConnectableSignalNetwork) }, typeof(void));
+        var networks = PatchGuard.RequireField(system, "_Networks", typeof(HashSet<ConnectableSignalNetwork>));
+        var dispose = PatchGuard.RequireMethod(typeof(ConnectableSignalNetwork), nameof(ConnectableSignalNetwork.Dispose), Type.EmptyTypes, typeof(void));
         int removedAt = body.FindIndex(op => op.Calls(remove));
         int disposedAt = body.FindIndex(op => op.Calls(dispose));
         if (removedAt < 1 || disposedAt <= removedAt || disposedAt + 4 >= body.Count ||
@@ -81,7 +62,7 @@ internal static class SignalBuildingChanges
             new CodeInstruction(OpCodes.Ldarg_0),
             new CodeInstruction(OpCodes.Ldfld, networks),
             body[removedAt - 1].Clone(),
-            new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(SignalBuildingChanges), nameof(DisposeEmptyNetwork))),
+            new CodeInstruction(OpCodes.Call, PatchGuard.RequireOwnedHook(typeof(SignalBuildingChanges), nameof(DisposeEmptyNetwork))),
             new CodeInstruction(OpCodes.Brtrue, finished),
         });
         return body;
@@ -89,7 +70,7 @@ internal static class SignalBuildingChanges
 
     private static void ReplaceSearchDecision(List<CodeInstruction> body)
     {
-        var find = AccessTools.DeclaredMethod(typeof(ConnectableSignalNetwork), nameof(ConnectableSignalNetwork.TryGetConnectedJunction));
+        var find = PatchGuard.RequireMethod(typeof(ConnectableSignalNetwork), nameof(ConnectableSignalNetwork.TryGetConnectedJunction), new[] { typeof(GlobalTilePivot).MakeByRefType(), typeof(SignalNetworkJunction).MakeByRefType() }, typeof(bool));
         int at = body.FindIndex(op => op.Calls(find));
         if (at < 7 || at + 8 >= body.Count || body[at - 6].opcode != OpCodes.Newobj ||
             !body[at - 5].IsStloc() || !body[at - 4].IsLdloc() || !body[at + 2].IsLdloc() ||
@@ -104,10 +85,8 @@ internal static class SignalBuildingChanges
             throw new InvalidOperationException("找不到信号线路拆分的相邻分量检查。");
 
         Type search = any.GetGenericArguments()[0];
-        var junctions = AccessTools.DeclaredField(search, "Junctions");
-        if (junctions?.FieldType != typeof(ScopedHashSet<SignalNetworkJunction>))
-            throw new InvalidOperationException("找不到信号线路搜索中已访问的接点集合。");
-        var check = AccessTools.DeclaredMethod(typeof(SignalBuildingChanges), nameof(ShouldSkipSearch)).MakeGenericMethod(search);
+        PatchGuard.RequireField(search, "Junctions", typeof(ScopedHashSet<SignalNetworkJunction>));
+        var check = PatchGuard.RequireOwnedHook(typeof(SignalBuildingChanges), nameof(ShouldSkipSearch)).MakeGenericMethod(search);
         var replacement = new[] { body[at + 2].Clone(), body[at - 4].Clone(), body[at - 3].Clone(),
             new CodeInstruction(OpCodes.Call, check), body[at + 7].Clone() };
         body.RemoveRange(at - 6, 14);
@@ -130,7 +109,7 @@ internal static class SignalBuildingChanges
 
         private static Func<T, ScopedHashSet<SignalNetworkJunction>> CreateReader()
         {
-            var field = AccessTools.DeclaredField(typeof(T), "Junctions");
+            var field = PatchGuard.RequireField(typeof(T), "Junctions", typeof(ScopedHashSet<SignalNetworkJunction>));
             var getter = new DynamicMethod("ReadSearchJunctions", field.FieldType, new[] { typeof(T) }, typeof(SignalBuildingChanges), true);
             var il = getter.GetILGenerator();
             il.Emit(OpCodes.Ldarga_S, (byte)0);
@@ -153,13 +132,13 @@ internal static class SignalBuildingChanges
     private static IEnumerable<CodeInstruction> SkipBackEdge(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
     {
         var body = instructions.ToList();
-        var push = AccessTools.DeclaredMethod(typeof(Stack<GlobalTilePivot>), nameof(Stack<GlobalTilePivot>.Push));
-        var pop = AccessTools.DeclaredMethod(typeof(Stack<GlobalTilePivot>), nameof(Stack<GlobalTilePivot>.Pop));
-        var find = AccessTools.DeclaredMethod(typeof(ConnectableSignalNetwork), nameof(ConnectableSignalNetwork.TryGetConnectedJunction));
+        var push = PatchGuard.RequireMethod(typeof(Stack<GlobalTilePivot>), nameof(Stack<GlobalTilePivot>.Push), new[] { typeof(GlobalTilePivot) }, typeof(void));
+        var pop = PatchGuard.RequireMethod(typeof(Stack<GlobalTilePivot>), nameof(Stack<GlobalTilePivot>.Pop), Type.EmptyTypes, typeof(GlobalTilePivot));
+        var find = PatchGuard.RequireMethod(typeof(ConnectableSignalNetwork), nameof(ConnectableSignalNetwork.TryGetConnectedJunction), new[] { typeof(GlobalTilePivot).MakeByRefType(), typeof(SignalNetworkJunction).MakeByRefType() }, typeof(bool));
         var pushes = body.Select((op, index) => (op, index)).Where(site => site.op.Calls(push)).ToArray();
         int findAt = body.FindIndex(op => op.Calls(find));
         int popAt = body.FindIndex(op => op.Calls(pop));
-        var visit = AccessTools.DeclaredMethod(typeof(HashSet<SignalNetworkJunction>), nameof(HashSet<SignalNetworkJunction>.Add));
+        var visit = PatchGuard.RequireMethod(typeof(HashSet<SignalNetworkJunction>), nameof(HashSet<SignalNetworkJunction>.Add), new[] { typeof(SignalNetworkJunction) }, typeof(bool));
         int visitAt = body.FindIndex(op => op.Calls(visit));
         if (pushes.Length != 2 || popAt <= pushes[0].index || findAt != popAt + 5 || visitAt <= findAt || visitAt + 2 >= pushes[1].index ||
             !body[popAt + 1].IsStloc() || (body[findAt - 2].opcode != OpCodes.Ldloca && body[findAt - 2].opcode != OpCodes.Ldloca_S) ||
@@ -171,13 +150,13 @@ internal static class SignalBuildingChanges
 
         int pushAt = pushes[1].index;
         body[pushAt].opcode = OpCodes.Call;
-        body[pushAt].operand = AccessTools.DeclaredMethod(typeof(SignalBuildingChanges), nameof(PushUnvisitedDirection));
+        body[pushAt].operand = PatchGuard.RequireOwnedHook(typeof(SignalBuildingChanges), nameof(PushUnvisitedDirection));
         var back = generator.DeclareLocal(typeof(GlobalTilePivot));
         body.Insert(pushAt, new CodeInstruction(OpCodes.Ldloc, back));
         body.InsertRange(visitAt + 2, new[]
         {
             body[findAt - 2].Clone(),
-            new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(SignalBuildingChanges), nameof(BackEdge))),
+            new CodeInstruction(OpCodes.Call, PatchGuard.RequireOwnedHook(typeof(SignalBuildingChanges), nameof(BackEdge))),
             new CodeInstruction(OpCodes.Stloc, back),
         });
         return body;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using Core.Collections.Scoped;
@@ -29,28 +30,47 @@ internal static class ClusterUpdateSnapshots
     private static AccessTools.FieldRef<HashSet<SimulationCluster>, int> _version = null!;
     private static readonly ConditionalWeakTable<SimulationGraph, ClusterSnapshot> Snapshots = new();
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type graph = typeof(SimulationGraph);
-        var update = AccessTools.DeclaredMethod(graph, "Update", new[] { typeof(IReadOnlyList<SimulationLOD>) });
-        _prepare = AccessTools.MethodDelegate<PrepareCluster>(AccessTools.DeclaredMethod(graph, "PrepareClusterForUpdateIfNecessary"));
-        _validOrder = AccessTools.MethodDelegate<Func<SimulationCluster, bool>>(AccessTools.PropertyGetter(typeof(SimulationCluster), "HasValidUpdateOrder"));
-        _validChunks = AccessTools.MethodDelegate<Func<SimulationCluster, bool>>(AccessTools.PropertyGetter(typeof(SimulationCluster), "HasValidChunks"));
-        _clusters = AccessTools.FieldRefAccess<SimulationGraph, HashSet<SimulationCluster>>("Clusters");
-        _byChunk = AccessTools.FieldRefAccess<SimulationGraph, Dictionary<GlobalChunkCoordinate, ScopedHashSet<SimulationCluster>>>("ClustersByChunk");
-        _ready = AccessTools.FieldRefAccess<SimulationGraph, ConcurrentBag<SimulationCluster>>("ClustersToUpdate");
-        _soon = AccessTools.FieldRefAccess<SimulationGraph, ConcurrentBag<SimulationCluster>>("ClustersToUpdateSoon");
-        _version = AccessTools.FieldRefAccess<HashSet<SimulationCluster>, int>("_version");
-        harmony.Patch(update, transpiler: new HarmonyMethod(typeof(ClusterUpdateSnapshots), nameof(ReuseGraphSnapshot)));
+        Type cluster = typeof(SimulationCluster);
+        MethodInfo update = PatchGuard.RequireMethod(graph, "Update", new[] { typeof(IReadOnlyList<SimulationLOD>) }, typeof(void));
+        MethodInfo prepare = PatchGuard.RequireMethod(graph, "PrepareClusterForUpdateIfNecessary",
+            new[] { typeof(SimulationCluster), typeof(SimulationLOD), typeof(Ticks), typeof(ISimulationUpdateStrategy),
+                typeof(ConcurrentBag<SimulationCluster>), typeof(ConcurrentBag<SimulationCluster>) }, typeof(void));
+        MethodInfo hasValidOrder = PatchGuard.RequireMethod(cluster, "get_HasValidUpdateOrder", Type.EmptyTypes, typeof(bool));
+        MethodInfo hasValidChunks = PatchGuard.RequireMethod(cluster, "get_HasValidChunks", Type.EmptyTypes, typeof(bool));
+        MethodInfo setCount = PatchGuard.RequireMethod(graph, "set_NumClustersThatNeedUpdateNow", new[] { typeof(int) }, typeof(void));
+        _prepare = AccessTools.MethodDelegate<PrepareCluster>(prepare);
+        _validOrder = AccessTools.MethodDelegate<Func<SimulationCluster, bool>>(hasValidOrder);
+        _validChunks = AccessTools.MethodDelegate<Func<SimulationCluster, bool>>(hasValidChunks);
+        _clusters = AccessTools.FieldRefAccess<SimulationGraph, HashSet<SimulationCluster>>(
+            PatchGuard.RequireField(graph, "Clusters", typeof(HashSet<SimulationCluster>)));
+        _byChunk = AccessTools.FieldRefAccess<SimulationGraph, Dictionary<GlobalChunkCoordinate, ScopedHashSet<SimulationCluster>>>(
+            PatchGuard.RequireField(graph, "ClustersByChunk", typeof(Dictionary<GlobalChunkCoordinate, ScopedHashSet<SimulationCluster>>)));
+        _ready = AccessTools.FieldRefAccess<SimulationGraph, ConcurrentBag<SimulationCluster>>(
+            PatchGuard.RequireField(graph, "ClustersToUpdate", typeof(ConcurrentBag<SimulationCluster>)));
+        _soon = AccessTools.FieldRefAccess<SimulationGraph, ConcurrentBag<SimulationCluster>>(
+            PatchGuard.RequireField(graph, "ClustersToUpdateSoon", typeof(ConcurrentBag<SimulationCluster>)));
+        _version = AccessTools.FieldRefAccess<HashSet<SimulationCluster>, int>(
+            PatchGuard.RequireField(typeof(HashSet<SimulationCluster>), "_version", typeof(int)));
+
+        batch.Patch(PatchGuard.RequireBody(update, "PrepareClusterForUpdateIfNecessary", "TryGetValue", "Remove"),
+            transpiler: new HarmonyMethod(typeof(ClusterUpdateSnapshots), nameof(ReuseGraphSnapshot)));
     }
 
     private static IEnumerable<CodeInstruction> ReuseGraphSnapshot(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var get = SymbolExtensions.GetMethodInfo(() => ScopedHashSet.Get((HashSet<SimulationCluster>)null!));
-        var clusterField = AccessTools.DeclaredField(typeof(SimulationGraph), "Clusters");
-        var prepare = AccessTools.DeclaredMethod(typeof(SimulationGraph), "PrepareClusterForUpdateIfNecessary");
-        var setCount = AccessTools.PropertySetter(typeof(SimulationGraph), nameof(SimulationGraph.NumClustersThatNeedUpdateNow));
+        MethodInfo get = SymbolExtensions.GetMethodInfo(() => ScopedHashSet.Get((HashSet<SimulationCluster>)null!));
+        FieldInfo clusterField = PatchGuard.RequireField(typeof(SimulationGraph), "Clusters", typeof(HashSet<SimulationCluster>));
+        MethodInfo prepare = PatchGuard.RequireMethod(typeof(SimulationGraph), "PrepareClusterForUpdateIfNecessary",
+            new[] { typeof(SimulationCluster), typeof(SimulationLOD), typeof(Ticks), typeof(ISimulationUpdateStrategy),
+                typeof(ConcurrentBag<SimulationCluster>), typeof(ConcurrentBag<SimulationCluster>) }, typeof(void));
+        MethodInfo setCount = PatchGuard.RequireMethod(typeof(SimulationGraph), "set_NumClustersThatNeedUpdateNow",
+            new[] { typeof(int) }, typeof(void));
+        MethodInfo prepareUpdates = PatchGuard.RequireMethod(typeof(ClusterUpdateSnapshots), nameof(PrepareUpdates),
+            new[] { typeof(SimulationGraph), typeof(IReadOnlyList<SimulationLOD>) }, typeof(void));
         int[] snapshots = Enumerable.Range(0, body.Count).Where(i => body[i].Calls(get)).ToArray();
         int start = snapshots.Length == 2 ? snapshots[0] - 2 : -1;
         int end = body.FindIndex(op => op.Calls(setCount)) - 4;
@@ -80,7 +100,7 @@ internal static class ClusterUpdateSnapshots
         loadGraph.blocks.AddRange(body[start + 4].blocks);
         body.RemoveRange(start, end - start);
         body.InsertRange(start, new[] { initialize, assign, loadGraph, new CodeInstruction(OpCodes.Ldarg_1),
-            new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(ClusterUpdateSnapshots), nameof(PrepareUpdates))) });
+            new CodeInstruction(OpCodes.Call, prepareUpdates) });
         return body;
     }
 

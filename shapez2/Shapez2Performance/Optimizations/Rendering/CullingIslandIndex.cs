@@ -6,6 +6,8 @@ using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using Game.Core.Rendering.Culling;
 using HarmonyLib;
+using UnityEngine;
+using Unity.Mathematics;
 
 namespace Shapez2Performance;
 
@@ -15,40 +17,32 @@ internal static class CullingIslandIndex
     private static readonly ConditionalWeakTable<List<CachedCullableIsland>, Dictionary<IslandId, int>> Indices = new();
     [ThreadStatic] private static Dictionary<List<CachedCullableIsland>, Dictionary<IslandId, int>>? _batch;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type culler = typeof(MapCuller);
         Type patch = typeof(CullingIslandIndex);
-        var register = AccessTools.DeclaredMethod(culler, nameof(MapCuller.RegisterIsland));
-        var unregister = AccessTools.DeclaredMethod(culler, nameof(MapCuller.UnregisterIsland));
-        var find = AccessTools.DeclaredMethod(culler, "FindCullableIslandIndex");
-        var keep = AccessTools.DeclaredMethod(patch, nameof(Record));
-        var remove = AccessTools.DeclaredMethod(patch, nameof(RemoveFromIndex));
-        var lookup = AccessTools.DeclaredMethod(patch, nameof(Find));
-        var action = AccessTools.DeclaredMethod(typeof(ActionModifyIsland), "ExecuteInternal");
-        var cull = AccessTools.DeclaredMethod(culler, nameof(MapCuller.Cull));
-        var flush = new HarmonyMethod(patch, nameof(FlushSuperChunks));
-        var begin = new HarmonyMethod(patch, nameof(Begin));
-        var end = new HarmonyMethod(patch, nameof(End));
-        try
-        {
-            harmony.Patch(unregister, transpiler: new HarmonyMethod(remove));
-            harmony.Patch(register, prefix: flush, postfix: new HarmonyMethod(keep));
-            harmony.Patch(find, prefix: new HarmonyMethod(lookup));
-            harmony.Patch(cull, prefix: flush);
-            harmony.Patch(action, prefix: begin, finalizer: end);
-        }
-        catch
-        {
-            harmony.Unpatch(unregister, remove);
-            harmony.Unpatch(register, keep);
-            harmony.Unpatch(find, lookup);
-            harmony.Unpatch(register, flush.method);
-            harmony.Unpatch(cull, flush.method);
-            harmony.Unpatch(action, begin.method);
-            harmony.Unpatch(action, end.method);
-            throw;
-        }
+        MethodInfo register = PatchGuard.RequireMethod(culler, nameof(MapCuller.RegisterIsland),
+            new[] { typeof(IslandModel) }, typeof(void));
+        PatchGuard.RequireBody(register, "GetRegisterSuperChunk", "CullableIslands");
+        MethodInfo unregister = PatchGuard.RequireMethod(culler, nameof(MapCuller.UnregisterIsland),
+            new[] { typeof(IslandModel) }, typeof(void));
+        PatchGuard.RequireBody(unregister, "FindCullableIslandIndex", "CullableSuperChunks");
+        MethodInfo find = PatchGuard.RequireMethod(culler, "FindCullableIslandIndex",
+            new[] { typeof(IslandModel) }, typeof(int));
+        PatchGuard.RequireBody(find, "CullableIslands", "get_Id");
+        MethodInfo action = PatchGuard.RequireMethod(typeof(ActionModifyIsland), "ExecuteInternal",
+            new[] { typeof(IInteractionMode), typeof(IPlayerAction).MakeByRefType() }, typeof(void));
+        PatchGuard.RequireBody(action, "ExecuteDelete", "ExecutePlace");
+        MethodInfo cull = PatchGuard.RequireMethod(culler, nameof(MapCuller.Cull),
+            new[] { typeof(Plane[]), typeof(float3) }, typeof(MapCullResult));
+        PatchGuard.RequireBody(cull, "CullSuperChunksAndIslands", "CullChunks");
+        batch.Patch(unregister, transpiler: new HarmonyMethod(patch, nameof(RemoveFromIndex)));
+        batch.Patch(register, prefix: new HarmonyMethod(patch, nameof(FlushSuperChunks)),
+            postfix: new HarmonyMethod(patch, nameof(Record)));
+        batch.Patch(find, prefix: new HarmonyMethod(patch, nameof(Find)));
+        batch.Patch(cull, prefix: new HarmonyMethod(patch, nameof(FlushSuperChunks)));
+        batch.Patch(action, prefix: new HarmonyMethod(patch, nameof(Begin)),
+            finalizer: new HarmonyMethod(patch, nameof(End)));
     }
 
     private static Dictionary<IslandId, int> BuildIndex(List<CachedCullableIsland> islands)
@@ -77,19 +71,19 @@ internal static class CullingIslandIndex
     private static IEnumerable<CodeInstruction> RemoveFromIndex(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var removeAt = AccessTools.DeclaredMethod(typeof(List<CachedCullableIsland>), nameof(List<CachedCullableIsland>.RemoveAt));
+        var removeAt = PatchGuard.RequireMethod(typeof(List<CachedCullableIsland>), nameof(List<CachedCullableIsland>.RemoveAt), new[] { typeof(int) }, typeof(void));
         var calls = body.Where(op => op.Calls(removeAt)).ToArray();
         if (calls.Length != 1)
             throw new InvalidOperationException("找不到平台裁剪列表的唯一删除调用。");
         calls[0].opcode = OpCodes.Call;
-        calls[0].operand = AccessTools.DeclaredMethod(typeof(CullingIslandIndex), nameof(SwapRemove));
+        calls[0].operand = PatchGuard.RequireOwnedHook(typeof(CullingIslandIndex), nameof(SwapRemove));
 
-        var remove = AccessTools.DeclaredMethod(typeof(List<CachedCullableIsland>), nameof(List<CachedCullableIsland>.Remove));
+        var remove = PatchGuard.RequireMethod(typeof(List<CachedCullableIsland>), nameof(List<CachedCullableIsland>.Remove), new[] { typeof(CachedCullableIsland) }, typeof(bool));
         var chunkCalls = body.Where(op => op.Calls(remove)).ToArray();
         if (chunkCalls.Length != 1)
             throw new InvalidOperationException("找不到超级区块裁剪列表的唯一删除调用。");
         chunkCalls[0].opcode = OpCodes.Call;
-        chunkCalls[0].operand = AccessTools.DeclaredMethod(typeof(CullingIslandIndex), nameof(RemoveFromSuperChunk));
+        chunkCalls[0].operand = PatchGuard.RequireOwnedHook(typeof(CullingIslandIndex), nameof(RemoveFromSuperChunk));
         return body;
     }
 

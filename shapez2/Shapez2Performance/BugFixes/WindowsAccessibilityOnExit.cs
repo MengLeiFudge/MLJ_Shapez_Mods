@@ -36,31 +36,27 @@ internal static class WindowsAccessibilityOnExit
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsWindow(IntPtr window);
 
-    internal static void Install(PerformanceLog log)
+    internal static bool IsApplicable => Application.platform == RuntimePlatform.WindowsPlayer &&
+        IntPtr.Size == 8 && Application.unityVersion == "6000.3.19f1";
+
+    internal static void Install(PatchBatch batch)
     {
-        if (Application.platform != RuntimePlatform.WindowsPlayer || IntPtr.Size != 8 || Application.unityVersion != "6000.3.19f1")
-            return;
+        IntPtr player = GetModuleHandleW("UnityPlayer.dll");
+        if (player == IntPtr.Zero)
+            throw new InvalidOperationException("找不到已加载的 UnityPlayer.dll。");
 
-        try
+        var path = new StringBuilder(32768);
+        uint length = GetModuleFileNameW(player, path, path.Capacity);
+        if (length == 0 || length >= path.Capacity)
+            throw new InvalidOperationException("无法读取 UnityPlayer.dll 的路径。");
+
+        string filename = path.ToString();
+        batch.OnCommit(() =>
         {
-            IntPtr player = GetModuleHandleW("UnityPlayer.dll");
-            if (player == IntPtr.Zero)
-                return;
-
-            var path = new StringBuilder(32768);
-            uint length = GetModuleFileNameW(player, path, path.Capacity);
-            if (length == 0 || length >= path.Capacity)
-                return;
-
-            string filename = path.ToString();
             _verification = Task.Run(() => VerifyPlayer(filename));
             _player = player;
             Application.quitting += DisconnectProvider;
-        }
-        catch (Exception error)
-        {
-            log.LogWarning($"[exit] 无法接入 Unity 辅助功能清理。{error.GetBaseException().Message}");
-        }
+        }, Uninstall);
     }
 
     internal static void Uninstall()

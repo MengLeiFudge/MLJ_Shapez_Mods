@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Game.Core.Blueprint;
 using Game.Core.Coordinates;
@@ -20,10 +21,13 @@ internal static class PlatformDetailPreview
     private static readonly long QuietTicks = Stopwatch.Frequency * 150 / 1000;
     private static readonly ConditionalWeakTable<EntityPlacementDrawer, Detail> Active = new();
 
-    internal static void Install(Harmony harmony) => harmony.Patch(
-        AccessTools.DeclaredMethod(typeof(EntityPlacementDrawer), nameof(EntityPlacementDrawer.Draw)),
-        postfix: new HarmonyMethod(typeof(PlatformDetailPreview), nameof(Draw)));
-
+    internal static void Install(PatchBatch batch)
+    {
+        MethodInfo draw = PatchGuard.RequireMethod(typeof(EntityPlacementDrawer), nameof(EntityPlacementDrawer.Draw),
+            new[] { typeof(FrameDrawOptions), typeof(IMapModel) }, typeof(void));
+        PatchGuard.RequireBody(draw, "PlacementDrawers", "IPlacementDrawer.Draw");
+        batch.Patch(draw, postfix: new HarmonyMethod(typeof(PlatformDetailPreview), nameof(Draw)));
+    }
     internal static bool IsCompact(IslandBlueprint blueprint) =>
         blueprint.Entries.Length <= CompactPlatforms && blueprint.BuildingCount <= CompactBuildings;
 

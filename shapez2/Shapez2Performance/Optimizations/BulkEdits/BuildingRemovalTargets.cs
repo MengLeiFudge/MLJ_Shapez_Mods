@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Game.Content.BuildingPath.Simulation;
 using Game.Core.Coordinates;
 using HarmonyLib;
@@ -29,7 +30,7 @@ internal sealed class BuildingRemovalTargets
         Map = map;
     }
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         string[] args = Environment.GetCommandLineArgs();
         _countChunks = !args.Contains(IslandBuildingRemoval.DisableArgument, StringComparer.Ordinal);
@@ -38,10 +39,13 @@ internal sealed class BuildingRemovalTargets
         if (!_countChunks && !_trackBelts && !_trackSignals)
             return;
 
-        _map = AccessTools.FieldRefAccess<MapModel, Map>("Map");
-        var action = AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "ExecuteInternal");
+        _map = AccessTools.FieldRefAccess<MapModel, Map>(PatchGuard.RequireField(typeof(MapModel), "Map", typeof(Map)));
+        MethodInfo action = PatchGuard.RequireMethod(typeof(ActionModifyBuildings), "ExecuteInternal",
+            new[] { typeof(IInteractionMode), typeof(IPlayerAction).MakeByRefType() }, typeof(void));
+        PatchGuard.RequireBody(action, "CreateReversePlacement", "DeleteBuilding");
+
         Type patch = typeof(BuildingRemovalTargets);
-        harmony.Patch(action, prefix: new HarmonyMethod(patch, nameof(Begin)) { priority = Priority.First },
+        batch.Patch(action, prefix: new HarmonyMethod(patch, nameof(Begin)) { priority = Priority.First },
             finalizer: new HarmonyMethod(patch, nameof(End)) { priority = Priority.Last });
     }
 

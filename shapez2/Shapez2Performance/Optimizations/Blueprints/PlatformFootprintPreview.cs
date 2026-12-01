@@ -29,46 +29,89 @@ internal static class PlatformFootprintPreview
     private static readonly ConditionalWeakTable<PlacementAllowability[], PlatformBlueprintData> CachedBlueprints = new();
     private static readonly ConditionalWeakTable<BlueprintPlacementInput<GlobalChunkCoordinate>, PreviewClick> PreviewClicks = new();
     private static readonly AccessTools.FieldRef<ModularEntityPlacer<FlatPlacementData>, List<IPlacementProcessor>> Processors =
-        AccessTools.FieldRefAccess<ModularEntityPlacer<FlatPlacementData>, List<IPlacementProcessor>>("_PlacementProcessors");
+        AccessTools.FieldRefAccess<ModularEntityPlacer<FlatPlacementData>, List<IPlacementProcessor>>(
+            PatchGuard.RequireField(typeof(ModularEntityPlacer<FlatPlacementData>), "_PlacementProcessors",
+                typeof(List<IPlacementProcessor>)));
     private static Func<BlueprintBuildingStaticAllowabilityCacheComputer, BuildingBlueprint.Entry, PlacementAllowability> _checkBuilding = null!;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
-        Type starter = typeof(GameSessionOrchestrator).Assembly.GetType("BlueprintStarter")
-            ?? throw new TypeLoadException("BlueprintStarter");
-        MethodInfo create = AccessTools.DeclaredMethod(starter, "CreateBlueprintPlacer", new[] { typeof(IAnnotatedBlueprint) })
-            ?? throw new MissingMethodException(starter.FullName, "CreateBlueprintPlacer");
+        Type patch = typeof(PlatformFootprintPreview);
+        Type starter = PatchGuard.RequireType("BlueprintStarter, Game.Orchestration");
         Type processor = typeof(IslandBlueprintProcessor);
-        MethodInfo build = processor.GetMethods(BindingFlags.NonPublic | BindingFlags.Instance)
-            .Single(method => method.Name == "AddIslandBlueprintToPlacementData" && method.GetParameters().Length == 10);
         Type cache = typeof(BlueprintBuildingStaticAllowabilityCacheComputer);
-        _checkBuilding = AccessTools.MethodDelegate<Func<BlueprintBuildingStaticAllowabilityCacheComputer, BuildingBlueprint.Entry, PlacementAllowability>>(
-            AccessTools.DeclaredMethod(cache, "CheckBuildingAllowability") ?? throw new MissingMethodException(cache.FullName, "CheckBuildingAllowability"));
-        harmony.Patch(build, transpiler: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(DelayBuildings)));
-        harmony.Patch(AccessTools.DeclaredMethod(processor, nameof(IslandBlueprintProcessor.Process)),
-            prefix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(Begin)),
-            finalizer: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(End)));
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(BlueprintCostPlacementProcessor), nameof(BlueprintCostPlacementProcessor.Process)),
-            prefix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(UseCachedCost)));
-        harmony.Patch(create, postfix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(ConfigurePlatformPlacer)));
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(CompletePlacementTracker), nameof(CompletePlacementTracker.Track)),
-            prefix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(RequirePreviewClick)));
-        harmony.Patch(AccessTools.DeclaredMethod(cache, nameof(BlueprintBuildingStaticAllowabilityCacheComputer.ComputeData)),
-            prefix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(CacheBuildingAllowability)));
-        Type runner = typeof(EntityPlacementRunner);
-        harmony.Patch(AccessTools.DeclaredMethod(runner, "ExecutePlacementAction"),
-            postfix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(MarkScheduledPlacement)));
-        harmony.Patch(AccessTools.DeclaredMethod(runner, "ModifyLayoutWithPlacementData"),
-            prefix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(SkipCommittedPreview)));
-        harmony.Patch(AccessTools.DeclaredMethod(runner, nameof(EntityPlacementRunner.Update)),
-            finalizer: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(ClearScheduledPlacement)));
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(EntityPlacementDrawer), "UpdatePlacementDataForAllDrawers"),
-            prefix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(UpdatePlatformDrawer)));
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(PlacementIslandsDrawer), nameof(PlacementIslandsDrawer.SetNewPlacementData)),
-            prefix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(ColorPlatformWarnings)));
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(IslandsPreviewDrawer), nameof(IslandsPreviewDrawer.Draw)),
-            prefix: new HarmonyMethod(typeof(PlatformFootprintPreview), nameof(SkipPreviewDecorations)));
-        PlatformDetailPreview.Install(harmony);
+        MethodInfo create = PatchGuard.RequireMethod(starter, "CreateBlueprintPlacer",
+            new[] { typeof(IAnnotatedBlueprint) }, typeof(IEntityPlacer));
+        PatchGuard.RequireBody(create, "ModularEntityPlacer`1", "GeneralIslandPlacementRulesProcessor");
+        MethodInfo build = PatchGuard.RequireMethod(processor, "AddIslandBlueprintToPlacementData", new[]
+        {
+            typeof(IPlacementData), typeof(IslandBlueprint), typeof(IReadOnlyMapLayoutModel), typeof(GlobalChunkTransform),
+            typeof(bool), typeof(bool), typeof(ICachedBuildingBlueprintData<PlacementAllowability>),
+            typeof(int).MakeByRefType(), typeof(int).MakeByRefType(), typeof(int).MakeByRefType(),
+        }, typeof(void));
+        PatchGuard.RequireBody(build, "TryGetConfig", "AddIslandPlacement", "AddBuildingBlueprintToPlacementData");
+        MethodInfo process = PatchGuard.RequireMethod(processor, nameof(IslandBlueprintProcessor.Process), new[]
+        {
+            typeof(IPlacementData), typeof(PlacementInputHolder), typeof(IMapModel), typeof(IReadOnlyMapLayoutModel),
+            typeof(IPlacementErrors),
+        }, typeof(void));
+        PatchGuard.RequireBody(process, "AddIslandBlueprintToPlacementData", "TryGetUniqueDataAttached");
+        MethodInfo checkBuilding = PatchGuard.RequireMethod(cache, "CheckBuildingAllowability",
+            new[] { typeof(BuildingBlueprint.Entry) }, typeof(PlacementAllowability));
+        PatchGuard.RequireBody(checkBuilding, "IsBuildingUnlocked", "IsBuildingInsideAvailableLayerRange");
+        MethodInfo computeData = PatchGuard.RequireMethod(cache, nameof(BlueprintBuildingStaticAllowabilityCacheComputer.ComputeData),
+            new[] { typeof(IBlueprint) }, typeof(ICachedBlueprintData));
+        PatchGuard.RequireBody(computeData, "CheckBuildingAllowability", "CachedBuildingBlueprintData`1");
+        MethodInfo cost = PatchGuard.RequireMethod(typeof(BlueprintCostPlacementProcessor), nameof(BlueprintCostPlacementProcessor.Process), new[]
+        {
+            typeof(IPlacementData), typeof(PlacementInputHolder), typeof(IMapModel), typeof(IReadOnlyMapLayoutModel),
+            typeof(IPlacementErrors),
+        }, typeof(void));
+        PatchGuard.RequireBody(cost, "set_CostBlueprintPoints", "WillBePlaced");
+        MethodInfo track = PatchGuard.RequireMethod(typeof(CompletePlacementTracker), nameof(CompletePlacementTracker.Track), new[]
+        {
+            typeof(InputDownstreamContext), typeof(Viewport), typeof(PlacementInputHolder), typeof(IReadOnlyMapLayoutModel),
+            typeof(IPlacementData), typeof(IPlacementErrors), typeof(bool).MakeByRefType(),
+        }, typeof(void));
+        PatchGuard.RequireBody(track, "ConsumeWasDeactivated", "get_Confirmed");
+        MethodInfo execute = PatchGuard.RequireMethod(typeof(EntityPlacementRunner), "ExecutePlacementAction",
+            Type.EmptyTypes, typeof(IPlayerAction));
+        PatchGuard.RequireBody(execute, "get_CanAfford", "TryScheduleAction");
+        MethodInfo modify = PatchGuard.RequireMethod(typeof(EntityPlacementRunner), "ModifyLayoutWithPlacementData",
+            new[] { typeof(IPlacementData) }, typeof(void));
+        PatchGuard.RequireBody(modify, "ComputeBuildingsToModify", "ComputeIslandsToModify");
+        MethodInfo update = PatchGuard.RequireMethod(typeof(EntityPlacementRunner), nameof(EntityPlacementRunner.Update),
+            new[] { typeof(InputDownstreamContext), typeof(FrameDrawOptions) }, typeof(void));
+        PatchGuard.RequireBody(update, "UpdateCurrentPlacer", "OnPlacementDataChange");
+        MethodInfo updateDrawers = PatchGuard.RequireMethod(typeof(EntityPlacementDrawer), "UpdatePlacementDataForAllDrawers",
+            new[] { typeof(IPlacementData), typeof(PlacementInputHolder) }, typeof(void));
+        PatchGuard.RequireBody(updateDrawers, "SetNewPlacementData");
+        MethodInfo islands = PatchGuard.RequireMethod(typeof(PlacementIslandsDrawer), nameof(PlacementIslandsDrawer.SetNewPlacementData),
+            new[] { typeof(IPlacementData), typeof(PlacementInputHolder) }, typeof(void));
+        PatchGuard.RequireBody(islands, "GetAllIslands", "IslandPreviewRenderData");
+        MethodInfo preview = PatchGuard.RequireMethod(typeof(IslandsPreviewDrawer), nameof(IslandsPreviewDrawer.Draw), new[]
+        {
+            typeof(IReadOnlyMapLayout), typeof(FrameDrawOptions), typeof(IReadOnlyList<IslandPreviewRenderData>),
+            typeof(bool), typeof(bool), typeof(bool),
+        }, typeof(void));
+        PatchGuard.RequireBody(preview, "DrawIsland");
+        _checkBuilding = AccessTools.MethodDelegate<
+            Func<BlueprintBuildingStaticAllowabilityCacheComputer, BuildingBlueprint.Entry, PlacementAllowability>>(checkBuilding);
+        batch.Patch(build, transpiler: new HarmonyMethod(patch, nameof(DelayBuildings)));
+        batch.Patch(process, prefix: new HarmonyMethod(patch, nameof(Begin)),
+            finalizer: new HarmonyMethod(patch, nameof(End)));
+        batch.Patch(cost, prefix: new HarmonyMethod(patch, nameof(UseCachedCost)));
+        batch.Patch(create, postfix: new HarmonyMethod(patch, nameof(ConfigurePlatformPlacer)));
+        batch.Patch(track, prefix: new HarmonyMethod(patch, nameof(RequirePreviewClick)));
+        batch.Patch(computeData, prefix: new HarmonyMethod(patch, nameof(CacheBuildingAllowability)));
+        batch.Patch(execute, postfix: new HarmonyMethod(patch, nameof(MarkScheduledPlacement)));
+        batch.Patch(modify, prefix: new HarmonyMethod(patch, nameof(SkipCommittedPreview)));
+        batch.Patch(update, finalizer: new HarmonyMethod(patch, nameof(ClearScheduledPlacement)));
+        batch.Patch(updateDrawers, prefix: new HarmonyMethod(patch, nameof(UpdatePlatformDrawer)));
+        batch.Patch(islands, prefix: new HarmonyMethod(patch, nameof(ColorPlatformWarnings)));
+        batch.Patch(preview, prefix: new HarmonyMethod(patch, nameof(SkipPreviewDecorations)));
+
+        PlatformDetailPreview.Install(batch);
         Enabled = true;
     }
 
@@ -173,13 +216,13 @@ internal static class PlatformFootprintPreview
     private static IEnumerable<CodeInstruction> DelayBuildings(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        FieldInfo buildings = AccessTools.DeclaredField(typeof(IslandBlueprint.Entry), nameof(IslandBlueprint.Entry.BuildingBlueprint));
+        FieldInfo buildings = PatchGuard.RequireField(typeof(IslandBlueprint.Entry), nameof(IslandBlueprint.Entry.BuildingBlueprint), typeof(BuildingBlueprint));
         int index = body.FindIndex(op => op.LoadsField(buildings));
         if (index < 0 || body.Count(op => op.LoadsField(buildings)) != 2 ||
             (body[index + 1].opcode != OpCodes.Brfalse && body[index + 1].opcode != OpCodes.Brfalse_S))
             throw new InvalidOperationException("找不到平台预览展开建筑的分支。");
         body.Insert(index + 1, new CodeInstruction(OpCodes.Call,
-            AccessTools.DeclaredMethod(typeof(PlatformFootprintPreview), nameof(IncludeBuildings))));
+            PatchGuard.RequireOwnedHook(typeof(PlatformFootprintPreview), nameof(IncludeBuildings))));
         return body;
     }
 

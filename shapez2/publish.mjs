@@ -81,7 +81,7 @@ async function thunderstore(command, args) {
 namespace = "${team}"
 name = "${name}"
 versionNumber = "${version}"
-description = "For Shapez 2 1.2.0-rc3. Faster loading, saves, blueprints, factories and asteroid maps. Fixes blueprint rotation and replacement, belt overflow and animation, map seeds, fluid jumps and Windows shutdown."
+description = "For Shapez 2 >= 1.2.0. Faster loading, saves, blueprints, factories and asteroid maps. Fixes blueprint rotation and replacement, belt overflow and animation, map seeds, fluid jumps and Windows shutdown."
 websiteUrl = "https://github.com/MengLeiFudge/MLJ_Shapez_Mods"
 containsNsfwContent = false
 

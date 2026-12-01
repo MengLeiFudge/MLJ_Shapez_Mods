@@ -12,21 +12,21 @@ internal static class RandomSeedRange
     internal const string DisableArgument = "--mlj-perf-original-seed-range";
     private const int SeedLimit = 1_000_000;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         var patch = typeof(RandomSeedRange);
         var expand = new HarmonyMethod(patch, nameof(ExpandRandomRange));
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(HUDModeConfigSeed), "GenerateNewSeed"), transpiler: expand);
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(HUDMenuSelectScenarioState), "StartScenarioConfig"), transpiler: expand);
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(HUDMenuSelectModeState), "StartTutorial"), transpiler: expand);
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(HUDModeConfigSeed), "OnSeedChanged"),
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(HUDModeConfigSeed), "GenerateNewSeed", Type.EmptyTypes, typeof(void)), "RandomUtils.NextInt", "HUDInputField.SetValue", "_Seed"), transpiler: expand);
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(HUDMenuSelectScenarioState), "StartScenarioConfig", new[] { typeof(GameScenarioData) }, typeof(void)), "RandomUtils.NextInt", "GameParameters.set_Seed"), transpiler: expand);
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(HUDMenuSelectModeState), "StartTutorial", new[] { typeof(GameScenarioData) }, typeof(void)), "RandomUtils.NextInt", "GameParameters.set_Seed"), transpiler: expand);
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(HUDModeConfigSeed), "OnSeedChanged", new[] { typeof(string) }, typeof(void)), "HUDInputField.get_Value", "Int32.TryParse", "RandomUtils.NextInt", "_Seed", "_OnChanged"),
             prefix: new HarmonyMethod(patch, nameof(ApplyEditedSeed)));
     }
 
     private static IEnumerable<CodeInstruction> ExpandRandomRange(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var nextInt = AccessTools.DeclaredMethod(typeof(RandomUtils), nameof(RandomUtils.NextInt), new[] { typeof(int) });
+        var nextInt = PatchGuard.RequireMethod(typeof(RandomUtils), nameof(RandomUtils.NextInt), new[] { typeof(int) }, typeof(int));
         int call = body.FindIndex(op => op.Calls(nextInt));
         if (call <= 0 || !body[call - 1].LoadsConstant(100_000) || body.Count(op => op.Calls(nextInt)) != 1)
             throw new InvalidOperationException("找不到地图种子的原版随机上限。");

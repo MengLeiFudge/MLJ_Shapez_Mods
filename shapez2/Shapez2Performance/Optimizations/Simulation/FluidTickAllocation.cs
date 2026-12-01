@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using Game.Content.Features.Fluids;
 using Game.Core.Simulation;
 using HarmonyLib;
@@ -10,13 +11,20 @@ internal static class FluidTickAllocation
 {
     internal const string DisableArgument = "--mlj-perf-original-fluid-tick-allocation";
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type patch = typeof(FluidTickAllocation);
-        var gather = AccessTools.DeclaredMethod(typeof(FluidNetworkSimulation), "GatherFluid");
-        var supply = AccessTools.DeclaredMethod(typeof(FluidNetworkSimulation), "SupplyFluid");
-        harmony.Patch(gather, prefix: new HarmonyMethod(patch, nameof(GatherSingle)));
-        harmony.Patch(supply, prefix: new HarmonyMethod(patch, nameof(SupplySingle)));
+        MethodInfo gather = PatchGuard.RequireMethod(typeof(FluidNetworkSimulation), "GatherFluid",
+            new[] { typeof(FluidUnit), typeof(HashSet<IFluidProvider>) }, typeof(FluidUnit));
+        MethodInfo supply = PatchGuard.RequireMethod(typeof(FluidNetworkSimulation), "SupplyFluid",
+            new[] { typeof(FluidUnit), typeof(HashSet<IFluidReceiver>) }, typeof(FluidUnit));
+        // 前缀按名注入 DeltaTime_T 字段，先确认字段名与类型未变。
+        PatchGuard.RequireField(typeof(FluidNetworkSimulation), "DeltaTime_T", typeof(Ticks));
+
+        batch.Patch(PatchGuard.RequireBody(gather, "Sort", "TryTake"),
+            prefix: new HarmonyMethod(patch, nameof(GatherSingle)));
+        batch.Patch(PatchGuard.RequireBody(supply, "Sort", "TryGive"),
+            prefix: new HarmonyMethod(patch, nameof(SupplySingle)));
     }
 
     private static bool GatherSingle(FluidNetworkSimulation __instance, FluidUnit __0, HashSet<IFluidProvider> __1,

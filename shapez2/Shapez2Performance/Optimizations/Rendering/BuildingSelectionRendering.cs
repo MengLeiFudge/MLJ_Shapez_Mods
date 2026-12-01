@@ -32,25 +32,29 @@ internal static partial class BuildingSelectionRendering
     private delegate void DrawPort(FrameDrawOptions options, in SmartBuildingBlueprintRenderer.DrawData entry,
         BuildingBaseIO io, MaterialReference? material, HashSet<GlobalTileCoordinate> blockedTiles, ILODMesh mesh);
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type renderer = typeof(SmartBuildingBlueprintRenderer);
         Type selection = typeof(HUDBuildingMassSelection);
         Type byRefEntry = typeof(SmartBuildingBlueprintRenderer.DrawData).MakeByRefType();
-        _entries = AccessTools.FieldRefAccess<Selection<BuildingModel>, HashSet<BuildingModel>>("_Entries");
-        _selectionVersion = AccessTools.FieldRefAccess<HashSet<BuildingModel>, int>("_version");
-        _blueprintVersion = AccessTools.FieldRefAccess<List<SmartBuildingBlueprintRenderer.DrawData>, int>("_version");
-        _tutorial = AccessTools.FieldRefAccess<BuildingPlacementIndicatorDrawer, ITutorialHighlightProvider>("TutorialHighlightProvider");
-        _drawPart = AccessTools.MethodDelegate<DrawPart>(AccessTools.DeclaredMethod(renderer, "DrawBlueprintPart",
-            new[] { typeof(FrameDrawOptions), typeof(IMeshReference), typeof(MaterialReference), byRefEntry, typeof(GlobalTilePivot).MakeByRefType() }));
-        _drawPort = AccessTools.MethodDelegate<DrawPort>(AccessTools.DeclaredMethod(renderer, "DrawIO",
-            new[] { typeof(FrameDrawOptions), byRefEntry, typeof(BuildingBaseIO), typeof(MaterialReference), typeof(HashSet<GlobalTileCoordinate>), typeof(ILODMesh) }));
+        _entries = AccessTools.FieldRefAccess<Selection<BuildingModel>, HashSet<BuildingModel>>(
+            PatchGuard.RequireField(typeof(Selection<BuildingModel>), "_Entries", typeof(HashSet<BuildingModel>)));
+        _selectionVersion = AccessTools.FieldRefAccess<HashSet<BuildingModel>, int>(
+            PatchGuard.RequireField(typeof(HashSet<BuildingModel>), "_version", typeof(int)));
+        _blueprintVersion = AccessTools.FieldRefAccess<List<SmartBuildingBlueprintRenderer.DrawData>, int>(
+            PatchGuard.RequireField(typeof(List<SmartBuildingBlueprintRenderer.DrawData>), "_version", typeof(int)));
+        _tutorial = AccessTools.FieldRefAccess<BuildingPlacementIndicatorDrawer, ITutorialHighlightProvider>(
+            PatchGuard.RequireField(typeof(BuildingPlacementIndicatorDrawer), "TutorialHighlightProvider", typeof(ITutorialHighlightProvider)));
+        _drawPart = AccessTools.MethodDelegate<DrawPart>(PatchGuard.RequireMethod(renderer, "DrawBlueprintPart",
+            new[] { typeof(FrameDrawOptions), typeof(IMeshReference), typeof(MaterialReference), byRefEntry, typeof(GlobalTilePivot).MakeByRefType() }, typeof(void)));
+        _drawPort = AccessTools.MethodDelegate<DrawPort>(PatchGuard.RequireMethod(renderer, "DrawIO",
+            new[] { typeof(FrameDrawOptions), byRefEntry, typeof(BuildingBaseIO), typeof(MaterialReference), typeof(HashSet<GlobalTileCoordinate>), typeof(ILODMesh) }, typeof(void)));
         var patches = typeof(BuildingSelectionRendering);
-        harmony.Patch(AccessTools.DeclaredMethod(renderer, nameof(SmartBuildingBlueprintRenderer.Draw)), prefix: new HarmonyMethod(patches, nameof(DrawBlueprint)));
-        harmony.Patch(AccessTools.DeclaredMethod(selection, "Draw_ExistingSelection"), prefix: new HarmonyMethod(patches, nameof(DrawExisting)));
-        harmony.Patch(AccessTools.DeclaredMethod(selection, "Draw_PendingSelection"), prefix: new HarmonyMethod(patches, nameof(DrawPending)));
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(renderer, nameof(SmartBuildingBlueprintRenderer.Draw), new[] { typeof(FrameDrawOptions), typeof(IList<SmartBuildingBlueprintRenderer.DrawData>), typeof(MaterialReference) }, typeof(void)), "BlockedTilesCache", "DrawBlueprintPart", "DrawIO"), prefix: new HarmonyMethod(patches, nameof(DrawBlueprint)));
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(selection, "Draw_ExistingSelection", new[] { typeof(FrameDrawOptions), typeof(IReadOnlyCollection<BuildingModel>) }, typeof(void)), "OverlappingPlacementData", "BuildingPlacementIndicatorDrawer.Draw", "SmartBuildingBlueprintRenderer.Draw"), prefix: new HarmonyMethod(patches, nameof(DrawExisting)));
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(selection, "Draw_PendingSelection", new[] { typeof(FrameDrawOptions), typeof(IReadOnlyCollection<BuildingModel>), typeof(HUDMassSelectionSelectionType) }, typeof(void)), "OverlappingPlacementData", "BuildingPlacementIndicatorDrawer.Draw", "SmartBuildingBlueprintRenderer.Draw"), prefix: new HarmonyMethod(patches, nameof(DrawPending)));
         if (Array.IndexOf(Environment.GetCommandLineArgs(), OriginalConfirmedDrawArgument) < 0)
-            InstallConfirmedDraw(harmony);
+            InstallConfirmedDraw(batch);
     }
 
     private static bool DrawExisting(HUDBuildingMassSelection __instance, FrameDrawOptions __0, IReadOnlyCollection<BuildingModel> __1,
@@ -324,7 +328,6 @@ internal static partial class BuildingSelectionRendering
             bounds.Expand(2f * (margin + 1f));
             return GeometryUtility.TestPlanesAABB(_planes, bounds);
         }
-
     }
 
     private static float Distance(GlobalTileCoordinate tile) =>

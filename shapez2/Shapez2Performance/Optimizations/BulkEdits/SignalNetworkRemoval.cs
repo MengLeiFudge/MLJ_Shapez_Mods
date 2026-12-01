@@ -26,51 +26,39 @@ internal static class SignalNetworkRemoval
     private static AccessTools.FieldRef<SignalNetworkSystem, MultiRegisterEvent<IConnectableSimulation>> _destroying = null!;
     private static AccessTools.FieldRef<SignalNetworkSystem, ILogger> _logger = null!;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type system = typeof(SignalNetworkSystem);
         Type patch = typeof(SignalNetworkRemoval);
-        var split = Method(system, "SplitNetwork");
-        _clear = AccessTools.MethodDelegate<Action<SignalNetworkSystem, ConnectableSignalNetwork>>(Method(system, "ClearNetwork"));
-        _byPivot = AccessTools.FieldRefAccess<SignalNetworkSystem, Dictionary<GlobalTilePivot, ConnectableSignalNetwork>>("NetworkByJunctionPivot");
-        _networks = AccessTools.FieldRefAccess<SignalNetworkSystem, HashSet<ConnectableSignalNetwork>>("_Networks");
-        _destroying = AccessTools.FieldRefAccess<SignalNetworkSystem, MultiRegisterEvent<IConnectableSimulation>>("OnBeforeSimulationDestroyed");
-        _logger = AccessTools.FieldRefAccess<SignalNetworkSystem, ILogger>("Logger");
-        _editHandles = AccessTools.FieldRefAccess<MapLayout, HashSet<BunchEditScope>>("BunchEditHandles");
+        var split = PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(SignalNetworkSystem), "SplitNetwork", new[] { typeof(SignalNetworkJunction).MakeByRefType() }, typeof(void)), "NetworkByJunctionPivot", "RemoveFromNetwork", "FindNetworkParts");
+        _clear = AccessTools.MethodDelegate<Action<SignalNetworkSystem, ConnectableSignalNetwork>>(PatchGuard.RequireMethod(system, "ClearNetwork", new[] { typeof(ConnectableSignalNetwork) }, typeof(void)));
+        _byPivot = AccessTools.FieldRefAccess<SignalNetworkSystem, Dictionary<GlobalTilePivot, ConnectableSignalNetwork>>(
+            PatchGuard.RequireField(typeof(SignalNetworkSystem), "NetworkByJunctionPivot", typeof(Dictionary<GlobalTilePivot, ConnectableSignalNetwork>)));
+        _networks = AccessTools.FieldRefAccess<SignalNetworkSystem, HashSet<ConnectableSignalNetwork>>(
+            PatchGuard.RequireField(typeof(SignalNetworkSystem), "_Networks", typeof(HashSet<ConnectableSignalNetwork>)));
+        _destroying = AccessTools.FieldRefAccess<SignalNetworkSystem, MultiRegisterEvent<IConnectableSimulation>>(
+            PatchGuard.RequireField(typeof(SignalNetworkSystem), "OnBeforeSimulationDestroyed", typeof(MultiRegisterEvent<IConnectableSimulation>)));
+        _logger = AccessTools.FieldRefAccess<SignalNetworkSystem, ILogger>(
+            PatchGuard.RequireField(typeof(SignalNetworkSystem), "Logger", typeof(ILogger)));
+        _editHandles = AccessTools.FieldRefAccess<MapLayout, HashSet<BunchEditScope>>(
+            PatchGuard.RequireField(typeof(MapLayout), "BunchEditHandles", typeof(HashSet<BunchEditScope>)));
         var targets = new (MethodInfo Original, string? Prefix, string? Finalizer)[]
         {
             (split, nameof(DeferSplit), null),
-            (Method(typeof(Map), nameof(Map.DeleteIsland)), nameof(BeginIsland), nameof(Finish)),
-            (Method(typeof(ActionModifyBuildings), "ExecuteInternal"), nameof(BeginBuildings), nameof(Finish)),
-            (Method(typeof(MapLayout), nameof(MapLayout.FinishBunchEdit)), nameof(BeforeEndEdit), null),
-            (Method(system, nameof(SignalNetworkSystem.TryGetTileSimulation)), nameof(BeforeLookup), null),
-            (Method(system, nameof(SignalNetworkSystem.BuildingWasAdded)), nameof(BeforeAdd), null),
+            (PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(Map), nameof(Map.DeleteIsland), new[] { typeof(IslandId).MakeByRefType() }, typeof(void)), "GetIslandBuildings", "DeleteBuilding", "IMapLayout.RemoveIsland"), nameof(BeginIsland), nameof(Finish)),
+            (PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(ActionModifyBuildings), "ExecuteInternal", new[] { typeof(IInteractionMode), typeof(IPlayerAction).MakeByRefType() }, typeof(void)), "CreateReversePlacement", "TryPlaceBuilding", "ApplySerializedState"), nameof(BeginBuildings), nameof(Finish)),
+            (PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(MapLayout), nameof(MapLayout.FinishBunchEdit), new[] { typeof(BunchEditScope) }, typeof(void)), "BunchEditHandles", "_OnBunchEditFinished"), nameof(BeforeEndEdit), null),
+            (PatchGuard.RequireBody(PatchGuard.RequireMethod(system, nameof(SignalNetworkSystem.TryGetTileSimulation), new[] { typeof(GlobalTileCoordinate).MakeByRefType(), typeof(ILocalizedTileSimulation).MakeByRefType() }, typeof(bool)), "NetworkByJunctionPivot", "ToPivot", "TryGetValue"), nameof(BeforeLookup), null),
+            (PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(SignalNetworkSystem), nameof(SignalNetworkSystem.BuildingWasAdded), new[] { typeof(BuildingInstance).MakeByRefType(), typeof(IReadOnlyMapLayout) }, typeof(void)), "TryGetJunctions", "MergeNetworks", "OnSimulationCreated"), nameof(BeforeAdd), null),
         };
-        try
+        foreach (var (original, prefix, finalizer) in targets)
         {
-            foreach (var (original, prefix, finalizer) in targets)
-            {
-                harmony.Patch(original,
-                    prefix: prefix == null ? null : new HarmonyMethod(patch, prefix) { priority = prefix == nameof(BeginBuildings) ? Priority.VeryHigh : Priority.First },
-                    finalizer: finalizer == null ? null : new HarmonyMethod(patch, finalizer));
-            }
-            _split = AccessTools.MethodDelegate<Split>(split);
+            batch.Patch(original,
+                prefix: prefix == null ? null : new HarmonyMethod(patch, prefix) { priority = prefix == nameof(BeginBuildings) ? Priority.VeryHigh : Priority.First },
+                finalizer: finalizer == null ? null : new HarmonyMethod(patch, finalizer));
         }
-        catch
-        {
-            foreach (var (original, prefix, finalizer) in targets)
-            {
-                if (prefix != null)
-                    harmony.Unpatch(original, Method(patch, prefix));
-                if (finalizer != null)
-                    harmony.Unpatch(original, Method(patch, finalizer));
-            }
-            throw;
-        }
+        _split = AccessTools.MethodDelegate<Split>(split);
     }
-
-    private static MethodInfo Method(Type type, string name) => AccessTools.DeclaredMethod(type, name)
-        ?? throw new MissingMethodException(type.FullName, name);
 
     private static void BeginIsland(Map __instance, in IslandId __0, out Removal? __state)
     {

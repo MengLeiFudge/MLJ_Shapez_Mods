@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Emit;
 using Core.Randomizing;
 using Game.Content.Features.Fluids;
@@ -14,30 +15,33 @@ internal static class AsteroidGeneration
     internal const string DisableArgument = "--mlj-perf-original-asteroid-generation";
     [ThreadStatic] private static FluidDecorationRandom? _decoration;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
-        var patch = typeof(AsteroidGeneration);
-        harmony.Patch(AccessTools.DeclaredConstructor(typeof(FluidMapResourceSource), new[]
+        ConstructorInfo source = PatchGuard.RequireConstructor(typeof(FluidMapResourceSource), new[]
         {
             typeof(GlobalChunkCoordinate), typeof(IEnumerable<ChunkVector>), typeof(IFluid),
-        }), transpiler: new HarmonyMethod(patch, nameof(ReplaceFluidDecoration)));
+        });
+        PatchGuard.RequireBody(source, "<Fluid>k__BackingField", nameof(ConsistentRandom.SetSeed), "<CachedEntries>k__BackingField");
+        batch.Patch(source, transpiler: new HarmonyMethod(typeof(AsteroidGeneration), nameof(ReplaceFluidDecoration)));
     }
 
     private static IEnumerable<CodeInstruction> ReplaceFluidDecoration(IEnumerable<CodeInstruction> instructions)
     {
         var codes = new List<CodeInstruction>(instructions);
-        var fluid = AccessTools.DeclaredField(typeof(FluidMapResourceSource), "<Fluid>k__BackingField");
-        var entries = AccessTools.DeclaredField(typeof(FluidMapResourceSource), "<CachedEntries>k__BackingField");
-        var seed = AccessTools.DeclaredMethod(typeof(ConsistentRandom), nameof(ConsistentRandom.SetSeed));
+        FieldInfo fluid = PatchGuard.RequireField(typeof(FluidMapResourceSource), "<Fluid>k__BackingField", typeof(IFluid));
+        FieldInfo entries = PatchGuard.RequireField(typeof(FluidMapResourceSource), "<CachedEntries>k__BackingField",
+            typeof(IReadOnlyCollection<FluidMapResourceChunkEntry>));
+        MethodInfo seed = PatchGuard.RequireMethod(typeof(ConsistentRandom), nameof(ConsistentRandom.SetSeed),
+            new[] { typeof(int) }, typeof(void));
         int start = codes.FindIndex(code => code.opcode == OpCodes.Stfld && Equals(code.operand, fluid)) + 1;
-        if (start <= 1 || entries == null || !codes.Skip(start).Any(code => code.Calls(seed)) ||
+        if (start <= 1 || !codes.Skip(start).Any(code => code.Calls(seed)) ||
             codes.Count < start + 2 || codes[codes.Count - 1].opcode != OpCodes.Ret ||
             !Equals(codes[codes.Count - 2].operand, entries))
             throw new InvalidOperationException("未匹配流体矿簇装饰数据的初始化指令。");
         codes.RemoveRange(start, codes.Count - start);
         codes.Add(new CodeInstruction(OpCodes.Ldarg_0));
         codes.Add(new CodeInstruction(OpCodes.Ldarg_0));
-        codes.Add(new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(AsteroidGeneration), nameof(FluidEntries))));
+        codes.Add(new CodeInstruction(OpCodes.Call, PatchGuard.RequireOwnedHook(typeof(AsteroidGeneration), nameof(FluidEntries))));
         codes.Add(new CodeInstruction(OpCodes.Stfld, entries));
         codes.Add(new CodeInstruction(OpCodes.Ret));
         return codes;

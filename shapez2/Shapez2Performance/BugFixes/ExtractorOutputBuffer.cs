@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using Game.Core.Simulation;
 using HarmonyLib;
 
@@ -10,17 +11,24 @@ internal static class ExtractorOutputBuffer
     internal const string DisableArgument = "--mlj-perf-original-extractor-buffer";
     private static Action<ExtractorSimulation, Ticks> _startMining = null!;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         var extractor = typeof(ExtractorSimulation);
-        _startMining = AccessTools.MethodDelegate<Action<ExtractorSimulation, Ticks>>(
-            AccessTools.DeclaredMethod(extractor, "TryCreateItemOnProcessingLane", new[] { typeof(Ticks) })
-            ?? throw new MissingMethodException(extractor.FullName, "TryCreateItemOnProcessingLane"));
+        MethodInfo startMining = PatchGuard.RequireMethod(extractor, "TryCreateItemOnProcessingLane",
+            new[] { typeof(Ticks) }, typeof(void));
+        MethodInfo update = PatchGuard.RequireMethod(extractor, nameof(ExtractorSimulation.Update),
+            new[] { typeof(Ticks), typeof(Ticks) }, typeof(void));
+        MethodInfo clear = PatchGuard.RequireMethod(extractor, nameof(ExtractorSimulation.ClearContent), Type.EmptyTypes,
+            typeof(void));
+        PatchGuard.RequireField(extractor, "ExtractionLane", typeof(BeltLane));
+        PatchGuard.RequireField(extractor, "OutputLane", typeof(BeltLane));
+        PatchGuard.RequireBody(update, "ExtractionLane", "OutputLane", "TryCreateItemOnProcessingLane");
+        PatchGuard.RequireBody(clear, "TraverseLanes", "TryCreateItemOnProcessingLane");
+        _startMining = AccessTools.MethodDelegate<Action<ExtractorSimulation, Ticks>>(startMining);
+
         var patch = typeof(ExtractorOutputBuffer);
-        harmony.Patch(AccessTools.DeclaredMethod(extractor, nameof(ExtractorSimulation.Update)),
-            prefix: new HarmonyMethod(patch, nameof(Update)) { priority = Priority.Low });
-        harmony.Patch(AccessTools.DeclaredMethod(extractor, nameof(ExtractorSimulation.ClearContent)),
-            prefix: new HarmonyMethod(patch, nameof(Clear)));
+        batch.Patch(update, prefix: new HarmonyMethod(patch, nameof(Update)) { priority = Priority.Low });
+        batch.Patch(clear, prefix: new HarmonyMethod(patch, nameof(Clear)));
     }
 
     private static bool Update(ExtractorSimulation __instance, Ticks deltaTicks)

@@ -24,49 +24,43 @@ internal static class SignalConnectorIndex
     private static AccessTools.FieldRef<SignalNetworkSimulation, List<SignalConductorOutput>> _providers = null!;
     private static readonly ConditionalWeakTable<ConnectableSignalNetwork, Dictionary<GlobalTilePivot, int>> Ports = new();
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type network = typeof(ConnectableSignalNetwork);
         Type patch = typeof(SignalConnectorIndex);
-        _add = AccessTools.MethodDelegate<ChangePort>(AccessTools.DeclaredMethod(network, "AddConnectionPivot"));
-        _remove = AccessTools.MethodDelegate<ChangePort>(AccessTools.DeclaredMethod(network, "RemoveConnectionPivot"));
-        _connectors = AccessTools.FieldRefAccess<ConnectableSignalNetwork, List<SignalNetworkConnector>>("Connectors");
-        _simulation = AccessTools.FieldRefAccess<ConnectableSignalNetwork, SignalNetworkSimulation>("NetworkSimulation");
-        _receivers = AccessTools.FieldRefAccess<SignalNetworkSimulation, List<SignalConductorInput>>("ReceiverConductors");
-        _providers = AccessTools.FieldRefAccess<SignalNetworkSimulation, List<SignalConductorOutput>>("ProviderConductors");
-        var add = AccessTools.DeclaredMethod(network, nameof(ConnectableSignalNetwork.AddJunction));
-        var remove = AccessTools.DeclaredMethod(network, nameof(ConnectableSignalNetwork.RemoveJunction));
-        var clear = AccessTools.DeclaredMethod(network, nameof(ConnectableSignalNetwork.Clear));
-        var dispose = AccessTools.DeclaredMethod(network, nameof(ConnectableSignalNetwork.Dispose));
+        _add = AccessTools.MethodDelegate<ChangePort>(PatchGuard.RequireMethod(network, "AddConnectionPivot", new[] { typeof(GlobalTilePivot).MakeByRefType() }, typeof(void)));
+        _remove = AccessTools.MethodDelegate<ChangePort>(PatchGuard.RequireMethod(network, "RemoveConnectionPivot", new[] { typeof(GlobalTilePivot).MakeByRefType() }, typeof(void)));
+        _connectors = AccessTools.FieldRefAccess<ConnectableSignalNetwork, List<SignalNetworkConnector>>(
+            PatchGuard.RequireField(typeof(ConnectableSignalNetwork), "Connectors", typeof(List<SignalNetworkConnector>)));
+        _simulation = AccessTools.FieldRefAccess<ConnectableSignalNetwork, SignalNetworkSimulation>(
+            PatchGuard.RequireField(typeof(ConnectableSignalNetwork), "NetworkSimulation", typeof(SignalNetworkSimulation)));
+        _receivers = AccessTools.FieldRefAccess<SignalNetworkSimulation, List<SignalConductorInput>>(
+            PatchGuard.RequireField(typeof(SignalNetworkSimulation), "ReceiverConductors", typeof(List<SignalConductorInput>)));
+        _providers = AccessTools.FieldRefAccess<SignalNetworkSimulation, List<SignalConductorOutput>>(
+            PatchGuard.RequireField(typeof(SignalNetworkSimulation), "ProviderConductors", typeof(List<SignalConductorOutput>)));
+        var add = PatchGuard.RequireBody(PatchGuard.RequireMethod(network, nameof(ConnectableSignalNetwork.AddJunction), new[] { typeof(SignalNetworkJunction).MakeByRefType() }, typeof(void)), "JunctionsByPivot", "AddConnectionPivot");
+        var remove = PatchGuard.RequireBody(PatchGuard.RequireMethod(network, nameof(ConnectableSignalNetwork.RemoveJunction), new[] { typeof(SignalNetworkJunction).MakeByRefType() }, typeof(void)), "JunctionsByPivot", "RemoveConnectionPivot");
+        var clear = PatchGuard.RequireBody(PatchGuard.RequireMethod(network, nameof(ConnectableSignalNetwork.Clear), Type.EmptyTypes, typeof(void)), "Connectors", "ClearComponents", "JunctionsByPivot");
+        var dispose = PatchGuard.RequireBody(PatchGuard.RequireMethod(network, nameof(ConnectableSignalNetwork.Dispose), Type.EmptyTypes, typeof(void)), "Connectors", "JunctionsByPivot", "Clear");
         var wrap = new HarmonyMethod(patch, nameof(TrackPorts));
         var reset = new HarmonyMethod(patch, nameof(Reset));
-        try
-        {
-            harmony.Patch(add, transpiler: wrap);
-            harmony.Patch(remove, transpiler: wrap);
-            harmony.Patch(clear, prefix: reset);
-            harmony.Patch(dispose, prefix: reset);
-        }
-        catch
-        {
-            harmony.Unpatch(add, wrap.method);
-            harmony.Unpatch(remove, wrap.method);
-            harmony.Unpatch(clear, reset.method);
-            harmony.Unpatch(dispose, reset.method);
-            throw;
-        }
+        batch.Patch(add, transpiler: wrap);
+        batch.Patch(remove, transpiler: wrap);
+        batch.Patch(clear, prefix: reset);
+        batch.Patch(dispose, prefix: reset);
     }
 
     private static IEnumerable<CodeInstruction> TrackPorts(IEnumerable<CodeInstruction> instructions, MethodBase __originalMethod)
     {
         var body = instructions.ToList();
         bool adding = __originalMethod.Name == nameof(ConnectableSignalNetwork.AddJunction);
-        var original = AccessTools.DeclaredMethod(typeof(ConnectableSignalNetwork), adding ? "AddConnectionPivot" : "RemoveConnectionPivot");
+        var original = PatchGuard.RequireMethod(typeof(ConnectableSignalNetwork), adding ? "AddConnectionPivot" : "RemoveConnectionPivot",
+            new[] { typeof(GlobalTilePivot).MakeByRefType() }, typeof(void));
         var calls = body.Where(op => op.Calls(original)).ToArray();
         if (calls.Length != 1)
             throw new InvalidOperationException("找不到信号线路的端口更新调用。");
         calls[0].opcode = OpCodes.Call;
-        calls[0].operand = AccessTools.DeclaredMethod(typeof(SignalConnectorIndex), adding ? nameof(Add) : nameof(Remove));
+        calls[0].operand = PatchGuard.RequireOwnedHook(typeof(SignalConnectorIndex), adding ? nameof(Add) : nameof(Remove));
         return body;
     }
 

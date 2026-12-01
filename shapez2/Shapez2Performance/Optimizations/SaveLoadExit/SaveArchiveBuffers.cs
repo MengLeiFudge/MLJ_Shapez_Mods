@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Emit;
 using Game.Core.Serialization;
 using HarmonyLib;
@@ -14,13 +15,16 @@ internal static class SaveArchiveBuffers
     internal const string DisableArgument = "--mlj-perf-original-save-archive-buffers";
     private const int MaximumPreallocatedEntryBytes = 64 * 1024 * 1024;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
-        var read = AccessTools.DeclaredMethod(typeof(SaveFileAccessor), "ReadBlobsFromZipStream");
-        var write = AccessTools.DeclaredMethod(typeof(DeferredSavegameBlobWriter), nameof(DeferredSavegameBlobWriter.Write));
-        Type patch = typeof(SaveArchiveBuffers);
-        harmony.Patch(read, prefix: new HarmonyMethod(patch, nameof(ReadArchive)));
-        harmony.Patch(write, transpiler: new HarmonyMethod(patch, nameof(TrimBlobs)));
+        MethodInfo read = PatchGuard.RequireMethod(typeof(SaveFileAccessor), "ReadBlobsFromZipStream",
+            new[] { typeof(Stream), typeof(bool) }, typeof(Dictionary<string, byte[]>));
+        MethodInfo write = PatchGuard.RequireMethod(typeof(DeferredSavegameBlobWriter), "Write",
+            new[] { typeof(string), typeof(Action<BinaryStringLUTSerializationVisitor>) }, typeof(void));
+        batch.Patch(PatchGuard.RequireBody(read, "GetBuffer", "GetInputStream", "Copy"),
+            prefix: new HarmonyMethod(typeof(SaveArchiveBuffers), nameof(ReadArchive)));
+        batch.Patch(PatchGuard.RequireBody(write, "TryAdd", "GetBuffer"),
+            transpiler: new HarmonyMethod(typeof(SaveArchiveBuffers), nameof(TrimBlobs)));
     }
 
     private static bool ReadArchive(Stream __0, bool __1, ref Dictionary<string, byte[]> __result)
@@ -67,12 +71,13 @@ internal static class SaveArchiveBuffers
     private static IEnumerable<CodeInstruction> TrimBlobs(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var get = AccessTools.DeclaredMethod(typeof(MemoryStream), nameof(MemoryStream.GetBuffer));
+        MethodInfo get = PatchGuard.RequireMethod(typeof(MemoryStream), nameof(MemoryStream.GetBuffer), Type.EmptyTypes, typeof(byte[]));
+        MethodInfo toArray = PatchGuard.RequireMethod(typeof(MemoryStream), nameof(MemoryStream.ToArray), Type.EmptyTypes, typeof(byte[]));
         var calls = body.Where(op => op.Calls(get)).ToArray();
         if (calls.Length != 1)
             throw new InvalidOperationException("找不到存档分段的缓冲区读取调用。");
         calls[0].opcode = OpCodes.Callvirt;
-        calls[0].operand = AccessTools.DeclaredMethod(typeof(MemoryStream), nameof(MemoryStream.ToArray));
+        calls[0].operand = toArray;
         return body;
     }
 }

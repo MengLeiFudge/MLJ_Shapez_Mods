@@ -20,7 +20,7 @@
 
 ## 约定
 
-- 匹配缺失或歧义时看测点日志、游戏版本和程序集 MVID。Transpiler 先核对实际指令的位置、数量与分支模式。
+- 用 [PatchGuard](PatchGuard.cs) 核对游戏目标签名、字段类型和原始 IL。每个模块通过 `PatchBatch` 一次登记全部 Harmony 补丁，提交期失败时只撤回该模块。Transpiler 保留指令位置、数量和分支校验。适配时对照两个受支持的游戏版本，避免把整段 IL 绑定到单一构建。
 - 同步阶段用 `TimingProbe` 的线程局部状态记录。在 finalizer 收尾，`自身`扣除直接子阶段，用主线程等待时间衡量异步模拟。
 - 列表只读路径、版本与可独立读取的图标。`LibraryBlueprintFile.ReadHeader` 中尾部长度按 UTF-16 字符计，文件定位仍以字节计。
 - `Prepare` 先拆出文件内容，后台解析候选。迁移、校验、生成游戏对象与启动预览由 `BlueprintSelectionLoad.Update` 在主线程接续。取消使过期请求失效，后续请求接在当前任务结束后。

@@ -13,9 +13,13 @@ internal static class WaypointDrawOrder
 {
     internal const string DisableArgument = "--mlj-perf-original-waypoint-sort";
 
-    internal static void Install(Harmony harmony) => harmony.Patch(
-        AccessTools.DeclaredMethod(typeof(HUDWaypointsVisualization), "ProcessPanelsForCollapsing"),
-        transpiler: new HarmonyMethod(typeof(WaypointDrawOrder), nameof(ReplaceSort)));
+    internal static void Install(PatchBatch batch)
+    {
+        MethodInfo process = PatchGuard.RequireMethod(typeof(HUDWaypointsVisualization), "ProcessPanelsForCollapsing",
+            new[] { typeof(FrameDrawOptionsNoLOD) }, typeof(void));
+        PatchGuard.RequireBody(process, "CurrentFrameEntries", "Viewport.MainCamera");
+        batch.Patch(process, transpiler: new HarmonyMethod(typeof(WaypointDrawOrder), nameof(ReplaceSort)));
+    }
 
     private static IEnumerable<CodeInstruction> ReplaceSort(IEnumerable<CodeInstruction> instructions, ILGenerator generator, MethodBase original)
     {
@@ -37,7 +41,7 @@ internal static class WaypointDrawOrder
             throw new InvalidOperationException("路标距离排序的指令已变化。");
 
         var entryType = entries.FieldType.GetGenericArguments()[0];
-        var prepare = AccessTools.DeclaredMethod(typeof(FrameOrder<>).MakeGenericType(entryType), nameof(FrameOrder<object>.Prepare));
+        var prepare = PatchGuard.RequireOwnedHook(typeof(FrameOrder<>).MakeGenericType(entryType), nameof(FrameOrder<object>.Prepare));
         var camera = generator.DeclareLocal(typeof(Vector3));
         code[0] = new CodeInstruction(OpCodes.Nop).MoveLabelsFrom(code[0]).MoveBlocksFrom(code[0]);
         code[1].opcode = OpCodes.Nop;
@@ -63,7 +67,8 @@ internal static class WaypointDrawOrder
 
     private sealed class FrameOrder<T> : IEnumerator<T> where T : class
     {
-        private static readonly AccessTools.FieldRef<T, Vector3> TipPoint = AccessTools.FieldRefAccess<T, Vector3>("TipPoint");
+        private static readonly AccessTools.FieldRef<T, Vector3> TipPoint = AccessTools.FieldRefAccess<T, Vector3>(
+            PatchGuard.RequireField(typeof(T), "TipPoint", typeof(Vector3)));
         private static readonly IComparer<(T Waypoint, float Distance, int Index)> ByDistance =
             Comparer<(T Waypoint, float Distance, int Index)>.Create(static (a, b) =>
             {

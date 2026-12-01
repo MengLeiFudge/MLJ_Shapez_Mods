@@ -208,9 +208,12 @@ internal sealed class MegaClusterPlan
         }
 
         private static readonly AccessTools.FieldRef<SplittingItemDistributor, IItemReceiver[]> Outputs =
-            AccessTools.FieldRefAccess<SplittingItemDistributor, IItemReceiver[]>("NextLanes");
+            AccessTools.FieldRefAccess<SplittingItemDistributor, IItemReceiver[]>(
+                PatchGuard.RequireField(typeof(SplittingItemDistributor), "NextLanes", typeof(IItemReceiver[])));
         private static readonly AccessTools.FieldRef<SimulationBufferItemReceiver, ISimulationBufferInput<IBeltItem>> Buffer =
-            AccessTools.FieldRefAccess<SimulationBufferItemReceiver, ISimulationBufferInput<IBeltItem>>("BufferInput");
+            AccessTools.FieldRefAccess<SimulationBufferItemReceiver, ISimulationBufferInput<IBeltItem>>(
+                PatchGuard.RequireField(typeof(SimulationBufferItemReceiver), "BufferInput",
+                    typeof(ISimulationBufferInput<IBeltItem>)));
         internal int Node;
         private readonly Dictionary<object, int> _owners = new(ByReference.Instance);
         private readonly Dictionary<IItemProvider, int> _providers = new(ByReference.Instance);

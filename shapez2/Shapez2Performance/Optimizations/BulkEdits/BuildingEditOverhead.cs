@@ -26,29 +26,60 @@ internal static class BuildingEditOverhead
     [ThreadStatic] private static UnityLogger? _undoLogger;
     [ThreadStatic] private static PlacementChecks? _placement;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type player = typeof(BuildingPlacementAnimationPlayer);
+        Type buildings = typeof(ActionModifyBuildings);
         Type patch = typeof(BuildingEditOverhead);
-        _map = AccessTools.FieldRefAccess<MapModel, Map>("Map");
-        harmony.Patch(AccessTools.DeclaredMethod(player, "BuildingPlaced"), prefix: new HarmonyMethod(patch, nameof(QueuePlacement)));
-        harmony.Patch(AccessTools.DeclaredMethod(player, "BuildingRemoved"), prefix: new HarmonyMethod(patch, nameof(QueueRemoval)));
-        var check = AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), nameof(ActionModifyBuildings.CheckPlace));
-        harmony.Patch(check, transpiler: new HarmonyMethod(patch, nameof(SkipEmptyRequirements)));
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), nameof(ActionModifyBuildings.IsPossible)),
-            prefix: new HarmonyMethod(patch, nameof(BeginPlacement)), transpiler: new HarmonyMethod(patch, nameof(SkipPlacementValidation)),
+        _map = AccessTools.FieldRefAccess<MapModel, Map>(PatchGuard.RequireField(typeof(MapModel), "Map", typeof(Map)));
+        MethodInfo placed = PatchGuard.RequireMethod(player, "BuildingPlaced", new[] { typeof(BuildingModel) }, typeof(void));
+        MethodInfo removed = PatchGuard.RequireMethod(player, "BuildingRemoved", new[] { typeof(BuildingModel) }, typeof(void));
+        MethodInfo check = PatchGuard.RequireMethod(buildings, nameof(ActionModifyBuildings.CheckPlace), new[]
+        {
+            typeof(PlaceBuildingPayload), typeof(HashSet<GlobalTileCoordinate>), typeof(Player), typeof(IslandDescriptor),
+            typeof(IInteractionMode), typeof(ICollection<BuildingId>), typeof(bool),
+        }, typeof(bool));
+        MethodInfo possible = PatchGuard.RequireMethod(buildings, nameof(ActionModifyBuildings.IsPossible),
+            new[] { typeof(IInteractionMode) }, typeof(bool));
+        MethodInfo deleteCheck = PatchGuard.RequireMethod(buildings, "CheckDelete",
+            new[] { typeof(DeleteBuildingPayload) }, typeof(bool));
+        MethodInfo execute = PatchGuard.RequireMethod(buildings, "ExecuteInternal",
+            new[] { typeof(IInteractionMode), typeof(IPlayerAction).MakeByRefType() }, typeof(void));
+        MethodInfo restore = PatchGuard.RequireMethod(buildings, "DeserializeBuildingState",
+            new[] { typeof(BuildingModel), typeof(PlaceBuildingPayload) }, typeof(void));
+        MethodInfo reverse = PatchGuard.RequireMethod(buildings, "CreateReversePlacement",
+            new[] { typeof(IReadOnlyList<DeleteBuildingPayload>) }, typeof(List<PlaceBuildingPayload>));
+        MethodInfo deleteIsland = PatchGuard.RequireMethod(typeof(ActionModifyIsland), "ExecuteDelete",
+            new[] { typeof(Core.Logging.ILogger), typeof(List<ActionModifyIsland.PlacePayload>) }, typeof(void));
+
+        PatchGuard.RequireBody(placed, "QueuedPlacementAnimations");
+        PatchGuard.RequireBody(removed, "QueuedDeletionAnimations");
+        PatchGuard.RequireBody(check, "AllowBuildingGroup", "GetMaximumAllowedBuildingLayer", "TryGetIsland", "get_PlacementRequirements");
+        PatchGuard.RequireBody(possible, "CheckPlace", "CheckDelete");
+        PatchGuard.RequireBody(deleteCheck, "AllowBuildingDelete");
+        PatchGuard.RequireBody(execute, "CreateReversePlacement", "ApplySerializedState", "TryPlaceBuilding");
+        PatchGuard.RequireBody(restore, "Sync");
+        PatchGuard.RequireBody(reverse, "Sync");
+        PatchGuard.RequireBody(deleteIsland, "GetIslandBuildings", "DeleteIsland");
+
+        Type animations = typeof(EntityPlacementAnimationPlayer<QueuedBuildingAnimation, BuildingAnimation>);
+        PatchGuard.RequireField(animations, "QueuedPlacementAnimations", typeof(Core.Collections.Queue<QueuedBuildingAnimation>));
+        PatchGuard.RequireField(animations, "QueuedDeletionAnimations", typeof(Core.Collections.Queue<QueuedBuildingAnimation>));
+
+        batch.Patch(placed, prefix: new HarmonyMethod(patch, nameof(QueuePlacement)));
+        batch.Patch(removed, prefix: new HarmonyMethod(patch, nameof(QueueRemoval)));
+        batch.Patch(check, transpiler: new HarmonyMethod(patch, nameof(SkipEmptyRequirements)));
+        batch.Patch(possible, prefix: new HarmonyMethod(patch, nameof(BeginPlacement)),
+            transpiler: new HarmonyMethod(patch, nameof(SkipPlacementValidation)),
             finalizer: new HarmonyMethod(patch, nameof(EndPlacement)));
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "CheckDelete"),
-            prefix: new HarmonyMethod(patch, nameof(CheckForcedDeletion)), transpiler: new HarmonyMethod(patch, nameof(ReuseDeletePermission)));
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "ExecuteInternal"),
-            transpiler: new HarmonyMethod(patch, nameof(DeleteBulkById)));
-        var restore = AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "DeserializeBuildingState");
-        harmony.Patch(restore, prefix: new HarmonyMethod(patch, nameof(RestoreNonEmptyState)),
+        batch.Patch(deleteCheck, prefix: new HarmonyMethod(patch, nameof(CheckForcedDeletion)),
+            transpiler: new HarmonyMethod(patch, nameof(ReuseDeletePermission)));
+        batch.Patch(execute, transpiler: new HarmonyMethod(patch, nameof(DeleteBulkById)));
+        batch.Patch(restore, prefix: new HarmonyMethod(patch, nameof(RestoreNonEmptyState)),
             transpiler: new HarmonyMethod(patch, nameof(ReuseUndoLogger)));
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "CreateReversePlacement"),
-            prefix: new HarmonyMethod(patch, nameof(PrepareBulkUndo)), transpiler: new HarmonyMethod(patch, nameof(ShareEmptyState)));
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(ActionModifyIsland), "ExecuteDelete"),
+        batch.Patch(reverse, prefix: new HarmonyMethod(patch, nameof(PrepareBulkUndo)),
             transpiler: new HarmonyMethod(patch, nameof(ShareEmptyState)));
+        batch.Patch(deleteIsland, transpiler: new HarmonyMethod(patch, nameof(ShareEmptyState)));
     }
 
     private static bool QueuePlacement(Core.Collections.Queue<QueuedBuildingAnimation> ___QueuedPlacementAnimations) =>
@@ -60,10 +91,11 @@ internal static class BuildingEditOverhead
     private static IEnumerable<CodeInstruction> SkipEmptyRequirements(IEnumerable<CodeInstruction> instructions, System.Reflection.MethodBase __originalMethod)
     {
         var body = instructions.ToList();
-        var requirements = AccessTools.PropertyGetter(typeof(IBuildingDefinitionGroup), "PlacementRequirements");
+        var requirements = PatchGuard.RequireMethod(typeof(IBuildingDefinitionGroup), "get_PlacementRequirements",
+            Type.EmptyTypes, typeof(IReadOnlyList<IBuildingPlacementRequirement>));
         int loop = body.FindIndex(op => op.Calls(requirements));
         int result = body.FindLastIndex(op => op.opcode == OpCodes.Ldc_I4_1);
-        var state = AccessTools.Constructor(typeof(SimulationStateContainer));
+        var state = PatchGuard.RequireConstructor(typeof(SimulationStateContainer), Type.EmptyTypes);
         int allocation = body.FindIndex(op => op.opcode == OpCodes.Newobj && Equals(op.operand, state));
         if (loop <= 0 || !body[loop - 1].IsLdloc() || result != body.Count - 2 || allocation < 0 || allocation >= loop ||
             body.Count(op => op.opcode == OpCodes.Newobj && Equals(op.operand, state)) != 1)
@@ -78,11 +110,13 @@ internal static class BuildingEditOverhead
             throw new InvalidOperationException("找不到建筑放置条件所在的定义组局部变量。");
         body[allocation].opcode = group.opcode;
         body[allocation].operand = group.operand;
-        body.Insert(allocation + 1, new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(BuildingEditOverhead), nameof(CreateStateForRequirements))));
-        Replace(AccessTools.DeclaredMethod(typeof(IInteractionMode), nameof(IInteractionMode.AllowBuildingGroup)), nameof(AllowGroup));
-        Replace(AccessTools.DeclaredMethod(typeof(IInteractionMode), nameof(IInteractionMode.GetMaximumAllowedBuildingLayer)), nameof(MaximumLayer));
-        Replace(AccessTools.DeclaredMethod(typeof(IIslandModelAccessor), nameof(IIslandModelAccessor.TryGetIsland),
-            new[] { typeof(GlobalChunkCoordinate), typeof(IslandModel).MakeByRefType() }), nameof(TryGetOccupiedIsland));
+        body.Insert(allocation + 1, new CodeInstruction(OpCodes.Call, PatchGuard.RequireOwnedHook(typeof(BuildingEditOverhead), nameof(CreateStateForRequirements))));
+        Replace(PatchGuard.RequireMethod(typeof(IInteractionMode), nameof(IInteractionMode.AllowBuildingGroup),
+            new[] { typeof(Player), typeof(BuildingDefinitionGroupId), typeof(IslandDefinitionId) }, typeof(bool)), nameof(AllowGroup));
+        Replace(PatchGuard.RequireMethod(typeof(IInteractionMode), nameof(IInteractionMode.GetMaximumAllowedBuildingLayer),
+            new[] { typeof(Player) }, typeof(short)), nameof(MaximumLayer));
+        Replace(PatchGuard.RequireMethod(typeof(IIslandModelAccessor), nameof(IIslandModelAccessor.TryGetIsland),
+            new[] { typeof(GlobalChunkCoordinate), typeof(IslandModel).MakeByRefType() }, typeof(bool)), nameof(TryGetOccupiedIsland));
         return body;
 
         void Replace(System.Reflection.MethodInfo original, string name)
@@ -91,7 +125,7 @@ internal static class BuildingEditOverhead
             if (calls.Length != 1)
                 throw new InvalidOperationException($"找不到建筑放置检查中的 {name} 调用。");
             calls[0].opcode = OpCodes.Call;
-            calls[0].operand = AccessTools.DeclaredMethod(typeof(BuildingEditOverhead), name);
+            calls[0].operand = PatchGuard.RequireOwnedHook(typeof(BuildingEditOverhead), name);
         }
     }
 
@@ -107,7 +141,8 @@ internal static class BuildingEditOverhead
     private static IEnumerable<CodeInstruction> SkipPlacementValidation(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
     {
         var body = instructions.ToList();
-        var scratch = AccessTools.DeclaredMethod(typeof(ScopedHashSet<GlobalTileCoordinate>), nameof(ScopedHashSet<GlobalTileCoordinate>.Get), Type.EmptyTypes);
+        var scratch = PatchGuard.RequireMethod(typeof(ScopedHashSet<GlobalTileCoordinate>), "Get", Type.EmptyTypes,
+            typeof(ScopedHashSet<GlobalTileCoordinate>));
         int placement = body.FindIndex(op => op.Calls(scratch));
         if (placement < 1 || body[placement].blocks.Count != 0 ||
             (body[placement - 1].opcode != OpCodes.Blt && body[placement - 1].opcode != OpCodes.Blt_S))
@@ -119,7 +154,7 @@ internal static class BuildingEditOverhead
         body.InsertRange(placement, new[]
         {
             loadAction,
-            new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(BuildingEditOverhead), nameof(HasPlacements))),
+            new CodeInstruction(OpCodes.Call, PatchGuard.RequireOwnedHook(typeof(BuildingEditOverhead), nameof(HasPlacements))),
             new CodeInstruction(OpCodes.Brtrue, hasPlacement),
             new CodeInstruction(OpCodes.Ldc_I4_1),
             new CodeInstruction(OpCodes.Ret),
@@ -139,16 +174,18 @@ internal static class BuildingEditOverhead
     }
 
     private static IEnumerable<CodeInstruction> ReuseDeletePermission(IEnumerable<CodeInstruction> instructions) =>
-        ReplaceCall(instructions, AccessTools.DeclaredMethod(typeof(BaseMapInteractionMode), nameof(BaseMapInteractionMode.AllowBuildingDelete)), nameof(AllowDelete));
+        ReplaceCall(instructions, PatchGuard.RequireMethod(typeof(BaseMapInteractionMode), nameof(BaseMapInteractionMode.AllowBuildingDelete),
+            new[] { typeof(Player), typeof(BuildingDefinitionGroupId), typeof(IslandDefinitionId) }, typeof(bool)), nameof(AllowDelete));
 
     private static IEnumerable<CodeInstruction> DeleteBulkById(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
     {
         var body = instructions.ToList();
         var action = typeof(ActionModifyBuildings);
-        var reverse = AccessTools.DeclaredMethod(action, "CreateReversePlacement");
-        var list = AccessTools.Constructor(typeof(List<DeleteBuildingPayload>));
-        var selection = AccessTools.DeclaredMethod(typeof(ISelection<BuildingModel>), nameof(ISelection<BuildingModel>.Remove),
-            new[] { typeof(IEnumerable<BuildingModel>) });
+        var reverse = PatchGuard.RequireMethod(action, "CreateReversePlacement",
+            new[] { typeof(IReadOnlyList<DeleteBuildingPayload>) }, typeof(List<PlaceBuildingPayload>));
+        var list = PatchGuard.RequireConstructor(typeof(List<DeleteBuildingPayload>), Type.EmptyTypes);
+        var selection = PatchGuard.RequireMethod(typeof(ISelection<BuildingModel>), nameof(ISelection<BuildingModel>.Remove),
+            new[] { typeof(IEnumerable<BuildingModel>) }, typeof(int));
         int afterUndo = body.FindIndex(op => op.Calls(reverse)) + 2;
         int afterDelete = body.FindIndex(op => op.opcode == OpCodes.Newobj && Equals(op.operand, list));
         int remove = body.FindIndex(op => op.Calls(selection));
@@ -163,11 +200,11 @@ internal static class BuildingEditOverhead
         var removeSelection = body[remove];
         body.InsertRange(remove, new[] { new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(removeSelection), new CodeInstruction(OpCodes.Ldloc, bulk) });
         removeSelection.opcode = OpCodes.Call;
-        removeSelection.operand = AccessTools.DeclaredMethod(typeof(BuildingEditOverhead), nameof(RemoveSelected));
+        removeSelection.operand = PatchGuard.RequireOwnedHook(typeof(BuildingEditOverhead), nameof(RemoveSelected));
         body.InsertRange(afterUndo, new[]
         {
             new CodeInstruction(OpCodes.Ldarg_0),
-            new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(BuildingEditOverhead), nameof(TryDeleteBulk))),
+            new CodeInstruction(OpCodes.Call, PatchGuard.RequireOwnedHook(typeof(BuildingEditOverhead), nameof(TryDeleteBulk))),
             new CodeInstruction(OpCodes.Dup),
             new CodeInstruction(OpCodes.Stloc, bulk),
             new CodeInstruction(OpCodes.Brtrue, removed),
@@ -182,7 +219,7 @@ internal static class BuildingEditOverhead
         if (calls.Length != 1)
             throw new InvalidOperationException($"找不到建筑操作中的 {original.Name} 调用。");
         calls[0].opcode = OpCodes.Call;
-        calls[0].operand = AccessTools.DeclaredMethod(typeof(BuildingEditOverhead), replacement);
+        calls[0].operand = PatchGuard.RequireOwnedHook(typeof(BuildingEditOverhead), replacement);
         return body;
     }
 
@@ -336,12 +373,12 @@ internal static class BuildingEditOverhead
     private static IEnumerable<CodeInstruction> ShareEmptyState(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var toArray = AccessTools.DeclaredMethod(typeof(MemoryStream), nameof(MemoryStream.ToArray));
+        var toArray = PatchGuard.RequireMethod(typeof(MemoryStream), nameof(MemoryStream.ToArray), Type.EmptyTypes, typeof(byte[]));
         var calls = body.Where(op => op.Calls(toArray)).ToArray();
         if (calls.Length != 1)
             throw new InvalidOperationException("找不到建筑撤销数据的缓冲区读取调用。");
         calls[0].opcode = OpCodes.Call;
-        calls[0].operand = AccessTools.DeclaredMethod(typeof(BuildingEditOverhead), nameof(ReadUndoData));
+        calls[0].operand = PatchGuard.RequireOwnedHook(typeof(BuildingEditOverhead), nameof(ReadUndoData));
         return body;
     }
 
@@ -357,12 +394,12 @@ internal static class BuildingEditOverhead
     private static IEnumerable<CodeInstruction> ReuseUndoLogger(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var create = AccessTools.Constructor(typeof(UnityLogger), new[] { typeof(Core.Logging.ILoggerConfiguration) });
+        var create = PatchGuard.RequireConstructor(typeof(UnityLogger), new[] { typeof(Core.Logging.ILoggerConfiguration) });
         var matches = body.Where(op => op.opcode == OpCodes.Newobj && Equals(op.operand, create)).ToArray();
         if (matches.Length != 1)
             throw new InvalidOperationException("找不到还原建筑状态的日志对象。");
         matches[0].opcode = OpCodes.Call;
-        matches[0].operand = AccessTools.DeclaredMethod(typeof(BuildingEditOverhead), nameof(UndoLogger));
+        matches[0].operand = PatchGuard.RequireOwnedHook(typeof(BuildingEditOverhead), nameof(UndoLogger));
         return body;
     }
 

@@ -18,23 +18,20 @@ internal static class FluidNetworkBatchEdits
     private static PipeBatch<ConnectableFluidNetworkPredictionSimulation> _prediction = null!;
     [ThreadStatic] private static HashSet<ConnectableFluidNetwork>? _removedNetworks;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         _world = new();
         _prediction = new();
         Type patch = typeof(FluidNetworkBatchEdits);
-        var finish = Method(typeof(Simulator), "FinishBunchEdit");
-        harmony.Patch(finish, prefix: new HarmonyMethod(patch, nameof(PrepareBatches)),
+        var finish = PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(Simulator), "FinishBunchEdit", Type.EmptyTypes, typeof(void)), "BunchEditSystems", "FinalizeBunchEditMode");
+        batch.Patch(finish, prefix: new HarmonyMethod(patch, nameof(PrepareBatches)),
             finalizer: new HarmonyMethod(patch, nameof(RestoreRemovedNetworks)));
         foreach (Type network in new[] { typeof(ConnectableFluidNetworkSimulation), typeof(ConnectableFluidNetworkPredictionSimulation) })
         {
-            harmony.Patch(Method(network, "TryRemoveConnector"), prefix: new HarmonyMethod(patch, nameof(SkipTransientConnectors)));
-            harmony.Patch(Method(network, nameof(ConnectableFluidNetwork.Clear)), prefix: new HarmonyMethod(patch, nameof(ForgetClearedNetwork)));
+            batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(network, "TryRemoveConnector", new[] { typeof(GlobalTilePivot).MakeByRefType() }, typeof(bool)), "Connectors", "get_Pivot", "RemoveAt"), prefix: new HarmonyMethod(patch, nameof(SkipTransientConnectors)));
+            batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(network, nameof(ConnectableFluidNetwork.Clear), Type.EmptyTypes, typeof(void)), "Connectors", "NetworkSimulation", "ConnectableFluidNetwork.Clear"), prefix: new HarmonyMethod(patch, nameof(ForgetClearedNetwork)));
         }
     }
-
-    private static MethodInfo Method(Type type, string name) =>
-        AccessTools.DeclaredMethod(type, name) ?? throw new MissingMethodException(type.FullName, name);
 
     private static void PrepareBatches(List<IBunchEditSystem> ___BunchEditSystems, IReadOnlyMapLayout ___Layout,
         out HashSet<ConnectableFluidNetwork>? __state)
@@ -67,11 +64,14 @@ internal static class FluidNetworkBatchEdits
     private sealed class PipeBatch<T> where T : class, IConnectableFluidNetworkSimulation, IPoolable
     {
         private readonly AccessTools.FieldRef<FluidNetworkSystem<T>, HashSet<BuildingInstance>> _adding =
-            AccessTools.FieldRefAccess<FluidNetworkSystem<T>, HashSet<BuildingInstance>>("BuildingsScheduledToAdd");
+            AccessTools.FieldRefAccess<FluidNetworkSystem<T>, HashSet<BuildingInstance>>(
+            PatchGuard.RequireField(typeof(FluidNetworkSystem<T>), "BuildingsScheduledToAdd", typeof(HashSet<BuildingInstance>)));
         private readonly AccessTools.FieldRef<FluidNetworkSystem<T>, HashSet<BuildingInstance>> _removing =
-            AccessTools.FieldRefAccess<FluidNetworkSystem<T>, HashSet<BuildingInstance>>("BuildingsScheduledToRemove");
+            AccessTools.FieldRefAccess<FluidNetworkSystem<T>, HashSet<BuildingInstance>>(
+            PatchGuard.RequireField(typeof(FluidNetworkSystem<T>), "BuildingsScheduledToRemove", typeof(HashSet<BuildingInstance>)));
         private readonly AccessTools.FieldRef<FluidNetworkSystem<T>, Dictionary<GlobalTilePivot, T>> _byPivot =
-            AccessTools.FieldRefAccess<FluidNetworkSystem<T>, Dictionary<GlobalTilePivot, T>>("NetworkByJunctionPivot");
+            AccessTools.FieldRefAccess<FluidNetworkSystem<T>, Dictionary<GlobalTilePivot, T>>(
+            PatchGuard.RequireField(typeof(FluidNetworkSystem<T>), "NetworkByJunctionPivot", typeof(Dictionary<GlobalTilePivot, T>)));
 
         internal void Prepare(FluidNetworkSystem<T> system, IReadOnlyMapLayout layout)
         {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Reflection.Emit;
 using Game.Content.Features.Fluids;
 using Game.Core.Coordinates;
@@ -15,15 +16,22 @@ internal static class AsteroidRendering
     private const int MinimumPatchTiles = 24;
     [ThreadStatic] private static MeshMaterialCombination[]? _shapeDrawData;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
-        var patch = typeof(AsteroidRendering);
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(SpaceThemeShapeAsteroid), nameof(SpaceThemeShapeAsteroid.GenerateShapeAsteroidMesh)),
-            prefix: new HarmonyMethod(patch, nameof(BuildShapeMesh)));
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(SpaceTheme), nameof(SpaceTheme.Draw_FluidResourceSource)),
-            prefix: new HarmonyMethod(patch, nameof(DrawFluid)));
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(SpaceTheme), nameof(SpaceTheme.Draw_ShapeResourceSource)),
-            transpiler: new HarmonyMethod(patch, nameof(ReuseShapeDrawData)));
+        Type patch = typeof(AsteroidRendering);
+        MethodInfo shape = PatchGuard.RequireMethod(typeof(SpaceThemeShapeAsteroid),
+            nameof(SpaceThemeShapeAsteroid.GenerateShapeAsteroidMesh),
+            new[] { typeof(IShapeMapResourceSource), typeof(IShapeAsteroidBuilder) }, typeof(void));
+        PatchGuard.RequireBody(shape, "get_DefinitionAtChunks_L", "PushFillerCrossing");
+        MethodInfo fluid = PatchGuard.RequireMethod(typeof(SpaceTheme), nameof(SpaceTheme.Draw_FluidResourceSource),
+            new[] { typeof(FrameDrawOptionsNoLOD), typeof(IFluidMapResourceSource) }, typeof(void));
+        PatchGuard.RequireBody(fluid, "get_CachedEntries", "FluidAsteroidMainMesh");
+        MethodInfo shapes = PatchGuard.RequireMethod(typeof(SpaceTheme), nameof(SpaceTheme.Draw_ShapeResourceSource),
+            new[] { typeof(FrameDrawOptionsNoLOD), typeof(IShapeMapResourceSource) }, typeof(void));
+        PatchGuard.RequireBody(shapes, "get_DefinitionAtChunks_G", "GenerateShapeAsteroidMesh");
+        batch.Patch(shape, prefix: new HarmonyMethod(patch, nameof(BuildShapeMesh)));
+        batch.Patch(fluid, prefix: new HarmonyMethod(patch, nameof(DrawFluid)));
+        batch.Patch(shapes, transpiler: new HarmonyMethod(patch, nameof(ReuseShapeDrawData)));
     }
 
     private static bool BuildShapeMesh(IShapeMapResourceSource source, IShapeAsteroidBuilder builder)
@@ -78,12 +86,14 @@ internal static class AsteroidRendering
     private static IEnumerable<CodeInstruction> ReuseShapeDrawData(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
     {
         var codes = new List<CodeInstruction>(instructions);
-        var content = AccessTools.PropertyGetter(typeof(IShapeMapResourceSource), nameof(IShapeMapResourceSource.DefinitionAtChunks_G));
-        var draw = AccessTools.DeclaredMethod(typeof(ISpaceThemeShapeAsteroidVisualization), nameof(ISpaceThemeShapeAsteroidVisualization.Draw));
+        MethodInfo content = PatchGuard.RequireMethod(typeof(IShapeMapResourceSource), "get_DefinitionAtChunks_G",
+            Type.EmptyTypes, typeof(IEnumerable<(ShapeDefinition, GlobalChunkCoordinate)>));
+        MethodInfo draw = PatchGuard.RequireMethod(typeof(ISpaceThemeShapeAsteroidVisualization), nameof(ISpaceThemeShapeAsteroidVisualization.Draw),
+            new[] { typeof(FrameDrawOptionsNoLOD) }, typeof(void));
         int index = codes.FindIndex(code => code.Calls(content));
-        var settings = AccessTools.DeclaredField(typeof(SpaceTheme), "GraphicSettings");
+        FieldInfo settings = PatchGuard.RequireField(typeof(SpaceTheme), "GraphicSettings", typeof(GraphicSettings));
         if (index < 2 || codes[index - 1].opcode != OpCodes.Ldarg_2 || codes[index - 1].blocks.Count != 0 ||
-            !codes[index - 2].Calls(draw) || settings == null)
+            !codes[index - 2].Calls(draw))
             throw new InvalidOperationException("未匹配形状矿簇的顶面绘制循环。");
         var stock = generator.DefineLabel();
         var start = codes[index - 1];
@@ -95,7 +105,7 @@ internal static class AsteroidRendering
         {
             first, new CodeInstruction(OpCodes.Ldarg_2), new CodeInstruction(OpCodes.Ldarg_0),
             new CodeInstruction(OpCodes.Ldfld, settings),
-            new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(AsteroidRendering), nameof(DrawShapes))),
+            new CodeInstruction(OpCodes.Call, PatchGuard.RequireOwnedHook(typeof(AsteroidRendering), nameof(DrawShapes))),
             new CodeInstruction(OpCodes.Brfalse, stock), new CodeInstruction(OpCodes.Ret),
         });
         return codes;

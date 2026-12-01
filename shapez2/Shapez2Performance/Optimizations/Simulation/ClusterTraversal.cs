@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Reflection.Emit;
 using Core.Collections.Scoped;
 using Game.Core.Map.Simulation.Clustering;
+using Game.Core.Simulation;
 using HarmonyLib;
 
 namespace Shapez2Performance;
@@ -10,6 +12,7 @@ namespace Shapez2Performance;
 internal sealed class ClusterTraversal
 {
     internal const string DisableArgument = "--mlj-perf-original-graph-traversal";
+    internal const string ArgumentsType = "Game.Core.Map.Simulation.Clustering.ClusterCreationArguments, Game.Core.Map.Simulation";
     private const byte Visiting = 1;
     private const byte Finished = 2;
     [ThreadStatic] private static ClusterTraversal? _scratch;
@@ -28,42 +31,49 @@ internal sealed class ClusterTraversal
     {
         Type patch = typeof(ClusterTraversal);
         Type cluster = typeof(SimulationCluster);
-        var order = AccessTools.DeclaredField(cluster, "UpdateOrder");
-        var remaining = AccessTools.DeclaredField(arguments, "Nodes");
-        var constructor = AccessTools.Constructor(arguments, new[] { AccessTools.PropertyGetter(cluster, nameof(SimulationCluster.ClusterTime)).ReturnType });
+        FieldInfo order = PatchGuard.RequireField(cluster, "UpdateOrder", typeof(List<SimulationNode>));
+        FieldInfo remaining = PatchGuard.RequireField(arguments, "Nodes", typeof(ScopedHashSet<SimulationNode>));
+        ConstructorInfo constructor = PatchGuard.RequireConstructor(arguments, new[] { typeof(Ticks) });
+        MethodInfo clusterTime = PatchGuard.RequireMethod(cluster, "get_ClusterTime", Type.EmptyTypes, typeof(Ticks));
+        MethodInfo prepare = PatchGuard.RequireMethod(patch, nameof(Prepare), new[] { typeof(List<SimulationNode>) }, patch);
+        MethodInfo needsSplit = PatchGuard.RequireMethod(patch, "get_NeedsSplit", Type.EmptyTypes, typeof(bool));
+        MethodInfo commit = PatchGuard.RequireMethod(patch, nameof(Commit),
+            new[] { typeof(List<SimulationNode>), typeof(ScopedHashSet<SimulationNode>) }, typeof(void));
+        MethodInfo invalidChunks = PatchGuard.RequireMethod(cluster, "set_HasValidChunks", new[] { typeof(bool) }, typeof(void));
+        MethodInfo validOrder = PatchGuard.RequireMethod(cluster, "set_HasValidUpdateOrder", new[] { typeof(bool) }, typeof(void));
         var traversal = generator.DeclareLocal(patch);
         var original = generator.DefineLabel();
-        var commit = generator.DefineLabel();
+        var commitPath = generator.DefineLabel();
         body[0].labels.Add(original);
         body.InsertRange(0, new[]
         {
             new CodeInstruction(OpCodes.Ldarg_0),
             new CodeInstruction(OpCodes.Ldfld, order),
-            CodeInstruction.Call(patch, nameof(Prepare)),
+            new CodeInstruction(OpCodes.Call, prepare),
             new CodeInstruction(OpCodes.Stloc, traversal),
             new CodeInstruction(OpCodes.Ldloc, traversal),
             new CodeInstruction(OpCodes.Brfalse, original),
             new CodeInstruction(OpCodes.Ldarg_1),
             new CodeInstruction(OpCodes.Initobj, arguments),
             new CodeInstruction(OpCodes.Ldloc, traversal),
-            new CodeInstruction(OpCodes.Call, AccessTools.PropertyGetter(patch, nameof(NeedsSplit))),
-            new CodeInstruction(OpCodes.Brfalse, commit),
+            new CodeInstruction(OpCodes.Call, needsSplit),
+            new CodeInstruction(OpCodes.Brfalse, commitPath),
             new CodeInstruction(OpCodes.Ldarg_1),
             new CodeInstruction(OpCodes.Ldarg_0),
-            new CodeInstruction(OpCodes.Call, AccessTools.PropertyGetter(cluster, nameof(SimulationCluster.ClusterTime))),
+            new CodeInstruction(OpCodes.Call, clusterTime),
             new CodeInstruction(OpCodes.Call, constructor),
             new CodeInstruction(OpCodes.Ldarg_0),
             new CodeInstruction(OpCodes.Ldc_I4_0),
-            new CodeInstruction(OpCodes.Call, AccessTools.PropertySetter(cluster, "HasValidChunks")),
-            new CodeInstruction(OpCodes.Ldloc, traversal).WithLabels(commit),
+            new CodeInstruction(OpCodes.Call, invalidChunks),
+            new CodeInstruction(OpCodes.Ldloc, traversal).WithLabels(commitPath),
             new CodeInstruction(OpCodes.Ldarg_0),
             new CodeInstruction(OpCodes.Ldfld, order),
             new CodeInstruction(OpCodes.Ldarg_1),
             new CodeInstruction(OpCodes.Ldfld, remaining),
-            CodeInstruction.Call(patch, nameof(Commit)),
+            new CodeInstruction(OpCodes.Call, commit),
             new CodeInstruction(OpCodes.Ldarg_0),
             new CodeInstruction(OpCodes.Ldc_I4_1),
-            new CodeInstruction(OpCodes.Call, AccessTools.PropertySetter(cluster, "HasValidUpdateOrder")),
+            new CodeInstruction(OpCodes.Call, validOrder),
             new CodeInstruction(OpCodes.Ret),
         });
     }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Emit;
 using Core.Logging;
 using Game.Core.Coordinates;
@@ -20,26 +21,36 @@ internal static class PredictionLayoutCopy
     private static AccessTools.FieldRef<ExtendedMapLayout, MapLayout> _extra = null!;
     private static AccessTools.FieldRef<ExtendedMapLayout, MapLayout> _excluded = null!;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
-        _buildings = AccessTools.FieldRefAccess<MapLayout, Dictionary<GlobalTileCoordinate, BuildingInstance>>("BuildingsByPosition");
-        _islands = AccessTools.FieldRefAccess<MapLayout, Dictionary<GlobalChunkCoordinate, IslandInstance>>("IslandsByPosition");
-        _buildingVersion = AccessTools.FieldRefAccess<Dictionary<GlobalTileCoordinate, BuildingInstance>, int>("_version");
-        _islandVersion = AccessTools.FieldRefAccess<Dictionary<GlobalChunkCoordinate, IslandInstance>, int>("_version");
-        _baseLayout = AccessTools.FieldRefAccess<ExtendedMapLayout, IReadOnlyMapLayout>("BaseLayout");
-        _extra = AccessTools.FieldRefAccess<ExtendedMapLayout, MapLayout>("ExtraEntities");
-        _excluded = AccessTools.FieldRefAccess<ExtendedMapLayout, MapLayout>("ExcludedEntities");
-        var constructor = AccessTools.DeclaredConstructor(typeof(LazyEventMapLayout), new[] { typeof(IMapLayout), typeof(ILogger) });
-        harmony.Patch(constructor, transpiler: new HarmonyMethod(typeof(PredictionLayoutCopy), nameof(CopyInitialLayout)));
+        _buildings = AccessTools.FieldRefAccess<MapLayout, Dictionary<GlobalTileCoordinate, BuildingInstance>>(
+            PatchGuard.RequireField(typeof(MapLayout), "BuildingsByPosition", typeof(Dictionary<GlobalTileCoordinate, BuildingInstance>)));
+        _islands = AccessTools.FieldRefAccess<MapLayout, Dictionary<GlobalChunkCoordinate, IslandInstance>>(
+            PatchGuard.RequireField(typeof(MapLayout), "IslandsByPosition", typeof(Dictionary<GlobalChunkCoordinate, IslandInstance>)));
+        _buildingVersion = AccessTools.FieldRefAccess<Dictionary<GlobalTileCoordinate, BuildingInstance>, int>(
+            PatchGuard.RequireField(typeof(Dictionary<GlobalTileCoordinate, BuildingInstance>), "_version", typeof(int)));
+        _islandVersion = AccessTools.FieldRefAccess<Dictionary<GlobalChunkCoordinate, IslandInstance>, int>(
+            PatchGuard.RequireField(typeof(Dictionary<GlobalChunkCoordinate, IslandInstance>), "_version", typeof(int)));
+        _baseLayout = AccessTools.FieldRefAccess<ExtendedMapLayout, IReadOnlyMapLayout>(
+            PatchGuard.RequireField(typeof(ExtendedMapLayout), "BaseLayout", typeof(IReadOnlyMapLayout)));
+        _extra = AccessTools.FieldRefAccess<ExtendedMapLayout, MapLayout>(
+            PatchGuard.RequireField(typeof(ExtendedMapLayout), "ExtraEntities", typeof(MapLayout)));
+        _excluded = AccessTools.FieldRefAccess<ExtendedMapLayout, MapLayout>(
+            PatchGuard.RequireField(typeof(ExtendedMapLayout), "ExcludedEntities", typeof(MapLayout)));
+        ConstructorInfo constructor = PatchGuard.RequireConstructor(typeof(LazyEventMapLayout), new[] { typeof(IMapLayout), typeof(ILogger) });
+        batch.Patch(PatchGuard.RequireBody(constructor, "get_Islands", "get_Buildings", "AddIsland", "AddBuilding"),
+            transpiler: new HarmonyMethod(typeof(PredictionLayoutCopy), nameof(CopyInitialLayout)));
     }
 
     private static IEnumerable<CodeInstruction> CopyInitialLayout(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var runner = AccessTools.DeclaredField(typeof(LazyEventMapLayout), "RunnerMap");
+        var runner = PatchGuard.RequireField(typeof(LazyEventMapLayout), "RunnerMap", typeof(MapLayout));
+        var buildings = PatchGuard.RequireMethod(typeof(IReadOnlyMapLayout), "get_Buildings", Type.EmptyTypes,
+            typeof(IEnumerable<BuildingInstance>));
+        var islands = PatchGuard.RequireMethod(typeof(IReadOnlyMapLayout), "get_Islands", Type.EmptyTypes,
+            typeof(IEnumerable<IslandInstance>));
         var initialize = body.FindIndex(op => op.opcode == OpCodes.Stfld && Equals(op.operand, runner));
-        var buildings = AccessTools.PropertyGetter(typeof(IReadOnlyMapLayout), nameof(IReadOnlyMapLayout.Buildings));
-        var islands = AccessTools.PropertyGetter(typeof(IReadOnlyMapLayout), nameof(IReadOnlyMapLayout.Islands));
         int copyBuildings = body.FindIndex(op => op.Calls(buildings));
         int copyIslands = body.FindIndex(op => op.Calls(islands));
         if (initialize < 0 || copyIslands <= initialize || copyBuildings <= copyIslands ||
@@ -54,7 +65,7 @@ internal static class PredictionLayoutCopy
         {
             var load = new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(body[at]).MoveBlocksFrom(body[at]);
             body[at].opcode = OpCodes.Call;
-            body[at].operand = AccessTools.DeclaredMethod(typeof(PredictionLayoutCopy), method);
+            body[at].operand = PatchGuard.RequireOwnedHook(typeof(PredictionLayoutCopy), method);
             body.Insert(at, new CodeInstruction(OpCodes.Ldfld, runner));
             body.Insert(at, load);
         }

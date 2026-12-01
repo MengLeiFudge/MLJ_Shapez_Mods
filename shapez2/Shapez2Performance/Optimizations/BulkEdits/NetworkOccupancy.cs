@@ -17,40 +17,49 @@ internal static class NetworkOccupancy
     private static AccessTools.FieldRef<List<BuildingInstance>, int> _listVersion = null!;
     private static readonly ConditionalWeakTable<object, TileIndex> Indices = new();
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
-        _setVersion = AccessTools.FieldRefAccess<HashSet<BuildingInstance>, int>("_version");
-        _listVersion = AccessTools.FieldRefAccess<List<BuildingInstance>, int>("_version");
+        _setVersion = AccessTools.FieldRefAccess<HashSet<BuildingInstance>, int>(
+            PatchGuard.RequireField(typeof(HashSet<BuildingInstance>), "_version", typeof(int)));
+        _listVersion = AccessTools.FieldRefAccess<List<BuildingInstance>, int>(
+            PatchGuard.RequireField(typeof(List<BuildingInstance>), "_version", typeof(int)));
         Type fluid = typeof(ConnectableFluidNetwork);
-        Type conveyor = typeof(ConnectableConveyorSimulation).BaseType!;
+        Type conveyor = typeof(ConnectablePathSimulation<ConveyorPathSimulation, BuildingItemInput, BuildingItemOutput>);
         Type signal = typeof(ConnectableSignalNetwork);
         Type patch = typeof(NetworkOccupancy);
-        var targets = new (MethodInfo? Method, string Patch, bool IsPrefix)[]
+        MethodInfo chunks = PatchGuard.RequireMethod(fluid, "ComputeOccupiedChunks", Type.EmptyTypes, typeof(void));
+        MethodInfo fluidBounds = PatchGuard.RequireMethod(fluid, "get_TileBounds", Type.EmptyTypes, typeof(GlobalTileBounds));
+        MethodInfo signalBounds = PatchGuard.RequireMethod(signal, "get_TileBounds", Type.EmptyTypes, typeof(GlobalTileBounds));
+        MethodInfo fluidCount = PatchGuard.RequireMethod(fluid, "get_NumOccupiedTiles", Type.EmptyTypes, typeof(int));
+        MethodInfo fluidTile = PatchGuard.RequireMethod(fluid, nameof(ConnectableFluidNetwork.GetOccupiedTile),
+            new[] { typeof(int) }, typeof(GlobalTileCoordinate));
+        MethodInfo fluidClear = PatchGuard.RequireMethod(fluid, nameof(ConnectableFluidNetwork.Clear),
+            Type.EmptyTypes, typeof(void));
+        MethodInfo conveyorTile = PatchGuard.RequireMethod(conveyor, nameof(IConnectablePathSimulation.GetOccupiedTile),
+            new[] { typeof(int) }, typeof(GlobalTileCoordinate));
+
+        PatchGuard.RequireBody(chunks, "OccupiedChunks", "ToChunkCoordinate");
+        PatchGuard.RequireBody(fluidBounds, "ComputeBounds");
+        PatchGuard.RequireBody(signalBounds, "ComputeBounds");
+        PatchGuard.RequireBody(fluidCount, "get_Tiles");
+        PatchGuard.RequireBody(fluidTile, "ToGlobal");
+        PatchGuard.RequireBody(fluidClear, "BuildingsByJunctionTransform");
+        PatchGuard.RequireBody(conveyorTile, "CountTiles", "ToGlobal");
+
+        var targets = new (MethodInfo Method, string Patch, bool IsPrefix)[]
         {
-            (AccessTools.DeclaredMethod(fluid, "ComputeOccupiedChunks"), nameof(KeepChunks), false),
-            (AccessTools.DeclaredPropertyGetter(fluid, nameof(ConnectableFluidNetwork.TileBounds)), nameof(KeepBounds), false),
-            (AccessTools.DeclaredPropertyGetter(signal, nameof(ConnectableSignalNetwork.TileBounds)), nameof(KeepBounds), false),
-            (AccessTools.DeclaredPropertyGetter(fluid, nameof(ConnectableFluidNetwork.NumOccupiedTiles)), nameof(CountFluidTiles), true),
-            (AccessTools.DeclaredMethod(fluid, nameof(ConnectableFluidNetwork.GetOccupiedTile)), nameof(ReadFluidTile), true),
-            (AccessTools.DeclaredMethod(fluid, nameof(ConnectableFluidNetwork.Clear)), nameof(ClearFluidTiles), true),
-            (AccessTools.DeclaredMethod(conveyor, nameof(IConnectablePathSimulation.GetOccupiedTile)), nameof(ReadConveyorTile), true),
+            (chunks, nameof(KeepChunks), false),
+            (fluidBounds, nameof(KeepBounds), false),
+            (signalBounds, nameof(KeepBounds), false),
+            (fluidCount, nameof(CountFluidTiles), true),
+            (fluidTile, nameof(ReadFluidTile), true),
+            (fluidClear, nameof(ClearFluidTiles), true),
+            (conveyorTile, nameof(ReadConveyorTile), true),
         };
-        foreach (var target in targets)
-            if (target.Method == null)
-                throw new MissingMethodException($"Network occupancy target for {target.Patch}");
-        try
+        foreach (var (method, name, isPrefix) in targets)
         {
-            foreach (var (method, name, isPrefix) in targets)
-            {
-                var hook = new HarmonyMethod(patch, name);
-                harmony.Patch(method!, prefix: isPrefix ? hook : null, postfix: isPrefix ? null : hook);
-            }
-        }
-        catch
-        {
-            foreach (var (method, name, _) in targets)
-                harmony.Unpatch(method!, AccessTools.DeclaredMethod(patch, name));
-            throw;
+            var hook = new HarmonyMethod(patch, name);
+            batch.Patch(method, prefix: isPrefix ? hook : null, postfix: isPrefix ? null : hook);
         }
     }
 

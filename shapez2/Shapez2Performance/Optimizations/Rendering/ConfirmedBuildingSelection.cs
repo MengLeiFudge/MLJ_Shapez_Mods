@@ -25,20 +25,26 @@ internal static partial class BuildingSelectionRendering
     private static AccessTools.FieldRef<Dictionary<BuildingId, BuildingInstance>, int> _mapBuildingsVersion = null!;
     private static AccessTools.FieldRef<Dictionary<IslandId, IslandInstance>, int> _mapIslandsVersion = null!;
 
-    private static void InstallConfirmedDraw(Harmony harmony)
+    private static void InstallConfirmedDraw(PatchBatch batch)
     {
-        _indicatorMap = AccessTools.FieldRefAccess<BuildingPlacementIndicatorDrawer, IMapModel>("Map");
-        _rawMap = AccessTools.FieldRefAccess<MapModel, Map>("Map");
-        _mapBuildings = AccessTools.FieldRefAccess<Map, Dictionary<BuildingId, BuildingInstance>>("BuildingsById");
-        _mapIslands = AccessTools.FieldRefAccess<Map, Dictionary<IslandId, IslandInstance>>("IslandsById");
-        _mapBuildingsVersion = AccessTools.FieldRefAccess<Dictionary<BuildingId, BuildingInstance>, int>("_version");
-        _mapIslandsVersion = AccessTools.FieldRefAccess<Dictionary<IslandId, IslandInstance>, int>("_version");
+        _indicatorMap = AccessTools.FieldRefAccess<BuildingPlacementIndicatorDrawer, IMapModel>(
+            PatchGuard.RequireField(typeof(BuildingPlacementIndicatorDrawer), "Map", typeof(IMapModel)));
+        _rawMap = AccessTools.FieldRefAccess<MapModel, Map>(
+            PatchGuard.RequireField(typeof(MapModel), "Map", typeof(Map)));
+        _mapBuildings = AccessTools.FieldRefAccess<Map, Dictionary<BuildingId, BuildingInstance>>(
+            PatchGuard.RequireField(typeof(Map), "BuildingsById", typeof(Dictionary<BuildingId, BuildingInstance>)));
+        _mapIslands = AccessTools.FieldRefAccess<Map, Dictionary<IslandId, IslandInstance>>(
+            PatchGuard.RequireField(typeof(Map), "IslandsById", typeof(Dictionary<IslandId, IslandInstance>)));
+        _mapBuildingsVersion = AccessTools.FieldRefAccess<Dictionary<BuildingId, BuildingInstance>, int>(
+            PatchGuard.RequireField(typeof(Dictionary<BuildingId, BuildingInstance>), "_version", typeof(int)));
+        _mapIslandsVersion = AccessTools.FieldRefAccess<Dictionary<IslandId, IslandInstance>, int>(
+            PatchGuard.RequireField(typeof(Dictionary<IslandId, IslandInstance>), "_version", typeof(int)));
         var patch = typeof(BuildingSelectionRendering);
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(BuildingPlacementIndicatorDrawer), nameof(BuildingPlacementIndicatorDrawer.Draw)),
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(BuildingPlacementIndicatorDrawer), nameof(BuildingPlacementIndicatorDrawer.Draw), new[] { typeof(FrameDrawOptions) }, typeof(void)), "GetAllBuildings", "GetPlacementIndicators", "IBuildingPlacementIndicator.Draw"),
             transpiler: new HarmonyMethod(patch, nameof(ReuseIndicatorPlacements)));
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(HUDBuildingMassSelection), "OnDispose"),
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(HUDBuildingMassSelection), "OnDispose", Type.EmptyTypes, typeof(void)), "RequestBuildingMassSelectDeleteSelection", "Unregister"),
             prefix: new HarmonyMethod(patch, nameof(DisposeConfirmedDraw)));
-        _confirmedDrawEnabled = true;
+        batch.OnCommit(() => _confirmedDrawEnabled = true, () => _confirmedDrawEnabled = false);
     }
 
     private static bool TryDrawConfirmed(HUDBuildingMassSelection hud, FrameDrawOptions options, IReadOnlyCollection<BuildingModel> selection,
@@ -95,8 +101,8 @@ internal static partial class BuildingSelectionRendering
     {
         var body = instructions.ToList();
         var setType = typeof(ScopedHashSet<BuildingPlacement>);
-        var getAll = AccessTools.Method(typeof(IPlacementData), nameof(IPlacementData.GetAllBuildings));
-        var dispose = AccessTools.Method(typeof(IDisposable), nameof(IDisposable.Dispose));
+        var getAll = PatchGuard.RequireMethod(typeof(IPlacementData), nameof(IPlacementData.GetAllBuildings), new[] { typeof(ICollection<BuildingPlacement>) }, typeof(void));
+        var dispose = PatchGuard.RequireMethod(typeof(IDisposable), nameof(IDisposable.Dispose), Type.EmptyTypes, typeof(void));
         var type = typeof(BuildingSelectionRendering);
         int rented = 0, filled = 0, returned = 0;
         for (int i = 0; i < body.Count; i++)
@@ -108,7 +114,7 @@ internal static partial class BuildingSelectionRendering
                 body.InsertRange(i, new[]
                 {
                     new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(instruction).MoveBlocksFrom(instruction),
-                    new CodeInstruction(OpCodes.Ldfld, AccessTools.DeclaredField(typeof(BuildingPlacementIndicatorDrawer), "PlacementData")),
+                    new CodeInstruction(OpCodes.Ldfld, PatchGuard.RequireField(typeof(BuildingPlacementIndicatorDrawer), "PlacementData", typeof(IPlacementData))),
                 });
                 i += 2;
                 replacement = nameof(RentIndicatorPlacements);
@@ -127,7 +133,7 @@ internal static partial class BuildingSelectionRendering
             if (replacement != null)
             {
                 instruction.opcode = OpCodes.Call;
-                instruction.operand = AccessTools.DeclaredMethod(type, replacement);
+                instruction.operand = PatchGuard.RequireOwnedHook(type, replacement);
             }
         }
         if (rented != 1 || filled != 1 || returned != 1)

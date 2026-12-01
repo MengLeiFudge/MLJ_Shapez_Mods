@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Emit;
 using Game.Core.Map.Simulation;
 using Game.Core.Map.Simulation.Clustering;
@@ -19,46 +20,49 @@ internal static class FreeConnectorRegistration
     [ThreadStatic] private static Pending? _pending;
     [ThreadStatic] internal static int Cancelled;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
-        var graph = typeof(SimulationGraph);
-        var patch = typeof(FreeConnectorRegistration);
-        _index = AccessTools.FieldRefAccess<SimulationGraph, SocketIndex>("FreeConnectorsBySocket");
-        var disconnect = AccessTools.DeclaredMethod(graph, "DisconnectNode");
-        var defer = AccessTools.DeclaredMethod(patch, nameof(DeferRegistration));
-        var readers = new[] { "FindConnectableNodes", "ConnectNode", nameof(SimulationGraph.Dispose) }
-            .Select(name => AccessTools.DeclaredMethod(graph, name) ?? throw new MissingMethodException(graph.FullName, name)).ToArray();
-        var flush = AccessTools.DeclaredMethod(patch, nameof(FlushBeforeRead));
-        try
-        {
-            harmony.Patch(disconnect, transpiler: new HarmonyMethod(defer));
-            foreach (var reader in readers)
-                harmony.Patch(reader, prefix: new HarmonyMethod(flush));
-        }
-        catch
-        {
-            harmony.Unpatch(disconnect, defer);
-            foreach (var reader in readers)
-                harmony.Unpatch(reader, flush);
-            throw;
-        }
+        Type graph = typeof(SimulationGraph);
+        Type patch = typeof(FreeConnectorRegistration);
+        _index = AccessTools.FieldRefAccess<SimulationGraph, SocketIndex>(
+            PatchGuard.RequireField(graph, "FreeConnectorsBySocket", typeof(SocketIndex)));
+        MethodInfo disconnect = PatchGuard.RequireMethod(graph, "DisconnectNode",
+            new[] { typeof(SimulationNode) }, typeof(void));
+        MethodInfo find = PatchGuard.RequireMethod(graph, "FindConnectableNodes",
+            new[] { typeof(SimulationNode), typeof(HashSet<SimulationNode>) }, typeof(void));
+        MethodInfo connect = PatchGuard.RequireMethod(graph, "ConnectNode",
+            new[] { typeof(SimulationNode) }, typeof(void));
+        MethodInfo dispose = PatchGuard.RequireMethod(graph, nameof(SimulationGraph.Dispose),
+            Type.EmptyTypes, typeof(void));
+
+        PatchGuard.RequireBody(disconnect, "FreeConnectorsBySocket", "AddValue", "RemoveValue");
+        PatchGuard.RequireBody(find, "FreeConnectorsBySocket");
+        PatchGuard.RequireBody(connect, "FreeConnectorsBySocket");
+        PatchGuard.RequireBody(dispose, "FreeConnectorsBySocket");
+
+        batch.Patch(disconnect, transpiler: new HarmonyMethod(patch, nameof(DeferRegistration)));
+        var flush = new HarmonyMethod(patch, nameof(FlushBeforeRead));
+        foreach (MethodInfo reader in new[] { find, connect, dispose })
+            batch.Patch(reader, prefix: flush);
     }
 
     private static IEnumerable<CodeInstruction> DeferRegistration(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        Replace(nameof(SocketIndex.AddValue), nameof(Add));
-        Replace(nameof(SocketIndex.RemoveValue), nameof(Remove));
+        Replace(nameof(SocketIndex.AddValue), typeof(void), nameof(Add));
+        Replace(nameof(SocketIndex.RemoveValue), typeof(bool), nameof(Remove));
         return body;
 
-        void Replace(string name, string replacement)
+        void Replace(string name, Type returnType, string replacement)
         {
-            var original = AccessTools.DeclaredMethod(typeof(SocketIndex), name);
+            var original = PatchGuard.RequireMethod(typeof(SocketIndex), name,
+                new[] { typeof(SimulationConnectorSocket), typeof(SimulationNodeConnector) }, returnType);
             var calls = body.Where(op => op.Calls(original)).ToArray();
             if (calls.Length != 1)
                 throw new InvalidOperationException($"找不到模拟节点断开时的 {name} 调用。");
             calls[0].opcode = OpCodes.Call;
-            calls[0].operand = AccessTools.DeclaredMethod(typeof(FreeConnectorRegistration), replacement);
+            calls[0].operand = PatchGuard.RequireMethod(typeof(FreeConnectorRegistration), replacement,
+                new[] { typeof(SocketIndex), typeof(SimulationConnectorSocket), typeof(SimulationNodeConnector) }, returnType);
         }
     }
 

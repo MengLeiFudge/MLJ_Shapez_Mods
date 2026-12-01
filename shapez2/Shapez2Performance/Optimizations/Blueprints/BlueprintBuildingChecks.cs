@@ -11,6 +11,7 @@ using Game.Core.Coordinates;
 using Game.Core.Blueprint.Importer;
 using Game.Core.Content.Buildings;
 using Game.Core.GameMode;
+using Game.Placement.Data;
 using HarmonyLib;
 
 namespace Shapez2Performance;
@@ -23,24 +24,43 @@ internal static class BlueprintBuildingChecks
     private static MethodInfo _overlapCheck = null!;
     private static Func<IList<BuildingBlueprint.Entry>, LocalTileBounds> _stockBounds = null!;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
-        var sanitizer = AccessTools.TypeByName("Game.Blueprints.BlueprintSanitizer")
-            ?? throw new TypeLoadException("Game.Blueprints.BlueprintSanitizer");
-        var remove = AccessTools.DeclaredMethod(sanitizer, "RemoveOverlappingEntries");
-        _overlapCheck = sanitizer.GetMethods(BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-            .Single(method => method.Name.StartsWith("<RemoveOverlappingEntries>g__BuildingEntryOverlaps|", StringComparison.Ordinal));
         Type patch = typeof(BlueprintBuildingChecks);
-        harmony.Patch(sanitizer.GetMethod("TrySanitize"), prefix: new HarmonyMethod(patch, nameof(Begin)), finalizer: new HarmonyMethod(patch, nameof(End)));
-        harmony.Patch(remove, transpiler: new HarmonyMethod(patch, nameof(CacheBuildingOverlaps)));
-        harmony.Patch(AccessTools.DeclaredMethod(sanitizer, "TryRemoveUnknownEntries"), transpiler: new HarmonyMethod(patch, nameof(CacheKnownBuildings)));
-        var blueprint = typeof(BuildingBlueprint);
-        _stockBounds = AccessTools.MethodDelegate<Func<IList<BuildingBlueprint.Entry>, LocalTileBounds>>(AccessTools.DeclaredMethod(blueprint, "ComputeBounds"));
-        harmony.Patch(AccessTools.DeclaredConstructor(blueprint, new[] { typeof(IEnumerable<BuildingBlueprint.Entry>) }),
-            transpiler: new HarmonyMethod(patch, nameof(VisitBuildingTilesOnce)));
-        var processor = typeof(BuildingBlueprintProcessor).GetMethods(BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly)
-            .Single(method => method.Name == "AddBuildingBlueprintToPlacementData" && method.GetParameters().Length == 9);
-        harmony.Patch(processor, transpiler: new HarmonyMethod(patch, nameof(SkipEmptyConfiguration)));
+        Type sanitizer = PatchGuard.RequireType("Game.Blueprints.BlueprintSanitizer, Game.Blueprints");
+        Type output = typeof(BlueprintException).MakeByRefType();
+        MethodInfo trySanitize = PatchGuard.RequireMethod(sanitizer, "TrySanitize",
+            new[] { typeof(BlueprintCandidate), output }, typeof(bool));
+        PatchGuard.RequireBody(trySanitize, "TryRemoveUnknownEntries", "RemoveOverlappingEntries");
+        MethodInfo remove = PatchGuard.RequireMethod(sanitizer, "RemoveOverlappingEntries",
+            new[] { typeof(BlueprintCandidate), output }, typeof(void));
+        PatchGuard.RequireBody(remove, "RemoveAtSwapBack", nameof(BlueprintOverlappingTilesException));
+        Type overlapContext = PatchGuard.RequireType("Game.Blueprints.BlueprintSanitizer+<>c__DisplayClass4_0, Game.Blueprints");
+        _overlapCheck = PatchGuard.RequireMethod(sanitizer, "<RemoveOverlappingEntries>g__BuildingEntryOverlaps|4_0",
+            new[] { typeof(BuildingCandidateData), overlapContext.MakeByRefType() }, typeof(bool));
+        PatchGuard.RequireBody(remove, "调用建筑条目占地检查", il => il.Count(op => op.Calls(_overlapCheck)) == 1);
+        MethodInfo removeUnknown = PatchGuard.RequireMethod(sanitizer, "TryRemoveUnknownEntries",
+            new[] { typeof(BlueprintCandidate), output }, typeof(bool));
+        PatchGuard.RequireBody(removeUnknown, nameof(IBuildingsCatalog.HasBuilding), "HasIsland");
+        Type blueprint = typeof(BuildingBlueprint);
+        _stockBounds = AccessTools.MethodDelegate<Func<IList<BuildingBlueprint.Entry>, LocalTileBounds>>(
+            PatchGuard.RequireMethod(blueprint, "ComputeBounds",
+                new[] { typeof(IList<BuildingBlueprint.Entry>) }, typeof(LocalTileBounds)));
+        ConstructorInfo constructor = PatchGuard.RequireConstructor(blueprint,
+            new[] { typeof(IEnumerable<BuildingBlueprint.Entry>) });
+        PatchGuard.RequireBody(constructor, "ComputeBounds", nameof(BuildingBlueprint.ContainsOverlappingEntries));
+        MethodInfo processor = PatchGuard.RequireMethod(typeof(BuildingBlueprintProcessor),
+            "AddBuildingBlueprintToPlacementData", new[]
+            {
+                typeof(IPlacementData), typeof(BuildingBlueprint), typeof(IReadOnlyMapLayoutModel), typeof(GlobalTileTransform),
+                typeof(bool), typeof(bool), typeof(PlacementAllowability), typeof(int).MakeByRefType(), typeof(ILogger),
+            }, typeof(void));
+        PatchGuard.RequireBody(processor, "TryGetConfig", "AddBuildingPlacement");
+        batch.Patch(trySanitize, prefix: new HarmonyMethod(patch, nameof(Begin)), finalizer: new HarmonyMethod(patch, nameof(End)));
+        batch.Patch(remove, transpiler: new HarmonyMethod(patch, nameof(CacheBuildingOverlaps)));
+        batch.Patch(removeUnknown, transpiler: new HarmonyMethod(patch, nameof(CacheKnownBuildings)));
+        batch.Patch(constructor, transpiler: new HarmonyMethod(patch, nameof(VisitBuildingTilesOnce)));
+        batch.Patch(processor, transpiler: new HarmonyMethod(patch, nameof(SkipEmptyConfiguration)));
     }
 
     private static void Begin(BlueprintCandidate __0, out (Dictionary<BuildingDefinitionId, bool>? Overlaps,
@@ -58,14 +78,14 @@ internal static class BlueprintBuildingChecks
     private static IEnumerable<CodeInstruction> CacheKnownBuildings(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var hasBuilding = AccessTools.DeclaredMethod(typeof(IBuildingsCatalog), nameof(IBuildingsCatalog.HasBuilding));
+        var hasBuilding = PatchGuard.RequireMethod(typeof(IBuildingsCatalog), nameof(IBuildingsCatalog.HasBuilding), new[] { typeof(BuildingDefinitionId) }, typeof(bool));
         var calls = body.Where(op => op.Calls(hasBuilding)).ToArray();
         if (calls.Length != 2)
             throw new InvalidOperationException("找不到蓝图校验的建筑目录查询。");
         foreach (var call in calls)
         {
             call.opcode = OpCodes.Call;
-            call.operand = AccessTools.DeclaredMethod(typeof(BlueprintBuildingChecks), nameof(HasBuilding));
+            call.operand = PatchGuard.RequireOwnedHook(typeof(BlueprintBuildingChecks), nameof(HasBuilding));
         }
         return body;
     }
@@ -83,8 +103,7 @@ internal static class BlueprintBuildingChecks
     {
         var body = instructions.ToList();
         int call = body.FindIndex(op => op.Calls(_overlapCheck));
-        if (call < 2 || !body[call - 2].IsLdloc() || body[call + 1].blocks.Count != 0 ||
-            _overlapCheck.GetParameters().Length != 2 || _overlapCheck.GetParameters()[0].ParameterType != typeof(BuildingCandidateData))
+        if (call < 2 || !body[call - 2].IsLdloc() || body[call + 1].blocks.Count != 0)
             throw new InvalidOperationException("找不到蓝图的建筑占地自重叠检查。");
         var entry = body[call - 2];
         var result = generator.DeclareLocal(typeof(bool));
@@ -95,11 +114,11 @@ internal static class BlueprintBuildingChecks
         body[call + 1].labels.Add(after);
         var patch = typeof(BlueprintBuildingChecks);
         body.InsertRange(call + 1, new[] { new CodeInstruction(OpCodes.Dup), new CodeInstruction(entry.opcode, entry.operand),
-            new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(patch, nameof(Remember))) });
+            new CodeInstruction(OpCodes.Call, PatchGuard.RequireOwnedHook(patch, nameof(Remember))) });
         body.InsertRange(call, new[]
         {
             check, new CodeInstruction(OpCodes.Ldloca, result),
-            new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(patch, nameof(TryGetOverlap))),
+            new CodeInstruction(OpCodes.Call, PatchGuard.RequireOwnedHook(patch, nameof(TryGetOverlap))),
             new CodeInstruction(OpCodes.Brfalse, original),
             new CodeInstruction(OpCodes.Pop), new CodeInstruction(OpCodes.Pop), new CodeInstruction(OpCodes.Pop),
             new CodeInstruction(OpCodes.Ldloc, result), new CodeInstruction(OpCodes.Br, after),
@@ -119,8 +138,8 @@ internal static class BlueprintBuildingChecks
     {
         var body = instructions.ToList();
         var blueprint = typeof(BuildingBlueprint);
-        var stockBounds = AccessTools.DeclaredMethod(blueprint, "ComputeBounds");
-        var stockOverlap = AccessTools.DeclaredMethod(blueprint, nameof(BuildingBlueprint.ContainsOverlappingEntries));
+        var stockBounds = PatchGuard.RequireMethod(blueprint, "ComputeBounds", new[] { typeof(IList<BuildingBlueprint.Entry>) }, typeof(LocalTileBounds));
+        var stockOverlap = PatchGuard.RequireMethod(blueprint, nameof(BuildingBlueprint.ContainsOverlappingEntries), new[] { typeof(IList<BuildingBlueprint.Entry>) }, typeof(bool));
         int bounds = body.FindIndex(op => op.Calls(stockBounds));
         int overlap = body.FindIndex(op => op.Calls(stockOverlap));
         if (bounds < 0 || overlap <= bounds || body[bounds].blocks.Count != 0 || body[overlap].blocks.Count != 0)
@@ -128,9 +147,9 @@ internal static class BlueprintBuildingChecks
 
         var checkedOverlap = generator.DeclareLocal(typeof(bool?));
         Type patch = typeof(BlueprintBuildingChecks);
-        body[overlap].operand = AccessTools.DeclaredMethod(patch, nameof(ContainsOverlap));
+        body[overlap].operand = PatchGuard.RequireOwnedHook(patch, nameof(ContainsOverlap));
         body.Insert(overlap, new CodeInstruction(OpCodes.Ldloc, checkedOverlap).MoveLabelsFrom(body[overlap]));
-        body[bounds].operand = AccessTools.DeclaredMethod(patch, nameof(ComputeBoundsAndOverlap));
+        body[bounds].operand = PatchGuard.RequireOwnedHook(patch, nameof(ComputeBoundsAndOverlap));
         body.Insert(bounds, new CodeInstruction(OpCodes.Ldloca, checkedOverlap).MoveLabelsFrom(body[bounds]));
         return body;
     }
@@ -178,7 +197,7 @@ internal static class BlueprintBuildingChecks
         if (calls.Length != 1)
             throw new InvalidOperationException("找不到纯建筑蓝图的配置读取调用。");
         calls[0].opcode = OpCodes.Call;
-        calls[0].operand = AccessTools.DeclaredMethod(typeof(BlueprintBuildingChecks), nameof(ReadConfiguration));
+        calls[0].operand = PatchGuard.RequireOwnedHook(typeof(BlueprintBuildingChecks), nameof(ReadConfiguration));
         return body;
     }
 

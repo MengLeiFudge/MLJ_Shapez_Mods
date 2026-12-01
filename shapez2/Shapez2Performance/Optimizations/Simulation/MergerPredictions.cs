@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Emit;
 using Core.Collections.Scoped;
 using Game.Content.AtomicBuildings.Mergers.Prediction;
 using Game.Content.Features.Predictions;
+using Game.Core.Simulation;
 using HarmonyLib;
 
 namespace Shapez2Performance;
@@ -13,20 +15,26 @@ internal static class MergerPredictions
 {
     internal const string DisableArgument = "--mlj-perf-original-merger-predictions";
 
-    internal static void Install(Harmony harmony) =>
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(MergerPredictionSimulation), nameof(MergerPredictionSimulation.Update)),
+    internal static void Install(PatchBatch batch)
+    {
+        MethodInfo update = PatchGuard.RequireMethod(typeof(MergerPredictionSimulation), nameof(MergerPredictionSimulation.Update),
+            new[] { typeof(Ticks), typeof(Ticks) }, typeof(void));
+        batch.Patch(PatchGuard.RequireBody(update, "CombinePredictions", "Push", "PopPrediction"),
             transpiler: new HarmonyMethod(typeof(MergerPredictions), nameof(RemoveTemporaryList)));
+    }
 
     private static IEnumerable<CodeInstruction> RemoveTemporaryList(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
         var original = SymbolExtensions.GetMethodInfo(() => PredictionCombinationExtensions.CombinePredictions((ScopedList<PredictedItem>)null!));
+        MethodInfo combine = PatchGuard.RequireMethod(typeof(MergerPredictions), nameof(Combine),
+            new[] { typeof(ScopedList<PredictedItem>) }, typeof(PredictedItem));
         var calls = body.Where(op => op.Calls(original)).ToArray();
         if (calls.Length != 1)
             throw new InvalidOperationException("找不到合流器的预测合并调用。");
 
         calls[0].opcode = OpCodes.Call;
-        calls[0].operand = AccessTools.DeclaredMethod(typeof(MergerPredictions), nameof(Combine));
+        calls[0].operand = combine;
         return body;
     }
 

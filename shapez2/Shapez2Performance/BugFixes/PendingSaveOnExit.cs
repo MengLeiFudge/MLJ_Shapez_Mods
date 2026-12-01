@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -14,15 +15,17 @@ internal static class PendingSaveOnExit
     private static AccessTools.FieldRef<Task> _currentWrite = null!;
     private static Action<SaveFileAccessor> _finishWrite = null!;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type accessor = typeof(SaveFileAccessor);
-        _currentWrite = AccessTools.StaticFieldRefAccess<Task>(AccessTools.DeclaredField(accessor, "AsynchronousOperationTask"));
-        _finishWrite = AccessTools.MethodDelegate<Action<SaveFileAccessor>>(AccessTools.DeclaredMethod(accessor, "WaitForAsynchronousOperationToFinish"));
-        MethodInfo write = AccessTools.DeclaredMethod(accessor, nameof(SaveFileAccessor.WriteAsynchronously))
-            ?? throw new MissingMethodException(accessor.FullName, nameof(SaveFileAccessor.WriteAsynchronously));
-        harmony.Patch(write, postfix: new HarmonyMethod(typeof(PendingSaveOnExit), nameof(TrackWrite)));
-        Application.wantsToQuit += FinishPendingWrite;
+        MethodInfo wait = PatchGuard.RequireMethod(accessor, "WaitForAsynchronousOperationToFinish", Type.EmptyTypes, typeof(void));
+        _currentWrite = AccessTools.StaticFieldRefAccess<Task>(PatchGuard.RequireField(accessor, "AsynchronousOperationTask", typeof(Task)));
+        _finishWrite = AccessTools.MethodDelegate<Action<SaveFileAccessor>>(wait);
+        MethodInfo write = PatchGuard.RequireMethod(accessor, nameof(SaveFileAccessor.WriteAsynchronously),
+            new[] { typeof(string), typeof(IReadOnlyDictionary<string, byte[]>) }, typeof(void));
+        PatchGuard.RequireBody(write, "WaitForAsynchronousOperationToFinish", "AsynchronousOperationTask", "StartNew");
+        batch.Patch(write, postfix: new HarmonyMethod(typeof(PendingSaveOnExit), nameof(TrackWrite)));
+        batch.OnCommit(() => Application.wantsToQuit += FinishPendingWrite, Uninstall);
     }
 
     internal static void Uninstall()

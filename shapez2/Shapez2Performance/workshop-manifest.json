@@ -1,8 +1,8 @@
 {
   "Title": "Shapez 2 Performance",
-  "Description": "For Shapez 2 1.2.0-rc3. Speeds up saves, blueprints, factories and asteroid maps. Fixes blueprint rotation and replacement, belt overflow and animation, map seeds and more. Requires HarmonyX.",
+  "Description": "For Shapez 2 >= 1.2.0. Speeds up saves, blueprints, factories and asteroid maps. Fixes blueprint rotation and replacement, belt overflow and animation, map seeds and more. Requires HarmonyX.",
   "Author": "MengLei",
-  "GameVersionSupportRange": "=1.2.0",
+  "GameVersionSupportRange": ">=1.2.0",
   "AffectsSaveGames": false,
   "DisablesAchievements": false,
   "Assemblies": ["Shapez2Performance.Workshop.dll"],

@@ -29,38 +29,38 @@ internal static class PlatformActionOverhead
     [ThreadStatic] private static ActionModifyBuildings? _placementChild;
     [ThreadStatic] private static int _islandRevision;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         var island = typeof(ActionModifyIsland);
         var building = typeof(ActionModifyBuildings);
         var patch = typeof(PlatformActionOverhead);
-        _map = AccessTools.FieldRefAccess<MapModel, Map>("Map");
+        _map = AccessTools.FieldRefAccess<MapModel, Map>(
+            PatchGuard.RequireField(typeof(MapModel), "Map", typeof(Map)));
         _executeChild = AccessTools.MethodDelegate<Func<PlayerAction, PlayerAction, IInteractionMode, bool>>(
-            AccessTools.DeclaredMethod(typeof(PlayerAction), "ExecuteChildAction"));
-        _placeBuilding = AccessTools.MethodDelegate<PlaceBuilding>(AccessTools.DeclaredMethod(building, "TryPlaceBuilding"));
-        harmony.Patch(AccessTools.DeclaredMethod(island, "TryPlaceBuildings"),
+            PatchGuard.RequireMethod(typeof(PlayerAction), "ExecuteChildAction", new[] { typeof(PlayerAction), typeof(IInteractionMode) }, typeof(bool)));
+        _placeBuilding = AccessTools.MethodDelegate<PlaceBuilding>(PatchGuard.RequireMethod(building, "TryPlaceBuilding", new[] { typeof(PlaceBuildingPayload), typeof(BuildingId).MakeByRefType() }, typeof(bool)));
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(ActionModifyIsland), "TryPlaceBuildings", new[] { typeof(IInteractionMode), typeof(IReadOnlyList<PlaceBuildingPayload>), typeof(int).MakeByRefType() }, typeof(bool)), "ActionModifyBuildings", "PlayerAction.ExecuteChildAction"),
             transpiler: new HarmonyMethod(patch, nameof(TrackPlacementChild)));
-        harmony.Patch(AccessTools.DeclaredMethod(building, "ExecuteInternal"),
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(ActionModifyBuildings), "ExecuteInternal", new[] { typeof(IInteractionMode), typeof(IPlayerAction).MakeByRefType() }, typeof(void)), "CreateReversePlacement", "TryPlaceBuilding", "ApplySerializedState"),
             transpiler: new HarmonyMethod(patch, nameof(SkipChildUndo)) { priority = Priority.Last });
         string[] args = Environment.GetCommandLineArgs();
         if (!args.Contains(OriginalBulkPlacementArgument, StringComparer.Ordinal))
-            harmony.Patch(AccessTools.DeclaredMethod(building, "ExecuteInternal"),
+            batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(ActionModifyBuildings), "ExecuteInternal", new[] { typeof(IInteractionMode), typeof(IPlayerAction).MakeByRefType() }, typeof(void)), "CreateReversePlacement", "TryPlaceBuilding", "ApplySerializedState"),
                 transpiler: new HarmonyMethod(patch, nameof(PlaceIndependentBuildings)) { priority = Priority.Last });
         if (!args.Contains(OriginalBulkRestoreArgument, StringComparer.Ordinal))
         {
             _deserializeState = AccessTools.MethodDelegate<Action<BuildingModel, PlaceBuildingPayload>>(
-                AccessTools.DeclaredMethod(building, "DeserializeBuildingState"));
-            harmony.Patch(AccessTools.DeclaredMethod(building, nameof(ActionModifyBuildings.ApplySerializedState)),
+                PatchGuard.RequireMethod(building, "DeserializeBuildingState", new[] { typeof(BuildingModel), typeof(PlaceBuildingPayload) }, typeof(void)));
+            batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(ActionModifyBuildings), nameof(ActionModifyBuildings.ApplySerializedState), new[] { typeof(IMapModel), typeof(IReadOnlyCollection<PlaceBuildingPayload>) }, typeof(void)), "TryGetIsland", "TryGetBuilding", "DeserializeBuildingState"),
                 prefix: new HarmonyMethod(patch, nameof(RestoreIndependentBuildings)) { priority = Priority.Last });
         }
-        harmony.Patch(AccessTools.DeclaredMethod(island, "PreparePlacePayloadWithIslandIdAndRemoveData"),
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(island, "PreparePlacePayloadWithIslandIdAndRemoveData", new[] { typeof(IEnumerable<PlaceBuildingPayload>), typeof(IslandId) }, typeof(List<PlaceBuildingPayload>)), "Enumerable.Select", "Enumerable.ToList"),
             prefix: new HarmonyMethod(patch, nameof(PreparePlacement)));
-        harmony.Patch(AccessTools.DeclaredMethod(island, "ExecuteDelete"),
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(ActionModifyIsland), "ExecuteDelete", new[] { typeof(Core.Logging.ILogger), typeof(List<ActionModifyIsland.PlacePayload>) }, typeof(void)), "GetIslandBuildings", "DeleteIsland", "SimulationStateContainer.Sync"),
             prefix: new HarmonyMethod(patch, nameof(DeletePlatforms)) { priority = Priority.Last });
         var movedIsland = new HarmonyMethod(patch, nameof(InvalidateIslandOrigin));
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(Map), nameof(Map.CreateIsland),
-            new[] { typeof(IIslandDefinition), typeof(GlobalChunkTransform), typeof(IslandId), typeof(IIslandConfiguration) }), prefix: movedIsland);
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(Map), nameof(Map.DeleteIsland)), prefix: movedIsland);
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(Map), nameof(Map.CreateIsland), new[] { typeof(IIslandDefinition), typeof(GlobalChunkTransform), typeof(IslandId), typeof(IIslandConfiguration) }, typeof(IslandId)), "IslandsById", "IMapLayout.AddIsland", "_OnIslandAdded"), prefix: movedIsland);
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(Map), nameof(Map.DeleteIsland), new[] { typeof(IslandId).MakeByRefType() }, typeof(void)), "GetIslandBuildings", "DeleteBuilding", "IMapLayout.RemoveIsland"), prefix: movedIsland);
     }
 
     private static bool UsesStockMap(IMapModel map) => map.GetType() == typeof(MapModel) && map.Layout.GetType() == typeof(MapLayout);
@@ -68,12 +68,12 @@ internal static class PlatformActionOverhead
     private static IEnumerable<CodeInstruction> TrackPlacementChild(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var call = AccessTools.DeclaredMethod(typeof(PlayerAction), "ExecuteChildAction");
+        var call = PatchGuard.RequireMethod(typeof(PlayerAction), "ExecuteChildAction", new[] { typeof(PlayerAction), typeof(IInteractionMode) }, typeof(bool));
         var matches = body.Where(op => op.Calls(call)).ToArray();
         if (matches.Length != 1)
             throw new InvalidOperationException("找不到平台建筑子动作的执行调用。");
         matches[0].opcode = OpCodes.Call;
-        matches[0].operand = AccessTools.DeclaredMethod(typeof(PlatformActionOverhead), nameof(ExecutePlacementChild));
+        matches[0].operand = PatchGuard.RequireOwnedHook(typeof(PlatformActionOverhead), nameof(ExecutePlacementChild));
         return body;
     }
 
@@ -104,7 +104,7 @@ internal static class PlatformActionOverhead
         {
             new CodeInstruction(OpCodes.Ldarg_0),
             new CodeInstruction(OpCodes.Ldarg_2),
-            new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(PlatformActionOverhead), nameof(PlaceChildBuildings))),
+            new CodeInstruction(OpCodes.Call, PatchGuard.RequireOwnedHook(typeof(PlatformActionOverhead), nameof(PlaceChildBuildings))),
             new CodeInstruction(OpCodes.Brfalse, original),
             new CodeInstruction(OpCodes.Ret),
         });
@@ -114,8 +114,8 @@ internal static class PlatformActionOverhead
     private static IEnumerable<CodeInstruction> PlaceIndependentBuildings(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
     {
         var body = instructions.ToList();
-        var createList = AccessTools.Constructor(typeof(List<DeleteBuildingPayload>), Type.EmptyTypes);
-        var place = AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "TryPlaceBuilding");
+        var createList = PatchGuard.RequireConstructor(typeof(List<DeleteBuildingPayload>), Type.EmptyTypes);
+        var place = PatchGuard.RequireMethod(typeof(ActionModifyBuildings), "TryPlaceBuilding", new[] { typeof(PlaceBuildingPayload), typeof(BuildingId).MakeByRefType() }, typeof(bool));
         int allocation = body.FindIndex(op => op.opcode == OpCodes.Newobj && Equals(op.operand, createList));
         int call = body.FindIndex(op => op.Calls(place));
         if (allocation < 0 || call <= allocation || body.FindLastIndex(op => op.Calls(place)) != call ||
@@ -124,7 +124,7 @@ internal static class PlatformActionOverhead
 
         var map = generator.DeclareLocal(typeof(Map));
         var island = generator.DeclareLocal(typeof(IslandOrigin));
-        var placeOnMap = AccessTools.DeclaredMethod(typeof(PlatformActionOverhead), nameof(PlaceOnMap));
+        var placeOnMap = PatchGuard.RequireOwnedHook(typeof(PlatformActionOverhead), nameof(PlaceOnMap));
         var placeInstruction = body[call];
         body.InsertRange(call, new[]
         {

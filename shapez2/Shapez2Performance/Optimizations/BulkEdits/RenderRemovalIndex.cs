@@ -23,23 +23,34 @@ internal static class RenderRemovalIndex
     private const int MinimumEditSize = 128;
     [ThreadStatic] private static Batch? _batch;
     private static readonly ConcurrentDictionary<Type, Action<ISimulationRenderer, ILocalizedSimulation>> Removers = new();
+    private static MethodInfo _rendererUnregister = null!;
+    private static MethodInfo _animationRemoveValue = null!;
+    private static Type _animationEntry = null!;
     internal static int IndexedSimulations { get; private set; }
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type patch = typeof(RenderRemovalIndex);
-        var animation = AccessTools.DeclaredMethod(typeof(BuildingSimpleAnimationDrawer), nameof(BuildingSimpleAnimationDrawer.UnregisterBuilding));
-        harmony.Patch(animation, transpiler: new HarmonyMethod(patch, nameof(IndexAnimationRemoval)));
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(SimulationsDrawer), "RemoveSimulation"),
+        _rendererUnregister = PatchGuard.RequireMethod(typeof(ISimulationRenderer), nameof(ISimulationRenderer.UnregisterSimulation),
+            new[] { typeof(ILocalizedSimulation) }, typeof(void));
+        _animationEntry = PatchGuard.RequireType("Game.Core.Rendering.Buildings.BuildingSimpleAnimationDrawer+RuntimeEntry, SPZGameAssembly");
+        Type cacheType = typeof(MultiValueDictionary<,,>).MakeGenericType(typeof(GlobalChunkCoordinate), _animationEntry,
+            typeof(ScopedList<>).MakeGenericType(_animationEntry));
+        PatchGuard.RequireField(typeof(BuildingSimpleAnimationDrawer), "Entries", cacheType);
+        _animationRemoveValue = PatchGuard.RequireMethod(cacheType, "RemoveValue",
+            new[] { typeof(GlobalChunkCoordinate), _animationEntry }, typeof(bool));
+        var animation = PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(BuildingSimpleAnimationDrawer), nameof(BuildingSimpleAnimationDrawer.UnregisterBuilding), new[] { typeof(BuildingModel) }, typeof(void)), "Entries", "CreateLookupKey", "RemoveValue");
+        batch.Patch(animation, transpiler: new HarmonyMethod(patch, nameof(IndexAnimationRemoval)));
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(SimulationsDrawer), "RemoveSimulation", new[] { typeof(ILocalizedSimulation) }, typeof(void)), "TryDetermineRenderer", "ISimulationRenderer.UnregisterSimulation"),
             transpiler: new HarmonyMethod(patch, nameof(IndexRendererRemoval)));
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(PredictionsDrawer), "RemoveSimulation"),
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(PredictionsDrawer), "RemoveSimulation", new[] { typeof(ILocalizedSimulation) }, typeof(void)), "BuildingRenderer", "IslandRenderer", "UnregisterSimulation"),
             transpiler: new HarmonyMethod(patch, nameof(IndexPredictionRemoval)));
         var end = new HarmonyMethod(patch, nameof(End));
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(ActionModifyIsland), "ExecuteDelete"),
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(ActionModifyIsland), "ExecuteDelete", new[] { typeof(Core.Logging.ILogger), typeof(List<ActionModifyIsland.PlacePayload>) }, typeof(void)), "GetIslandBuildings", "DeleteIsland", "SimulationStateContainer.Sync"),
             prefix: new HarmonyMethod(patch, nameof(BeginPlatforms)), finalizer: end);
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "ExecuteInternal"),
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(ActionModifyBuildings), "ExecuteInternal", new[] { typeof(IInteractionMode), typeof(IPlayerAction).MakeByRefType() }, typeof(void)), "CreateReversePlacement", "TryPlaceBuilding", "ApplySerializedState"),
             prefix: new HarmonyMethod(patch, nameof(BeginBuildings)), finalizer: end);
-        harmony.Patch(AccessTools.DeclaredMethod(typeof(LazyEventMapLayout), "ProcessAdditionsAndDeletions"),
+        batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(LazyEventMapLayout), "ProcessAdditionsAndDeletions", new[] { typeof(int) }, typeof(void)), "RemoveBuildingStep", "AddBuildingStep", "TryProcessAllChanges"),
             prefix: new HarmonyMethod(patch, nameof(BeginPredictions)), finalizer: end);
     }
 
@@ -75,32 +86,29 @@ internal static class RenderRemovalIndex
     private static IEnumerable<CodeInstruction> IndexAnimationRemoval(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var cache = AccessTools.DeclaredField(typeof(BuildingSimpleAnimationDrawer), "Entries").FieldType;
-        var remove = AccessTools.DeclaredMethod(cache, "RemoveValue");
-        var matches = body.Where(op => op.Calls(remove)).ToArray();
+        var matches = body.Where(op => op.Calls(_animationRemoveValue)).ToArray();
         if (matches.Length != 1)
             throw new InvalidOperationException("找不到建筑动画缓存的注销调用。");
         matches[0].opcode = OpCodes.Call;
-        matches[0].operand = AccessTools.DeclaredMethod(typeof(RenderRemovalIndex), nameof(RemoveAnimation)).MakeGenericMethod(cache.GetGenericArguments()[1]);
+        matches[0].operand = PatchGuard.RequireOwnedHook(typeof(RenderRemovalIndex), nameof(RemoveAnimation)).MakeGenericMethod(_animationEntry);
         return body;
     }
 
     private static IEnumerable<CodeInstruction> IndexRendererRemoval(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var remove = AccessTools.DeclaredMethod(typeof(ISimulationRenderer), nameof(ISimulationRenderer.UnregisterSimulation));
-        var matches = body.Where(op => op.Calls(remove)).ToArray();
+        var matches = body.Where(op => op.Calls(_rendererUnregister)).ToArray();
         if (matches.Length != 1)
             throw new InvalidOperationException("找不到模拟渲染器的注销调用。");
         matches[0].opcode = OpCodes.Call;
-        matches[0].operand = AccessTools.DeclaredMethod(typeof(RenderRemovalIndex), nameof(UnregisterSimulation));
+        matches[0].operand = PatchGuard.RequireOwnedHook(typeof(RenderRemovalIndex), nameof(UnregisterSimulation));
         return body;
     }
 
     private static IEnumerable<CodeInstruction> IndexPredictionRemoval(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var target = AccessTools.DeclaredMethod(typeof(RenderRemovalIndex), nameof(UnregisterSimulation));
+        var target = PatchGuard.RequireOwnedHook(typeof(RenderRemovalIndex), nameof(UnregisterSimulation));
         var matches = body.Where(op => op.opcode == OpCodes.Callvirt && op.operand is MethodInfo method &&
             method.Name == nameof(ISimulationRenderer.UnregisterSimulation) &&
             typeof(ISimulationRenderer).IsAssignableFrom(method.DeclaringType)).ToArray();
@@ -128,20 +136,24 @@ internal static class RenderRemovalIndex
     // Mono shares some closed generic method bodies. Bind each renderer without detouring its generic methods.
     private static Action<ISimulationRenderer, ILocalizedSimulation> BindRenderer(Type type)
     {
-        var original = AccessTools.Method(type, nameof(ISimulationRenderer.UnregisterSimulation));
-        if (type.Assembly != typeof(SimulationsDrawer).Assembly || original?.DeclaringType is not { IsGenericType: true } owner)
+        if (type.Assembly != typeof(SimulationsDrawer).Assembly)
             return OriginalUnregister;
-        var family = owner.GetGenericTypeDefinition();
-        var declared = AccessTools.DeclaredMethod(owner, original.Name);
-        if (Harmony.GetPatchInfo(declared) != null)
-            return OriginalUnregister;
-
         try
         {
-            var field = AccessTools.DeclaredField(owner, "DataCache");
-            if (field == null)
+            InterfaceMapping mapping = type.GetInterfaceMap(typeof(ISimulationRenderer));
+            MethodInfo original = mapping.TargetMethods[Array.IndexOf(mapping.InterfaceMethods, _rendererUnregister)];
+            if (original.DeclaringType is not { IsGenericType: true } owner || Harmony.GetPatchInfo(original) != null)
                 return OriginalUnregister;
-            Type entity = field.FieldType.GetGenericArguments()[2];
+            Type family = owner.GetGenericTypeDefinition();
+            FieldInfo? field = owner.GetField("DataCache", PatchGuard.Declared);
+            if (field?.FieldType is not { IsGenericType: true } cache ||
+                cache.GetGenericTypeDefinition() != typeof(SimulationDataCache<,,>))
+                return OriginalUnregister;
+            Type[] cacheTypes = cache.GetGenericArguments();
+            if (cacheTypes[0] != typeof(GlobalChunkCoordinate) || cacheTypes[1] != typeof(ILocalizedSimulation))
+                return OriginalUnregister;
+            PatchGuard.RequireBody(original, "DataCache", "UnregisterEntity");
+            Type entity = cacheTypes[2];
             var types = owner.GetGenericArguments();
             if (family == typeof(StatelessBuildingSimulationRenderer<,>) || family == typeof(StatefulBuildingSimulationRenderer<,,,>))
             {
@@ -155,7 +167,7 @@ internal static class RenderRemovalIndex
             if (family == typeof(StatefulSimulationRenderer<,,>))
                 return Bind(nameof(BindChunksWithState), new[] { owner, entity, types[0], types[1], types[2] }, field);
         }
-        catch (Exception error) when (error is ArgumentException or InvalidOperationException or NotSupportedException or MemberAccessException or TargetInvocationException)
+        catch (Exception error) when (error is ArgumentException or IndexOutOfRangeException or InvalidOperationException or NotSupportedException or MemberAccessException or TargetInvocationException)
         {
             return OriginalUnregister;
         }
@@ -163,7 +175,7 @@ internal static class RenderRemovalIndex
     }
 
     private static Action<ISimulationRenderer, ILocalizedSimulation> Bind(string name, Type[] types, FieldInfo cache) =>
-        (Action<ISimulationRenderer, ILocalizedSimulation>)AccessTools.DeclaredMethod(typeof(RenderRemovalIndex), name)
+        (Action<ISimulationRenderer, ILocalizedSimulation>)PatchGuard.RequireOwnedHook(typeof(RenderRemovalIndex), name)
             .MakeGenericMethod(types).Invoke(null, new object[] { cache });
 
     private static Action<ISimulationRenderer, ILocalizedSimulation> BindBuilding<TRenderer, T>(FieldInfo field)
@@ -183,7 +195,8 @@ internal static class RenderRemovalIndex
         where TRenderer : class, ISimulationRenderer where T : class, IDataWithSimulation<ILocalizedSimulation> where TState : class
     {
         var cache = CacheField<TRenderer, T>(field);
-        var state = AccessTools.FieldRefAccess<T, TState>("Data");
+        var state = AccessTools.FieldRefAccess<T, TState>(
+            PatchGuard.RequireField(typeof(T), "Data", typeof(TState)));
         return (renderer, simulation) =>
         {
             if (simulation is not ConnectableBuildingSimulation building)
@@ -219,8 +232,10 @@ internal static class RenderRemovalIndex
         var cache = CacheField<TRenderer, T>(field);
         var occupied = OccupiedChunks<TRenderer, TLocalized>();
         var cleanup = AccessTools.MethodDelegate<Action<TRenderer, TLocalized, TSimulation, TState>>(
-            AccessTools.DeclaredMethod(typeof(TRenderer), "CleanupDataForSimulation"));
-        var state = AccessTools.FieldRefAccess<T, TState>("Data");
+            PatchGuard.RequireMethod(typeof(TRenderer), "CleanupDataForSimulation",
+                new[] { typeof(TLocalized), typeof(TSimulation), typeof(TState) }, typeof(void)));
+        var state = AccessTools.FieldRefAccess<T, TState>(
+            PatchGuard.RequireField(typeof(T), "Data", typeof(TState)));
         return (renderer, simulation) =>
         {
             var owner = (TRenderer)renderer;
@@ -239,7 +254,8 @@ internal static class RenderRemovalIndex
 
     private static Action<TRenderer, TLocalized, ICollection<GlobalChunkCoordinate>> OccupiedChunks<TRenderer, TLocalized>() =>
         AccessTools.MethodDelegate<Action<TRenderer, TLocalized, ICollection<GlobalChunkCoordinate>>>(
-            AccessTools.DeclaredMethod(typeof(TRenderer), "DetermineOccupiedChunks"));
+            PatchGuard.RequireMethod(typeof(TRenderer), "DetermineOccupiedChunks",
+                new[] { typeof(TLocalized), typeof(ICollection<GlobalChunkCoordinate>) }, typeof(void)));
 
     private static AccessTools.FieldRef<TRenderer, SimulationDataCache<GlobalChunkCoordinate, ILocalizedSimulation, T>> CacheField<TRenderer, T>(FieldInfo field)
         where TRenderer : class where T : class, IDataWithSimulation<ILocalizedSimulation> =>

@@ -29,19 +29,21 @@ internal static class ParallelBlueprintParsing
         internal PreparedDirectory(BlueprintDeserializer deserializer) => Deserializer = deserializer;
     }
 
-    internal static void Install(Harmony harmony, PerformanceLog log)
+    internal static void Install(PatchBatch batch, PerformanceLog log)
     {
-        MethodInfo scan = AccessTools.DeclaredMethod(typeof(BlueprintLibrary), "TryScanDirectory",
-            new[] { typeof(string), typeof(int), typeof(BlueprintLibraryFolder).MakeByRefType() })
-            ?? throw new MissingMethodException(nameof(BlueprintLibrary), "TryScanDirectory");
-        MethodInfo parse = AccessTools.DeclaredMethod(typeof(BlueprintDeserializer), nameof(BlueprintDeserializer.TryDeserialize),
-            new[] { typeof(string), typeof(BlueprintCandidate), typeof(BlueprintException).MakeByRefType() })
-            ?? throw new MissingMethodException(nameof(BlueprintDeserializer), nameof(BlueprintDeserializer.TryDeserialize));
+        Type patch = typeof(ParallelBlueprintParsing);
+        MethodInfo scan = PatchGuard.RequireMethod(typeof(BlueprintLibrary), "TryScanDirectory",
+            new[] { typeof(string), typeof(int), typeof(BlueprintLibraryFolder).MakeByRefType() }, typeof(bool));
+        PatchGuard.RequireBody(scan, "TryImport", "TryScanDirectory");
+        MethodInfo parse = PatchGuard.RequireMethod(typeof(BlueprintDeserializer), nameof(BlueprintDeserializer.TryDeserialize),
+            new[] { typeof(string), typeof(BlueprintCandidate), typeof(BlueprintException).MakeByRefType() }, typeof(bool));
+        PatchGuard.RequireBody(parse, "TryDecompress", "UpgradeVersion");
+        batch.Patch(parse, prefix: new HarmonyMethod(patch, nameof(UsePreparedContent)));
+        batch.Patch(scan, prefix: new HarmonyMethod(patch, nameof(Prepare)),
+            finalizer: new HarmonyMethod(patch, nameof(Restore)));
+
         _log = log;
-        harmony.Patch(parse, prefix: new HarmonyMethod(typeof(ParallelBlueprintParsing), nameof(UsePreparedContent)));
-        harmony.Patch(scan, prefix: new HarmonyMethod(typeof(ParallelBlueprintParsing), nameof(Prepare)),
-            finalizer: new HarmonyMethod(typeof(ParallelBlueprintParsing), nameof(Restore)));
-        log.LogInfo($"[library parsing] 已启用。每个目录最多用 {MaxWorkers} 个线程解析蓝图内容。");
+
     }
 
     private static void Prepare(string __0, int __1, IBlueprintImporter ___BlueprintImporter, out PreparedDirectory? __state)

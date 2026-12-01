@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Emit;
 using Game.Core.Belts.BeltPath;
 using Game.Core.Simulation;
@@ -12,16 +13,26 @@ internal static class FastBeltCargo
 {
     internal const string DisableArgument = "--mlj-perf-original-fast-belt-cargo";
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type lane = typeof(FastBeltPathLane);
         Type patch = typeof(FastBeltCargo);
-        harmony.Patch(AccessTools.DeclaredMethod(lane, nameof(FastBeltPathLane.Update)),
-            transpiler: new HarmonyMethod(patch, nameof(WaitForSpace)));
-        harmony.Patch(AccessTools.DeclaredMethod(lane, nameof(FastBeltPathLane.HandOverItem)),
-            transpiler: new HarmonyMethod(patch, nameof(StopBeforeBlockedExit)));
-        harmony.Patch(AccessTools.DeclaredMethod(lane, nameof(FastBeltPathLane.CanAcceptItem)),
-            prefix: new HarmonyMethod(patch, nameof(CheckCapacity)));
+        MethodInfo update = PatchGuard.RequireMethod(lane, nameof(FastBeltPathLane.Update), new[] { typeof(Ticks) },
+            typeof(void));
+        MethodInfo handover = PatchGuard.RequireMethod(lane, nameof(FastBeltPathLane.HandOverItem),
+            new[] { typeof(IBeltItem), typeof(Ticks) }, typeof(void));
+        MethodInfo accept = PatchGuard.RequireMethod(lane, nameof(FastBeltPathLane.CanAcceptItem),
+            new[] { typeof(IBeltItem) }, typeof(bool));
+
+        PatchGuard.RequireBody(update, "IItemReceiver.CanAcceptItem", "IItemReceiver.HandOverItem", "RemoveLastItem",
+            "get_Debug");
+        PatchGuard.RequireBody(handover, "IItemReceiver.CanAcceptItem", "IItemReceiver.HandOverItem", "get_Length_S",
+            "Steps.op_Subtraction");
+        PatchGuard.RequireBody(accept, "get_MaxStep_S", "get_PreAcceptHook");
+
+        batch.Patch(update, transpiler: new HarmonyMethod(patch, nameof(WaitForSpace)));
+        batch.Patch(handover, transpiler: new HarmonyMethod(patch, nameof(StopBeforeBlockedExit)));
+        batch.Patch(accept, prefix: new HarmonyMethod(patch, nameof(CheckCapacity)));
     }
 
     private static bool CheckCapacity(FastBeltPathLane __instance, IBeltItem? __0, ref bool __result)
@@ -35,10 +46,12 @@ internal static class FastBeltCargo
     private static IEnumerable<CodeInstruction> StopBeforeBlockedExit(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var length = AccessTools.PropertyGetter(typeof(FastBeltPathLane), nameof(FastBeltPathLane.Length_S));
-        var steps = AccessTools.Constructor(typeof(Steps), new[] { typeof(long) });
-        var subtract = AccessTools.DeclaredMethod(typeof(Steps), "op_Subtraction", new[] { typeof(Steps), typeof(Steps) });
-        var accept = AccessTools.DeclaredMethod(typeof(IItemReceiver), nameof(IItemReceiver.CanAcceptItem));
+        var length = PatchGuard.RequireMethod(typeof(FastBeltPathLane), "get_Length_S", Type.EmptyTypes, typeof(Steps));
+        var steps = PatchGuard.RequireConstructor(typeof(Steps), new[] { typeof(long) });
+        var subtract = PatchGuard.RequireMethod(typeof(Steps), "op_Subtraction", new[] { typeof(Steps), typeof(Steps) },
+            typeof(Steps));
+        var accept = PatchGuard.RequireMethod(typeof(IItemReceiver), nameof(IItemReceiver.CanAcceptItem),
+            new[] { typeof(IBeltItem) }, typeof(bool));
         int[] stops = Enumerable.Range(2, body.Count - 8).Where(i =>
             body[i - 2].Calls(accept) && (body[i - 1].opcode == OpCodes.Brtrue_S || body[i - 1].opcode == OpCodes.Brtrue) &&
             body[i].IsLdarg(0) &&
@@ -50,7 +63,7 @@ internal static class FastBeltCargo
 
         int stop = stops[0];
         body.RemoveRange(stop + 1, 5);
-        body.Insert(stop + 1, new CodeInstruction(OpCodes.Call, AccessTools.DeclaredMethod(typeof(FastBeltCargo), nameof(LastFreePosition))));
+        body.Insert(stop + 1, new CodeInstruction(OpCodes.Call, PatchGuard.RequireOwnedHook(typeof(FastBeltCargo), nameof(LastFreePosition))));
         return body;
     }
 
@@ -63,13 +76,15 @@ internal static class FastBeltCargo
     private static IEnumerable<CodeInstruction> WaitForSpace(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var remove = AccessTools.DeclaredMethod(typeof(FastBeltPathLane), "RemoveLastItem");
+        var remove = PatchGuard.RequireMethod(typeof(FastBeltPathLane), "RemoveLastItem", Type.EmptyTypes, typeof(void));
         int[] drops = Enumerable.Range(0, body.Count).Where(i => body[i].Calls(remove)).ToArray();
         if (drops.Length != 1)
             throw new InvalidOperationException("找不到太空传送带的末件删除分支。");
 
         int drop = drops[0];
-        int start = body.FindLastIndex(drop, op => op.Calls(AccessTools.PropertyGetter(typeof(Core.DebugLogger), "Debug")));
+        var debug = PatchGuard.RequireMethod(typeof(Core.DebugLogger), "get_Debug", Type.EmptyTypes,
+            typeof(Core.Logging.ILogChannel));
+        int start = body.FindLastIndex(drop, op => op.Calls(debug));
         if (start < 1 || drop + 2 >= body.Count || !body[drop - 1].IsLdarg(0) || body[drop + 1].opcode != OpCodes.Ret ||
             (body[start - 1].opcode != OpCodes.Brfalse_S && body[start - 1].opcode != OpCodes.Brfalse) ||
             body[start - 1].operand is not Label resume || !body[drop + 2].labels.Contains(resume) ||

@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using Game.Core.Belts.BeltPath;
 using Game.Core.Simulation;
+using Game.Core.Simulation.Buffers;
 using HarmonyLib;
 
 namespace Shapez2Performance;
@@ -18,23 +20,50 @@ internal static class BeltPortPacing
 
     private static readonly ConditionalWeakTable<FastBeltPathLane, ExitClock> Clocks = new();
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         var patch = typeof(BeltPortPacing);
         HarmonyMethod Hook(string name) => new(patch, name);
         var fast = typeof(FastBeltPathLane);
         var ordinary = typeof(BeltPortTransferSimulation);
         var space = typeof(SpaceBeltPortReceiverSimulation);
-        harmony.Patch(AccessTools.Constructor(ordinary, new[] { typeof(BeltPortSenderTransferSimulationState), typeof(IBeltSpeed) }),
-            postfix: Hook(nameof(RegisterJump)));
-        harmony.Patch(AccessTools.Constructor(space, new[] { typeof(SpacePathToBeltPortReceiverSimulationState), typeof(BeltSpeed),
-            typeof(IBeltSpeed), typeof(Game.Core.Simulation.Buffers.ISimulationBufferOutput<IBeltItem>) }), postfix: Hook(nameof(RegisterSpace)));
-        harmony.Patch(AccessTools.DeclaredMethod(fast, nameof(FastBeltPathLane.Update)), transpiler: new HarmonyMethod(patch, nameof(PaceHandover)) { priority = Priority.Last });
-        harmony.Patch(AccessTools.DeclaredMethod(fast, nameof(FastBeltPathLane.HandOverItem)), transpiler: new HarmonyMethod(patch, nameof(PaceHandover)) { priority = Priority.Last });
-        harmony.Patch(AccessTools.DeclaredMethod(ordinary, nameof(BeltPortTransferSimulation.Update)), prefix: Hook(nameof(BeginJumpStep)));
-        harmony.Patch(AccessTools.DeclaredMethod(space, nameof(SpaceBeltPortReceiverSimulation.Update)), prefix: Hook(nameof(BeginSpaceStep)));
-        harmony.Patch(AccessTools.DeclaredMethod(ordinary, nameof(BeltPortTransferSimulation.ClearContent)), postfix: Hook(nameof(ClearJump)));
-        harmony.Patch(AccessTools.DeclaredMethod(space, nameof(SpaceBeltPortReceiverSimulation.ClearContent)), postfix: Hook(nameof(ClearSpace)));
+        ConstructorInfo ordinaryCtor = PatchGuard.RequireConstructor(ordinary,
+            new[] { typeof(BeltPortSenderTransferSimulationState), typeof(IBeltSpeed) });
+        ConstructorInfo spaceCtor = PatchGuard.RequireConstructor(space, new[] { typeof(SpacePathToBeltPortReceiverSimulationState),
+            typeof(BeltSpeed), typeof(IBeltSpeed), typeof(ISimulationBufferOutput<IBeltItem>) });
+        MethodInfo fastUpdate = PatchGuard.RequireMethod(fast, nameof(FastBeltPathLane.Update), new[] { typeof(Ticks) },
+            typeof(void));
+        MethodInfo fastHandover = PatchGuard.RequireMethod(fast, nameof(FastBeltPathLane.HandOverItem),
+            new[] { typeof(IBeltItem), typeof(Ticks) }, typeof(void));
+        MethodInfo ordinaryUpdate = PatchGuard.RequireMethod(ordinary, nameof(BeltPortTransferSimulation.Update),
+            new[] { typeof(Ticks), typeof(Ticks) }, typeof(void));
+        MethodInfo spaceUpdate = PatchGuard.RequireMethod(space, nameof(SpaceBeltPortReceiverSimulation.Update),
+            new[] { typeof(Ticks), typeof(Ticks) }, typeof(void));
+        MethodInfo ordinaryClear = PatchGuard.RequireMethod(ordinary, nameof(BeltPortTransferSimulation.ClearContent),
+            Type.EmptyTypes, typeof(void));
+        MethodInfo spaceClear = PatchGuard.RequireMethod(space, nameof(SpaceBeltPortReceiverSimulation.ClearContent),
+            Type.EmptyTypes, typeof(void));
+
+        PatchGuard.RequireBody(ordinaryCtor, "FastBeltPathLane", "JumpLaneState");
+        PatchGuard.RequireBody(spaceCtor, "FastBeltPathLane", "PathLaneState", "InputLaneState");
+        PatchGuard.RequireBody(fastUpdate, "IItemReceiver.CanAcceptItem", "IItemReceiver.HandOverItem", "RemoveLastItem");
+        PatchGuard.RequireBody(fastHandover, "IItemReceiver.CanAcceptItem", "IItemReceiver.HandOverItem",
+            "get_Length_S");
+        PatchGuard.RequireBody(ordinaryUpdate, "FastBeltPathLane.Update");
+        PatchGuard.RequireBody(spaceUpdate, "FastBeltPathLane.Update", "SingleItemLane.Update", "SingleItemLane.CanAcceptItem");
+        PatchGuard.RequireBody(ordinaryClear, "State", "ClearContent");
+        PatchGuard.RequireBody(spaceClear, "State", "Clear");
+
+        batch.Patch(ordinaryCtor, postfix: Hook(nameof(RegisterJump)));
+        batch.Patch(spaceCtor, postfix: Hook(nameof(RegisterSpace)));
+        batch.Patch(fastUpdate,
+            transpiler: new HarmonyMethod(patch, nameof(PaceHandover)) { priority = Priority.Last });
+        batch.Patch(fastHandover,
+            transpiler: new HarmonyMethod(patch, nameof(PaceHandover)) { priority = Priority.Last });
+        batch.Patch(ordinaryUpdate, prefix: Hook(nameof(BeginJumpStep)));
+        batch.Patch(spaceUpdate, prefix: Hook(nameof(BeginSpaceStep)));
+        batch.Patch(ordinaryClear, postfix: Hook(nameof(ClearJump)));
+        batch.Patch(spaceClear, postfix: Hook(nameof(ClearSpace)));
     }
 
     private static void RegisterJump(BeltPortTransferSimulation __instance) => Clocks.Add(__instance.JumpLane, new ExitClock());
@@ -80,8 +109,10 @@ internal static class BeltPortPacing
     private static IEnumerable<CodeInstruction> PaceHandover(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var accept = AccessTools.DeclaredMethod(typeof(IItemReceiver), nameof(IItemReceiver.CanAcceptItem));
-        var deliver = AccessTools.DeclaredMethod(typeof(IItemReceiver), nameof(IItemReceiver.HandOverItem));
+        var accept = PatchGuard.RequireMethod(typeof(IItemReceiver), nameof(IItemReceiver.CanAcceptItem),
+            new[] { typeof(IBeltItem) }, typeof(bool));
+        var deliver = PatchGuard.RequireMethod(typeof(IItemReceiver), nameof(IItemReceiver.HandOverItem),
+            new[] { typeof(IBeltItem), typeof(Ticks) }, typeof(void));
         int check = body.FindIndex(op => op.Calls(accept));
         int handover = body.FindIndex(op => op.Calls(deliver));
         if (check < 0 || handover <= check || body.Count(op => op.Calls(accept)) != 1 || body.Count(op => op.Calls(deliver)) != 1)
@@ -96,7 +127,7 @@ internal static class BeltPortPacing
             var call = body[index];
             var loadLane = new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(call).MoveBlocksFrom(call);
             call.opcode = OpCodes.Call;
-            call.operand = AccessTools.DeclaredMethod(typeof(BeltPortPacing), name);
+            call.operand = PatchGuard.RequireOwnedHook(typeof(BeltPortPacing), name);
             body.Insert(index, loadLane);
         }
     }

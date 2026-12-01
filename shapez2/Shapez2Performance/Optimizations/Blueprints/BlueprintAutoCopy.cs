@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Emit;
 using System.Threading.Tasks;
 using Game.Core.Blueprint;
@@ -19,27 +20,29 @@ internal static class BlueprintAutoCopy
     private static Request? _queued;
     private static PerformanceLog? _log;
 
-    internal static void Install(Harmony harmony, PerformanceLog log)
+    internal static void Install(PatchBatch batch, PerformanceLog log)
     {
-        var history = AccessTools.DeclaredMethod(typeof(HUDBlueprintHistory), "OnPlacementChange")
-            ?? throw new MissingMethodException(nameof(HUDBlueprintHistory), "OnPlacementChange");
-        var dispose = AccessTools.DeclaredMethod(typeof(HUDBlueprintHistory), "OnDispose")
-            ?? throw new MissingMethodException(nameof(HUDBlueprintHistory), "OnDispose");
+        MethodInfo history = PatchGuard.RequireMethod(typeof(HUDBlueprintHistory), "OnPlacementChange",
+            new[] { typeof(IEntityPlacer) }, typeof(void));
+        PatchGuard.RequireBody(history,  "CurrentBlueprintOrDefault", nameof(IBlueprintExporter.Export), "set_systemCopyBuffer");
+        MethodInfo dispose = PatchGuard.RequireMethod(typeof(HUDBlueprintHistory), "OnDispose", Type.EmptyTypes, typeof(void));
+        PatchGuard.RequireBody(dispose, "get_OnStartPlacement", "RequestStartPastedBlueprintPlacement");
+        batch.Patch(history, transpiler: new HarmonyMethod(typeof(BlueprintAutoCopy), nameof(DeferExport)));
+        batch.Patch(dispose, prefix: new HarmonyMethod(typeof(BlueprintAutoCopy), nameof(Cancel)));
+
         _log = log;
-        harmony.Patch(history, transpiler: new HarmonyMethod(typeof(BlueprintAutoCopy), nameof(DeferExport)));
-        harmony.Patch(dispose, prefix: new HarmonyMethod(typeof(BlueprintAutoCopy), nameof(Cancel)));
     }
 
     private static IEnumerable<CodeInstruction> DeferExport(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var export = AccessTools.DeclaredMethod(typeof(IBlueprintExporter), nameof(IBlueprintExporter.Export));
-        var clipboard = AccessTools.PropertySetter(typeof(GUIUtility), nameof(GUIUtility.systemCopyBuffer));
+        var export = PatchGuard.RequireMethod(typeof(IBlueprintExporter), nameof(IBlueprintExporter.Export), new[] { typeof(IAnnotatedBlueprint) }, typeof(string));
+        var clipboard = PatchGuard.RequireMethod(typeof(GUIUtility), "set_systemCopyBuffer", new[] { typeof(string) }, typeof(void));
         int index = body.FindIndex(op => op.Calls(export));
         if (index < 0 || index + 1 >= body.Count || !body[index + 1].Calls(clipboard))
             throw new InvalidOperationException("找不到选择蓝图后自动复制的调用。");
         body[index].opcode = OpCodes.Call;
-        body[index].operand = AccessTools.DeclaredMethod(typeof(BlueprintAutoCopy), nameof(Copy));
+        body[index].operand = PatchGuard.RequireOwnedHook(typeof(BlueprintAutoCopy), nameof(Copy));
         body[index + 1].opcode = OpCodes.Nop;
         body[index + 1].operand = null;
         return body;

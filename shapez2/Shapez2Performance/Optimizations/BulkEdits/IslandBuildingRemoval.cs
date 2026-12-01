@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Emit;
 using Core.Collections;
 using Core.Collections.Scoped;
@@ -17,16 +18,27 @@ internal static class IslandBuildingRemoval
     private static AccessTools.FieldRef<Map, ChunkBuildings> _chunks = null!;
     [ThreadStatic] private static Removal? _removal;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type patch = typeof(IslandBuildingRemoval);
-        var deleteBuilding = AccessTools.DeclaredMethod(typeof(Map), nameof(Map.DeleteBuilding));
-        var deleteIsland = AccessTools.DeclaredMethod(typeof(Map), nameof(Map.DeleteIsland));
-        var action = AccessTools.DeclaredMethod(typeof(ActionModifyBuildings), "ExecuteInternal");
-        _chunks = AccessTools.FieldRefAccess<Map, ChunkBuildings>("ChunkBuildingsMap");
-        harmony.Patch(deleteBuilding, transpiler: new HarmonyMethod(patch, nameof(UseIndexedRemoval)));
-        harmony.Patch(deleteIsland, prefix: new HarmonyMethod(patch, nameof(Begin)), finalizer: new HarmonyMethod(patch, nameof(End)));
-        harmony.Patch(action, prefix: new HarmonyMethod(patch, nameof(BeginBuildings)), finalizer: new HarmonyMethod(patch, nameof(End)));
+        MethodInfo deleteBuilding = PatchGuard.RequireMethod(typeof(Map), nameof(Map.DeleteBuilding),
+            new[] { typeof(BuildingId).MakeByRefType() }, typeof(void));
+        MethodInfo deleteIsland = PatchGuard.RequireMethod(typeof(Map), nameof(Map.DeleteIsland),
+            new[] { typeof(IslandId).MakeByRefType() }, typeof(void));
+        MethodInfo action = PatchGuard.RequireMethod(typeof(ActionModifyBuildings), "ExecuteInternal",
+            new[] { typeof(IInteractionMode), typeof(IPlayerAction).MakeByRefType() }, typeof(void));
+        _chunks = AccessTools.FieldRefAccess<Map, ChunkBuildings>(
+            PatchGuard.RequireField(typeof(Map), "ChunkBuildingsMap", typeof(ChunkBuildings)));
+
+        PatchGuard.RequireBody(deleteBuilding, "ChunkBuildingsMap", "_OnBeforeBuildingRemoved");
+        PatchGuard.RequireBody(deleteIsland, "_OnBeforeIslandRemoved", "GetIslandBuildings");
+        PatchGuard.RequireBody(action, "CreateReversePlacement", "TryPlaceBuilding");
+
+        batch.Patch(deleteBuilding, transpiler: new HarmonyMethod(patch, nameof(UseIndexedRemoval)));
+        batch.Patch(deleteIsland, prefix: new HarmonyMethod(patch, nameof(Begin)),
+            finalizer: new HarmonyMethod(patch, nameof(End)));
+        batch.Patch(action, prefix: new HarmonyMethod(patch, nameof(BeginBuildings)),
+            finalizer: new HarmonyMethod(patch, nameof(End)));
     }
 
     private static void Begin(ChunkBuildings ___ChunkBuildingsMap, in IslandId __0, Map __instance, out Removal? __state)
@@ -62,12 +74,14 @@ internal static class IslandBuildingRemoval
     private static IEnumerable<CodeInstruction> UseIndexedRemoval(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var remove = AccessTools.DeclaredMethod(typeof(ChunkBuildings), nameof(ChunkBuildings.RemoveValue));
+        var remove = PatchGuard.RequireMethod(typeof(ChunkBuildings), nameof(ChunkBuildings.RemoveValue),
+            new[] { typeof(GlobalChunkCoordinate), typeof(BuildingId) }, typeof(bool));
         var calls = body.Where(op => op.Calls(remove)).ToArray();
         if (calls.Length != 1)
             throw new InvalidOperationException("找不到拆除建筑时的区块索引更新。");
         calls[0].opcode = OpCodes.Call;
-        calls[0].operand = AccessTools.DeclaredMethod(typeof(IslandBuildingRemoval), nameof(Remove));
+        calls[0].operand = PatchGuard.RequireMethod(typeof(IslandBuildingRemoval), nameof(Remove),
+            new[] { typeof(ChunkBuildings), typeof(GlobalChunkCoordinate), typeof(BuildingId) }, typeof(bool));
         return body;
     }
 

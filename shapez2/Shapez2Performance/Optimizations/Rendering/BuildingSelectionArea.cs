@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Core.Collections.Scoped;
 using Game.Core.Coordinates;
@@ -19,20 +20,33 @@ internal static class BuildingSelectionArea
     private static AccessTools.FieldRef<Map, Dictionary<BuildingId, BuildingInstance>> _buildings = null!;
     private static AccessTools.FieldRef<Dictionary<BuildingId, BuildingInstance>, int> _version = null!;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
-        var type = typeof(HUDBuildingMassSelection);
-        _player = AccessTools.MethodDelegate<Func<HUDPart, Player>>(AccessTools.PropertyGetter(typeof(HUDPart), "Player"));
-        _interaction = AccessTools.FieldRefAccess<HUDBuildingMassSelection, IInteractionMode>("InteractionMode");
-        _map = AccessTools.FieldRefAccess<MapModel, Map>("Map");
-        _buildings = AccessTools.FieldRefAccess<Map, Dictionary<BuildingId, BuildingInstance>>("BuildingsById");
-        _version = AccessTools.FieldRefAccess<Dictionary<BuildingId, BuildingInstance>, int>("_version");
-        harmony.Patch(AccessTools.DeclaredMethod(type, "ComputeEntriesInArea", new[] { typeof(GlobalTileCoordinate), typeof(GlobalTileCoordinate), typeof(HashSet<BuildingModel>) }),
-            prefix: new HarmonyMethod(typeof(BuildingSelectionArea), nameof(Compute)));
+        Type type = typeof(HUDBuildingMassSelection);
+        Type patch = typeof(BuildingSelectionArea);
+        PropertyInfo player = PatchGuard.RequireProperty(typeof(HUDPart), "Player", typeof(Player));
+        MethodInfo getter = player.GetGetMethod(nonPublic: true) ??
+            throw new MissingMethodException(typeof(HUDPart).FullName, "get_Player");
+        MethodInfo compute = PatchGuard.RequireMethod(type, "ComputeEntriesInArea", new[]
+        {
+            typeof(GlobalTileCoordinate), typeof(GlobalTileCoordinate), typeof(HashSet<BuildingModel>),
+        }, typeof(void));
+        PatchGuard.RequireBody(compute, "GetChunkBuildings", "TryGetBuilding");
+        MethodInfo dispose = PatchGuard.RequireMethod(typeof(MapModel), nameof(MapModel.Dispose), Type.EmptyTypes, typeof(void));
+        PatchGuard.RequireBody(dispose, "OnBuildingAdded", "OnBeforeIslandRemoved");
+        _player = AccessTools.MethodDelegate<Func<HUDPart, Player>>(getter);
+        _interaction = AccessTools.FieldRefAccess<HUDBuildingMassSelection, IInteractionMode>(
+            PatchGuard.RequireField(typeof(HUDBuildingMassSelection), "InteractionMode", typeof(IInteractionMode)));
+        _map = AccessTools.FieldRefAccess<MapModel, Map>(
+            PatchGuard.RequireField(typeof(MapModel), "Map", typeof(Map)));
+        _buildings = AccessTools.FieldRefAccess<Map, Dictionary<BuildingId, BuildingInstance>>(
+            PatchGuard.RequireField(typeof(Map), "BuildingsById", typeof(Dictionary<BuildingId, BuildingInstance>)));
+        _version = AccessTools.FieldRefAccess<Dictionary<BuildingId, BuildingInstance>, int>(
+            PatchGuard.RequireField(typeof(Dictionary<BuildingId, BuildingInstance>), "_version", typeof(int)));
+        batch.Patch(compute, prefix: new HarmonyMethod(patch, nameof(Compute)));
         _trackEdits = Array.IndexOf(Environment.GetCommandLineArgs(), OriginalInvalidationArgument) < 0;
         if (_trackEdits)
-            harmony.Patch(AccessTools.DeclaredMethod(typeof(MapModel), nameof(MapModel.Dispose)),
-                prefix: new HarmonyMethod(typeof(BuildingSelectionArea), nameof(DisposeArea)));
+            batch.Patch(dispose, prefix: new HarmonyMethod(patch, nameof(DisposeArea)));
     }
 
     private static void DisposeArea(MapModel __instance)

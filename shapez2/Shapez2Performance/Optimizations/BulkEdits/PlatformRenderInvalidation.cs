@@ -16,31 +16,48 @@ internal static class PlatformRenderInvalidation
     [ThreadStatic] private static IMapModel? _initializing;
     [ThreadStatic] private static Invalidation? _cleared;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type patch = typeof(PlatformRenderInvalidation);
-        MethodInfo action = Method(typeof(ActionModifyIsland), "ExecuteInternal");
-        MethodInfo buildings = Method(typeof(ActionModifyBuildings), "ExecuteInternal");
-        var notify = Method(typeof(MapDrawer), "UnregisterBuilding");
-        _drawerVersion = AccessTools.FieldRefAccess<List<IMapSubDrawer>, int>("_version");
-        var initialize = AccessTools.DeclaredConstructor(typeof(MapDrawer), new[]
+        MethodInfo action = PatchGuard.RequireMethod(typeof(ActionModifyIsland), "ExecuteInternal",
+            new[] { typeof(IInteractionMode), typeof(IPlayerAction).MakeByRefType() }, typeof(void));
+        MethodInfo buildings = PatchGuard.RequireMethod(typeof(ActionModifyBuildings), "ExecuteInternal",
+            new[] { typeof(IInteractionMode), typeof(IPlayerAction).MakeByRefType() }, typeof(void));
+        MethodInfo notify = PatchGuard.RequireMethod(typeof(MapDrawer), "UnregisterBuilding",
+            new[] { typeof(BuildingModel) }, typeof(void));
+        MethodInfo nearby = PatchGuard.RequireMethod(typeof(IslandStaticBuildingsDrawer), "ClearRendererCache",
+            new[] { typeof(BuildingModel) }, typeof(void));
+        MethodInfo cache = PatchGuard.RequireMethod(typeof(IslandChunkStaticBuildingsDrawer),
+            nameof(IslandChunkStaticBuildingsDrawer.ClearCache), Type.EmptyTypes, typeof(void));
+        ConstructorInfo initialize = PatchGuard.RequireConstructor(typeof(MapDrawer), new[]
         {
-            typeof(IMapModel), typeof(IEnumerable<Game.Core.Rendering.IMapSubDrawer>),
+            typeof(IMapModel), typeof(IEnumerable<IMapSubDrawer>),
             typeof(Game.Core.Rendering.Culling.IMapCuller), typeof(Core.Logging.ILogger),
-        }) ?? throw new MissingMethodException(nameof(MapDrawer), ".ctor");
-        MethodInfo nearby = Method(typeof(IslandStaticBuildingsDrawer), "ClearRendererCache");
-        MethodInfo cache = Method(typeof(IslandChunkStaticBuildingsDrawer), nameof(IslandChunkStaticBuildingsDrawer.ClearCache));
-        harmony.Patch(nearby, prefix: new HarmonyMethod(patch, nameof(ClearNearbyChunks)));
-        harmony.Patch(cache, prefix: new HarmonyMethod(patch, nameof(ClearChunkOnce)));
-        harmony.Patch(action, prefix: new HarmonyMethod(patch, nameof(Begin)), finalizer: new HarmonyMethod(patch, nameof(End)));
-        harmony.Patch(buildings, prefix: new HarmonyMethod(patch, nameof(BeginBuildings)), finalizer: new HarmonyMethod(patch, nameof(End)));
-        harmony.Patch(initialize, prefix: new HarmonyMethod(patch, nameof(BeginInitialization)),
-            finalizer: new HarmonyMethod(patch, nameof(EndInitialization)));
-        harmony.Patch(notify, prefix: new HarmonyMethod(patch, nameof(NotifyBuildingListeners)) { priority = Priority.Last });
-    }
+        });
 
-    private static MethodInfo Method(Type type, string name) => AccessTools.DeclaredMethod(type, name)
-        ?? throw new MissingMethodException(type.FullName, name);
+        _drawerVersion = AccessTools.FieldRefAccess<List<IMapSubDrawer>, int>(
+            PatchGuard.RequireField(typeof(List<IMapSubDrawer>), "_version", typeof(int)));
+        PatchGuard.RequireField(typeof(MapDrawer), "SubDrawers", typeof(List<IMapSubDrawer>));
+        PatchGuard.RequireField(typeof(IslandStaticBuildingsDrawer), "Cache",
+            typeof(DisposableDictionary<GlobalChunkCoordinate, IslandChunkStaticBuildingsDrawer>));
+
+        PatchGuard.RequireBody(action, "ExecuteDelete", "ExecutePlace");
+        PatchGuard.RequireBody(buildings, "CreateReversePlacement", "TryPlaceBuilding");
+        PatchGuard.RequireBody(notify, "SubDrawers");
+        PatchGuard.RequireBody(initialize, "SubDrawers", "Map");
+        PatchGuard.RequireBody(nearby, "Cache", "ClearCache");
+        PatchGuard.RequireBody(cache, "CachedStaticContentsLODMesh");
+
+        batch.Patch(nearby, prefix: new HarmonyMethod(patch, nameof(ClearNearbyChunks)));
+        batch.Patch(cache, prefix: new HarmonyMethod(patch, nameof(ClearChunkOnce)));
+        batch.Patch(action, prefix: new HarmonyMethod(patch, nameof(Begin)),
+            finalizer: new HarmonyMethod(patch, nameof(End)));
+        batch.Patch(buildings, prefix: new HarmonyMethod(patch, nameof(BeginBuildings)),
+            finalizer: new HarmonyMethod(patch, nameof(End)));
+        batch.Patch(initialize, prefix: new HarmonyMethod(patch, nameof(BeginInitialization)),
+            finalizer: new HarmonyMethod(patch, nameof(EndInitialization)));
+        batch.Patch(notify, prefix: new HarmonyMethod(patch, nameof(NotifyBuildingListeners)) { priority = Priority.Last });
+    }
 
     private static void Begin(ActionModifyIsland __instance, ActionModifyIsland.Payload ___Data, out Invalidation? __state)
     {

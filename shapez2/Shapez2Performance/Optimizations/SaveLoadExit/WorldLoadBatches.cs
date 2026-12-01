@@ -16,55 +16,76 @@ internal static class WorldLoadBatches
     internal const string DisableArgument = "--mlj-perf-original-load-batches";
     internal const string RestoreModelDisableArgument = "--mlj-perf-original-restore-building-models";
     private const int GroupSize = 16;
+    private const string RevealingType = "Simulator+StepByStepRevealingMapLayout, Game.Core.Map.Simulation";
     [ThreadStatic] private static RestoreBatch? _restore;
     [ThreadStatic] private static PredictionBatch? _prediction;
     private static Action<Simulator> _start = null!;
     private static Action<Simulator> _finish = null!;
     private static AccessTools.FieldRef<MapModel, Map> _map = null!;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type patch = typeof(WorldLoadBatches);
         Type simulator = typeof(Simulator);
-        MethodInfo initialize = Method(simulator, "InitializeSystemsWithLayoutContent");
-        _start = AccessTools.MethodDelegate<Action<Simulator>>(Method(simulator, "StartBunchEdit"));
-        _finish = AccessTools.MethodDelegate<Action<Simulator>>(Method(simulator, "FinishBunchEdit"));
-        MethodInfo restoreLayout = Method(typeof(MapSerializer), "<Deserialize_NEW>b__19_0");
-        MethodInfo restoreBuildings = Method(typeof(IslandLayoutSerializer), "DeserializeBuildings");
-        var revealing = simulator.GetNestedType("StepByStepRevealingMapLayout", BindingFlags.NonPublic)
-            ?? throw new MissingMemberException(simulator.FullName, "StepByStepRevealingMapLayout");
-        harmony.Patch(AccessTools.DeclaredConstructor(revealing, new[] { typeof(IReadOnlyMapLayout) }),
+        MethodInfo initialize = PatchGuard.RequireMethod(simulator, "InitializeSystemsWithLayoutContent",
+            new[] { typeof(IReadOnlyMapLayout) }, typeof(void));
+        MethodInfo start = PatchGuard.RequireMethod(simulator, "StartBunchEdit", Type.EmptyTypes, typeof(void));
+        MethodInfo finish = PatchGuard.RequireMethod(simulator, "FinishBunchEdit", Type.EmptyTypes, typeof(void));
+        MethodInfo restoreLayout = PatchGuard.RequireMethod(typeof(MapSerializer), "<Deserialize_NEW>b__19_0",
+            new[] { typeof(BinaryStringLUTSerializationVisitor) }, typeof(void));
+        MethodInfo restoreBuildings = PatchGuard.RequireMethod(typeof(IslandLayoutSerializer), "DeserializeBuildings",
+            new[] { typeof(ISerializationVisitor), typeof(IMapModel), typeof(IslandModel) }, typeof(void));
+        ConstructorInfo revealing = PatchGuard.RequireConstructor(PatchGuard.RequireType(RevealingType),
+            new[] { typeof(IReadOnlyMapLayout) });
+        _start = AccessTools.MethodDelegate<Action<Simulator>>(PatchGuard.RequireBody(start, "StartBunchEdit"));
+        _finish = AccessTools.MethodDelegate<Action<Simulator>>(
+            PatchGuard.RequireBody(finish, "FinishBunchEdit", "FinalizeBunchEditMode"));
+
+        batch.Patch(PatchGuard.RequireBody(revealing, "get_Buildings", "get_Islands"),
             transpiler: new HarmonyMethod(patch, nameof(ReusePredictionBuildings)));
-        harmony.Patch(initialize, prefix: new HarmonyMethod(patch, nameof(BeginPrediction)),
+        batch.Patch(PatchGuard.RequireBody(initialize, "StartBunchEdit", "FinishBunchEdit", "RevealIsland", "RevealBuilding"),
+            prefix: new HarmonyMethod(patch, nameof(BeginPrediction)),
             transpiler: new HarmonyMethod(patch, nameof(GroupPredictionChunks)),
             finalizer: new HarmonyMethod(patch, nameof(EndPrediction)));
-        harmony.Patch(restoreLayout, prefix: new HarmonyMethod(patch, nameof(BeginRestore)),
+        batch.Patch(PatchGuard.RequireBody(restoreLayout, "Deserialize", "ReadInt_4"),
+            prefix: new HarmonyMethod(patch, nameof(BeginRestore)),
             finalizer: new HarmonyMethod(patch, nameof(EndRestore)));
-        harmony.Patch(restoreBuildings, prefix: new HarmonyMethod(patch, nameof(BeginPlatform)));
+        batch.Patch(PatchGuard.RequireBody(restoreBuildings, "StartBunchEdit", "DeserializeBuilding"),
+            prefix: new HarmonyMethod(patch, nameof(BeginPlatform)));
     }
 
-    internal static void InstallRestorePlacement(Harmony harmony)
+    internal static void InstallRestorePlacement(PatchBatch batch)
     {
-        _map = AccessTools.FieldRefAccess<MapModel, Map>("Map");
-        var deserialize = Method(typeof(IslandLayoutSerializer), "DeserializeBuilding");
-        harmony.Patch(deserialize, transpiler: new HarmonyMethod(typeof(WorldLoadBatches), nameof(OmitUnusedBuildingModel)));
-        harmony.Patch(Method(typeof(MapSerializer), "<Deserialize_NEW>b__19_1"),
+        _map = AccessTools.FieldRefAccess<MapModel, Map>(
+            PatchGuard.RequireField(typeof(MapModel), "Map", typeof(Map)));
+        MethodInfo deserialize = PatchGuard.RequireMethod(typeof(IslandLayoutSerializer), "DeserializeBuilding",
+            new[] { typeof(ISerializationVisitor), typeof(IMapModel), typeof(BuildingDefinitionId), typeof(GlobalTileTransform) },
+            typeof(void));
+        MethodInfo restoreState = PatchGuard.RequireMethod(typeof(MapSerializer), "<Deserialize_NEW>b__19_1",
+            new[] { typeof(BinaryStringLUTSerializationVisitor) }, typeof(void));
+
+        batch.Patch(PatchGuard.RequireBody(deserialize, "CreateBuilding", "TryGetBuilding"),
+            transpiler: new HarmonyMethod(typeof(WorldLoadBatches), nameof(OmitUnusedBuildingModel)));
+        batch.Patch(PatchGuard.RequireBody(restoreState, "TryGetBuilding", "ReadBlob", "SkipBlob"),
             transpiler: new HarmonyMethod(typeof(WorldLoadBatches), nameof(RestoreStateWithoutBuildingModel)));
     }
 
     private static IEnumerable<CodeInstruction> OmitUnusedBuildingModel(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var create = AccessTools.DeclaredMethod(typeof(IMapModel), nameof(IMapModel.CreateBuilding),
-            new[] { typeof(IBuildingDefinition), typeof(GlobalTileTransform).MakeByRefType(), typeof(IBuildingConfiguration) })
-            ?? throw new MissingMethodException(nameof(IMapModel), nameof(IMapModel.CreateBuilding));
+        MethodInfo create = PatchGuard.RequireMethod(typeof(IMapModel), nameof(IMapModel.CreateBuilding),
+            new[] { typeof(IBuildingDefinition), typeof(GlobalTileTransform).MakeByRefType(), typeof(IBuildingConfiguration) },
+            typeof(BuildingModel));
+        MethodInfo restore = PatchGuard.RequireMethod(typeof(WorldLoadBatches), nameof(RestoreBuilding),
+            new[] { typeof(IMapModel), typeof(IBuildingDefinition), typeof(GlobalTileTransform).MakeByRefType(),
+                typeof(IBuildingConfiguration) }, typeof(void));
         int index = body.FindIndex(op => op.Calls(create));
         if (index < 0 || index + 1 >= body.Count || body[index + 1].opcode != OpCodes.Pop ||
             body.FindLastIndex(op => op.Calls(create)) != index)
             throw new InvalidOperationException("存档恢复建筑的创建调用已改变。");
 
         body[index].opcode = OpCodes.Call;
-        body[index].operand = Method(typeof(WorldLoadBatches), nameof(RestoreBuilding));
+        body[index].operand = restore;
         body[index + 1].opcode = OpCodes.Nop;
         return body;
     }
@@ -82,11 +103,14 @@ internal static class WorldLoadBatches
     private static IEnumerable<CodeInstruction> RestoreStateWithoutBuildingModel(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var lookup = AccessTools.DeclaredMethod(typeof(IBuildingModelAccessor), nameof(IBuildingModelAccessor.TryGetBuilding),
-            new[] { typeof(GlobalTileCoordinate), typeof(BuildingModel).MakeByRefType() });
+        MethodInfo lookup = PatchGuard.RequireMethod(typeof(IBuildingModelAccessor), nameof(IBuildingModelAccessor.TryGetBuilding),
+            new[] { typeof(GlobalTileCoordinate), typeof(BuildingModel).MakeByRefType() }, typeof(bool));
+        MethodInfo read = PatchGuard.RequireMethod(typeof(BinarySerializationVisitor), nameof(BinarySerializationVisitor.ReadBlob),
+            new[] { typeof(Action<ISerializationVisitor>) }, typeof(void));
+        MethodInfo restore = PatchGuard.RequireMethod(typeof(WorldLoadBatches), nameof(RestoreBuildingState),
+            new[] { typeof(IMapModel), typeof(GlobalTileCoordinate), typeof(BuildingDefinitionId),
+                typeof(BinaryStringLUTSerializationVisitor) }, typeof(void));
         int at = body.FindIndex(op => op.Calls(lookup));
-        var read = AccessTools.DeclaredMethod(typeof(BinarySerializationVisitor), nameof(BinarySerializationVisitor.ReadBlob),
-            new[] { typeof(Action<ISerializationVisitor>) });
         int end = at < 0 ? -1 : body.FindIndex(at, op => op.Calls(read));
         // Keep the loop and the two deserialized locals. Replace just the building lookup and blob read/skip.
         if (at < 5 || end != at + 28 || body.FindLastIndex(op => op.Calls(lookup)) != at ||
@@ -102,7 +126,7 @@ internal static class WorldLoadBatches
         body.InsertRange(at - 1, new[]
         {
             definition, new CodeInstruction(OpCodes.Ldarg_1),
-            new CodeInstruction(OpCodes.Call, Method(typeof(WorldLoadBatches), nameof(RestoreBuildingState))),
+            new CodeInstruction(OpCodes.Call, restore),
         });
         return body;
     }
@@ -125,9 +149,6 @@ internal static class WorldLoadBatches
         }
         visitor.SkipBlob();
     }
-
-    private static MethodInfo Method(Type type, string name) => AccessTools.DeclaredMethod(type, name)
-        ?? throw new MissingMethodException(type.FullName, name);
 
     private static void BeginRestore(IMapModel ___Map, out RestoreBatch? __state)
     {
@@ -165,26 +186,35 @@ internal static class WorldLoadBatches
     private static IEnumerable<CodeInstruction> GroupPredictionChunks(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var starts = body.Where(op => op.Calls(Method(typeof(Simulator), "StartBunchEdit"))).ToArray();
-        var finishes = body.Where(op => op.Calls(Method(typeof(Simulator), "FinishBunchEdit"))).ToArray();
+        MethodInfo start = PatchGuard.RequireMethod(typeof(Simulator), "StartBunchEdit", Type.EmptyTypes, typeof(void));
+        MethodInfo finish = PatchGuard.RequireMethod(typeof(Simulator), "FinishBunchEdit", Type.EmptyTypes, typeof(void));
+        MethodInfo beginChunk = PatchGuard.RequireMethod(typeof(WorldLoadBatches), nameof(BeginChunk),
+            new[] { typeof(Simulator) }, typeof(void));
+        MethodInfo endChunk = PatchGuard.RequireMethod(typeof(WorldLoadBatches), nameof(EndChunk),
+            new[] { typeof(Simulator) }, typeof(void));
+        var starts = body.Where(op => op.Calls(start)).ToArray();
+        var finishes = body.Where(op => op.Calls(finish)).ToArray();
         if (starts.Length != 2 || finishes.Length != 2)
             throw new InvalidOperationException("模拟器初始化中的平台和建筑批次结构已改变。");
         starts[1].opcode = OpCodes.Call;
-        starts[1].operand = Method(typeof(WorldLoadBatches), nameof(BeginChunk));
+        starts[1].operand = beginChunk;
         finishes[1].opcode = OpCodes.Call;
-        finishes[1].operand = Method(typeof(WorldLoadBatches), nameof(EndChunk));
+        finishes[1].operand = endChunk;
         return ReusePredictionBuildings(body);
     }
 
     private static IEnumerable<CodeInstruction> ReusePredictionBuildings(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
-        var getter = AccessTools.PropertyGetter(typeof(IReadOnlyMapLayout), nameof(IReadOnlyMapLayout.Buildings));
+        MethodInfo getter = PatchGuard.RequireMethod(typeof(IReadOnlyMapLayout), "get_Buildings", Type.EmptyTypes,
+            typeof(IEnumerable<BuildingInstance>));
+        MethodInfo reuse = PatchGuard.RequireMethod(typeof(WorldLoadBatches), nameof(GetPredictionBuildings),
+            new[] { typeof(IReadOnlyMapLayout) }, typeof(IEnumerable<BuildingInstance>));
         var sites = body.Where(op => op.Calls(getter)).ToArray();
         if (sites.Length != 1)
             throw new InvalidOperationException("找不到预测初始化的建筑列表。");
         sites[0].opcode = OpCodes.Call;
-        sites[0].operand = Method(typeof(WorldLoadBatches), nameof(GetPredictionBuildings));
+        sites[0].operand = reuse;
         return body;
     }
 

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Reflection;
 using System.IO.Compression;
 using System.Text;
 using Game.Core;
@@ -27,23 +28,34 @@ internal static class BlueprintCodec
     private static Newtonsoft.Json.Serialization.ISerializationBinder? _originalBinder;
     [ThreadStatic] internal static bool UsedEntryReader;
 
-    internal static void Install(Harmony harmony)
+    internal static void Install(PatchBatch batch)
     {
         Type parser = typeof(BlueprintDeserializer);
+        Type exporter = typeof(BlueprintExporter);
         Type patch = typeof(BlueprintCodec);
+        MethodInfo convertIslands = PatchGuard.RequireMethod(parser, "ConvertIslandBlueprint",
+            new[] { typeof(SerializableIslandBlueprint), typeof(BlueprintCandidate) }, typeof(void));
+        MethodInfo convertBuildings = PatchGuard.RequireMethod(parser, "ConvertBuildingBlueprint",
+            new[] { typeof(SerializableBuildingBlueprint), typeof(BlueprintCandidate) }, typeof(void));
+        MethodInfo exportIslands = PatchGuard.RequireMethod(exporter, "Convert",
+            new[] { typeof(IslandBlueprint) }, typeof(SerializableIslandBlueprint));
+        MethodInfo exportBuildings = PatchGuard.RequireMethod(exporter, "Convert",
+            new[] { typeof(BuildingBlueprint) }, typeof(SerializableBuildingBlueprint));
+        MethodInfo deserialize = PatchGuard.RequireMethod(parser, nameof(BlueprintDeserializer.TryDeserialize),
+            new[] { typeof(string), typeof(BlueprintCandidate), typeof(BlueprintException).MakeByRefType() }, typeof(bool));
+        PatchGuard.RequireBody(deserialize, "TryDecompress", "ConvertIslandBlueprint", "ConvertBuildingBlueprint");
+        MethodInfo export = PatchGuard.RequireMethod(exporter, nameof(BlueprintExporter.Export),
+            new[] { typeof(IAnnotatedBlueprint) }, typeof(string));
+        PatchGuard.RequireBody(export, "GetBytes", "SerializeObject", "Compress");
+        batch.Patch(deserialize, prefix: new HarmonyMethod(patch, nameof(StreamLargeBlueprint)));
+        batch.Patch(export, prefix: new HarmonyMethod(patch, nameof(StreamExport)));
+
         _originalSettings = BlueprintFormat.JsonConfiguration;
         _originalBinder = _originalSettings.SerializationBinder;
-        _convertIslands = AccessTools.MethodDelegate<ConvertBlueprint<SerializableIslandBlueprint>>(AccessTools.DeclaredMethod(parser, "ConvertIslandBlueprint"));
-        _convertBuildings = AccessTools.MethodDelegate<ConvertBlueprint<SerializableBuildingBlueprint>>(AccessTools.DeclaredMethod(parser, "ConvertBuildingBlueprint"));
-        Type exporter = typeof(BlueprintExporter);
-        _exportIslands = AccessTools.MethodDelegate<Func<IslandBlueprint, SerializableIslandBlueprint>>(
-            AccessTools.DeclaredMethod(exporter, "Convert", new[] { typeof(IslandBlueprint) }));
-        _exportBuildings = AccessTools.MethodDelegate<Func<BuildingBlueprint, SerializableBuildingBlueprint>>(
-            AccessTools.DeclaredMethod(exporter, "Convert", new[] { typeof(BuildingBlueprint) }));
-        harmony.Patch(AccessTools.DeclaredMethod(parser, nameof(BlueprintDeserializer.TryDeserialize)),
-            prefix: new HarmonyMethod(patch, nameof(StreamLargeBlueprint)));
-        harmony.Patch(AccessTools.DeclaredMethod(exporter, nameof(BlueprintExporter.Export)),
-            prefix: new HarmonyMethod(patch, nameof(StreamExport)));
+        _convertIslands = AccessTools.MethodDelegate<ConvertBlueprint<SerializableIslandBlueprint>>(convertIslands);
+        _convertBuildings = AccessTools.MethodDelegate<ConvertBlueprint<SerializableBuildingBlueprint>>(convertBuildings);
+        _exportIslands = AccessTools.MethodDelegate<Func<IslandBlueprint, SerializableIslandBlueprint>>(exportIslands);
+        _exportBuildings = AccessTools.MethodDelegate<Func<BuildingBlueprint, SerializableBuildingBlueprint>>(exportBuildings);
     }
 
     private static bool StreamLargeBlueprint(string __0, BlueprintCandidate __1, out BlueprintException? __2,
