@@ -128,10 +128,17 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | 受控全局信号发射器的控制端信号缓冲存档与恢复 | `--mlj-perf-original-controlled-signal-input-save` |
 | 流体排废口清空时处理在途液包 | `--mlj-perf-original-fluid-port-discard-clear` |
 | 图形图标生成后的原生命令缓冲释放 | `--mlj-perf-original-mesh-preview-resources` |
+| 快捷栏蓝图切换、吸管与空预览时的朝向 | `--mlj-perf-original-placement-rotation` |
+| 普通传送带跳板和太空传送带接收口的出口节拍 | `--mlj-perf-original-belt-port-pacing` |
+| 地图随机种子的六位范围和非法输入回退 | `--mlj-perf-original-seed-range` |
+| 太空传送带近景弯道的箭头节拍 | `--mlj-perf-original-space-belt-animation` |
+| 蓝图库从剪贴板替换时传递导入版本 | `--mlj-perf-original-blueprint-replace-version` |
 
 两种附加缓冲分别保存在 `.spz2` 的 `shapez2-performance-bugfix/space-fluid-port-buffers-v1.bin` 和 `shapez2-performance-bugfix/controlled-signal-inputs-v1.bin`。原版可正常打开同一份存档，原版重存时会省略这两个可选条目。
 
 采矿机的出口缓存是运行时队列，最多保留三件已经开采的图形。出口恢复后按接收端能接收的节拍补料。清空建筑会一起清空队列，存档重读从空队列开始。
+
+跳板出口根据当前传送带速度控制连续交付间隔。在途货物沿用原版存档数据。运行时节拍随清空操作重置，载入或重连时用下游车道的可用空间确定首件交付边界。
 
 创建地图沿用 `DefaultMapGenerator.Generate` 的 `while (k > 100)`，因此调整密度时仍按原版规则计算簇数。同一个种子与生成参数会得到相同的地图资源。
 

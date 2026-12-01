@@ -1,9 +1,9 @@
-Shapez 2 Performance speeds up saves, blueprints and large factories and fixes base-game bugs. For Shapez 2 1.2.0-rc3. Keeps stock 12 Hz circuit timing for optimizations and stock save compatibility.
-加快读档、蓝图和大工厂，修复原版 Bug。适配 Shapez 2 1.2.0-rc3。优化保留原版 12 Hz 电路时序，存档可用原版打开。
+Faster loading, saves, blueprints and large factories, plus base-game fixes for Shapez 2 1.2.0-rc3. Preserves stock 12 Hz timing for optimizations and save compatibility.
+适配 Shapez 2 1.2.0-rc3，加快读档、保存、蓝图和大工厂，修复原版 Bug。优化保留原版 12 Hz 电路时序，存档仍可用原版打开。
 
 [h2]Stock game vs mod / 纯原版与模组实测[/h2]
-Matched tests on Win11 / i7-13650HX / RTX 4060 Laptop / 96 GB / 2560×1600. Factory, blueprint and selection tests use 1.0.0. Asteroids, fluid jumps and miners use 1.0.1. Miner control uses the buffer off.
-同机同操作。旧基准采自 1.0.0，小行星、流体跳板和采矿机采自 1.0.1。采矿机对照关闭缓存。
+Same Win11 PC · i7-13650HX · RTX 4060 Laptop · 96 GB · 2560×1600. Factory tests use 1.0.0, asteroids / fluids / miners 1.0.1, and item jumps / belt turns 1.0.2. Miner controls disable the buffer.
+同机同操作。工厂等基准采自 1.0.0，小行星、流体与采矿机采自 1.0.1，物品跳板与弯道动画采自 1.0.2。采矿机对照关闭缓存。
 
 [table]
 [tr][th]Scenario / 场景[/th][th]Stock / 纯原版[/th][th]Mod / 使用模组[/th][/tr]
@@ -26,29 +26,36 @@ Matched tests on Win11 / i7-13650HX / RTX 4060 Laptop / 96 GB / 2560×1600. Fact
 [tr][td]441 superchunks pregen / shape asteroid mesh P95 / 资源预生成与形状矿簇建网[/td][td]3.385 s / 7.35 ms[/td][td]1.376 s / 0.39 ms[/td][/tr]
 [tr][td]Fluid jumps far away / 125 zoom changes / 流体跳板远景与 125 次来回缩放[/td][td]75.19 / 79.89 L/s[/td][td]87.26 / 87.96 L/s[/td][/tr]
 [tr][td]Miners after blockage, base / max rate (longest gap) / 堵带恢复基础速与满科技速（最大间隔）[/td][td]15 (2,000 ms) / 30 (1,333 ms)[/td][td]19 (1,499 ms) / 34 (991 ms)[/td][/tr]
+[tr][td]Max-tech space receiver to overflow, after blockage / zooming (false spills, min interval) / 满科技太空带接收口接溢流器，堵后放开 / 来回缩放（误溢流件数、最短交付间隔）[/td][td]13 (245.83 ms) / 14 (241.68 ms)[/td][td]0 (333.33 ms) / 0 (333.33 ms)[/td][/tr]
+[tr][td]Right-turn arrows, inner / middle / outer (cargo 45.00°/s) / 右弯内 / 中 / 外圈箭头角速度（图形 45.00°/s）[/td][td]89.86 / 60.05 / 45.25°/s[/td][td]45.05 / 45.03 / 45.30°/s[/td][/tr]
 [/table]
 
-Asteroids: seed 326679, both frequencies 1000%, base 4, growth 100%, max 8. All 962,307 tiles match stock. Fluid: ~15 simulated s at full input, unrestricted output. Miners: 14 s blocked, 16 s measured after release.
-小行星种子 326679，双频率 1000%、基础 4、成长 100%、最大 8。962,307 格与原版一致。流体满载约 15 模拟秒，排除出口限速。采矿机堵带 14 秒，放开后计 16 秒。
+All 962,307 asteroid tiles matched stock. See the full benchmark below for settings.
+962,307 格小行星资源与原版一致。测试参数见下方完整实测。
 
 [h2]Performance improvements / 性能优化[/h2]
 [list]
-[*]On-demand blueprint folders, streamed import/export, background parsing and encoding, cached footprints. Esc cancels parsing. / 蓝图库按目录读取，流式读写，缓存占地。后台解析可按 Esc 取消，复制可后台编码。
-[*]Large platform previews show footprints and nearby I/O arrows, then local detail when stationary. Overlap, layer and tech warnings remain. / 大平台蓝图先画占地和近处进出口箭头，停稳后画细节，保留冲突、超层和科技提示。
-[*]Batch edits for wires, pipes, belts and renderers. Index ports and tiles, cut undo costs, and catch up item predictions faster. / 合批处理线路和模拟及动画渲染，索引端口和占地，减少撤销开销，加快预测追平。
-[*]Reuse selection chunks, building and draw data. Cull platforms and buildings by view. / 复用框选区块、建筑和绘制数据，按镜头裁剪平台和建筑。
-[*]Split disconnected clusters, reuse snapshots and run eligible branches in parallel. Cut single-port fluid, signal and merger prediction costs. / 按连通分量拆簇、复用快照，符合条件的支路并行。减少单端口管网、信号网和合流器预测开销。
-[*]Batch loading and prediction setup. Fast compression and segmented state writes shorten save stalls. / 合批读档和初始化预测，快速压缩与分段写入缩短手动和自动保存停顿。
-[*]Dense asteroid previews skip pixel readback and merge UI graphics. Cache layouts and speed up meshes and drawing. / 小行星预览免像素读回并合并 Canvas 元素，缓存矿簇布局，加快建网和绘制。
-[*]Waypoint distance sort reuses memory. Zero managed allocations in steady state. / 路标按距离排序复用内存，稳态零托管分配。
+[*]Load blueprint folders on demand. Stream import/export and parse in the background. / 按需读蓝图库，流式读写，后台解析。
+[*]Show platform footprints and nearby ports, then local detail when stationary. / 大平台蓝图先画占地和近处端口，停稳后画细节。
+[*]Batch edits for wires, pipes, belts and rendering. Speed up undo and predictions. / 合批处理线路与渲染，加快撤销和预测追平。
+[*]Reuse selection chunks and cull offscreen buildings. / 复用框选区块，按镜头裁剪建筑。
+[*]Split simulation clusters and run eligible branches in parallel. / 按连通分量拆簇，符合条件的支路并行。
+[*]Batch loading and prediction setup. Fast compression and segmented save writes. / 合批读档和初始化预测，快速压缩与分段写入。
+[*]Dense asteroid previews skip pixel readback. Cache layouts and speed up mesh generation. / 小行星预览免像素读回，缓存布局并加快建网。
+[*]Waypoint sorting reuses memory. / 路标排序复用内存。
 [/list]
 
 [h2]Base-game bug fixes / 原版 Bug 修复[/h2]
 [list]
 [*]Blocked space belts keep cargo. Blueprint train stations keep stock defaults. / 太空带堵塞时保留货物，蓝图车站保留原版默认配置。
-[*]Blocked miners queue up to three shapes and feed them out when clear. Mining stays at the stock quarter-belt rate, with stock belts and mergers. / 采矿机堵带时依次暂存最多 3 件图形，通畅后补位。单台仍为 1/4 满带，带与合流器沿用原版。
-[*]Fluid jumps, space senders and discard ports keep launch cadence with coarse steps. Packets draw at LOD 4. Clearing a discard port clears in-flight fluid. / 流体跳板、太空发射器和排废口在粗模拟步下保持节拍，LOD 4 可绘制液包。清空排废口会清除在途液包。
-[*]Space-pipe senders and controlled global transmitters restore buffers from optional .spz2 entries. Stock can open the saves. / 太空管道待发液包和受控信号发射器控制端状态写入可选存档条目，原版可读同一存档。 Entries / 条目：[code]shapez2-performance-bugfix/{space-fluid-port-buffers-v1.bin, controlled-signal-inputs-v1.bin}[/code]
+[*]Blueprint switches and pipette picks keep their intended rotation. / 切换蓝图和使用吸管时保留正确朝向。
+[*]Item jumps and space-belt receivers keep belt cadence, preventing false spills. / 传送带跳板与太空带接收口按满带节拍交货，避免误溢流。
+[*]Map seeds range from 0 to 999999. Invalid input gets a valid replacement. / 支持六位随机地图种子，非法输入会重新生成并回填。
+[*]Space-belt arrows match cargo speed around curves. / 太空带弯道箭头与图形同步。
+[*]Blueprint library Replace preserves the imported format version. / 蓝图库替换条目时保留导入版本。
+[*]Blocked miners buffer up to three shapes at stock mining speed. / 采矿机堵带时按原版速度暂存最多 3 件图形。
+[*]Fluid jumps keep their cadence and render packets at LOD 4. Clear removes in-flight waste. / 流体跳板保持节拍，LOD 4 仍显示液包。清空排废口会一并清除在途液包。
+[*]Optional save entries restore space-pipe sender buffers and controlled transmitter inputs. / 可选存档条目会恢复太空管道待发液包和受控信号发射器的控制端状态。
 [*]Release the command buffer after rendering stock 256×256, 8× MSAA icons. / 释放图标命令缓冲，保留 256×256、8× MSAA。
 [*]Quit waits for saves and analytics, skips forced GC and avoids the Windows Unity exit crash (0xC0000005). / 退出等待保存和统计收尾，跳过强制回收，绕过 Windows Unity 退出崩溃（0xC0000005）。
 [/list]

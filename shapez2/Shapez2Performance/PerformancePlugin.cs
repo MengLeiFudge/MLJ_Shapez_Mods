@@ -345,6 +345,16 @@ internal sealed class PerformanceRuntime : IDisposable
             InstallPatch(FluidPortDiscardClear.Install, "流体排废口清空在途液包");
         if (!args.Contains(ExtractorOutputBuffer.DisableArgument, StringComparer.Ordinal))
             InstallPatch(ExtractorOutputBuffer.Install, "采矿机堵塞时暂存产出");
+        if (!args.Contains(PlacementRotation.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(PlacementRotation.Install, "蓝图切换与吸管放置朝向");
+        if (!args.Contains(BeltPortPacing.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(BeltPortPacing.Install, "传送带跳板出口交付节拍");
+        if (!args.Contains(RandomSeedRange.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(RandomSeedRange.Install, "地图随机种子范围和输入回退");
+        if (!args.Contains(SpaceBeltTurnAnimation.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(SpaceBeltTurnAnimation.Install, "太空传送带弯道动画同步");
+        if (!args.Contains(BlueprintReplaceVersion.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(BlueprintReplaceVersion.Install, "蓝图库替换的导入版本");
     }
 
     private void InstallTimingProbes(Harmony harmony, string[] args, bool exitOnly)
@@ -451,6 +461,7 @@ internal sealed class PerformanceRuntime : IDisposable
             _harmony = null;
             RenderRemovalIndex.Clear();
             MapBuildingModels.Clear();
+            SpaceBeltTurnAnimation.Release();
             ExitTiming.Mark("PerformanceRuntime.Dispose 结束");
             ExitTiming.Enabled = false;
             TimingProbe.Log = null;

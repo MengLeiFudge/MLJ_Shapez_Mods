@@ -14,7 +14,7 @@
 | 世界和预测模拟 | [Optimizations/Simulation/](Optimizations/Simulation) | `MegaClusterPlan`、`MegaClusterParallel`、`ClusterTraversal`、`FluidTickAllocation`、`MergerPredictions` |
 | 大型选区、裁剪、小行星、路标 | [Optimizations/Rendering/](Optimizations/Rendering) | `BuildingSelectionArea`、`BuildingSelectionRendering`、`AsteroidMapPreview`、`AsteroidGeneration`、`AsteroidRendering`、`WaypointDrawOrder` |
 | 读档、存档和退出 | [Optimizations/SaveLoadExit/](Optimizations/SaveLoadExit) | `WorldLoadBatches`、`PredictionLayoutCopy`、`SaveSerialization`、`SaveCompression`、`SessionExitCollection` |
-| 原版 Bug 修复 | [BugFixes/](BugFixes) | `ExtractorOutputBuffer`、快带丢货、流体跳板、图标资源、可选存档条目、蓝图车站和退出 |
+| 原版 Bug 修复 | [BugFixes/](BugFixes) | `PlacementRotation`、`BeltPortPacing`、`RandomSeedRange`、`SpaceBeltTurnAnimation`、`BlueprintReplaceVersion`，以及采矿机、流体、图标、存档与退出 |
 | 计时和实机对照 | [Diagnostics/](Diagnostics) | `TimingProbe`、`LoadBenchmark`、`BlueprintBenchmark`、`RuntimeBenchmark` |
 | 日志和原版回退开关 | [排障与开发说明](DIAGNOSTICS.md#优化选项) | 采样操作、[Bug 修复开关](DIAGNOSTICS.md#bug-修复开关) |
 
@@ -32,6 +32,9 @@
 - 流体跳板在液包成功落地后仅把同一模拟步的余量交给下一包。等待接收空间时从重新放行的时点起算，沿用原版模拟图调度。
 - 太空管道发射器和受控全局信号发射器分别使用 `shapez2-performance-bugfix/space-fluid-port-buffers-v1.bin` 和 `shapez2-performance-bugfix/controlled-signal-inputs-v1.bin`。保留原版建筑状态数据块和版本。先完整读取可选条目，再把状态复制到地图与模拟图共用的缓冲实例。
 - 采矿机保留原版加工速度与出口车道。出口受阻时最多缓存三件，后续交接沿用接收端的接收条件。缓存随建筑清空，存档只同步原版两条车道。
+- 放置朝向补丁保留三参放置入口的蓝图库和剪贴板取消前缀。蓝图朝向独立于普通建筑和平台偏好，普通工具切换前先保存旧工具的朝向。
+- 跳板节拍只登记普通和太空带接收口的快车道，在原版接收判断和交付调用处限制节拍。保留 `NextLane` 对象、反压查询、`FastBeltCargo` 停货逻辑及原版在途货物序列化。
+- 太空带弯道调整 `SpacePathPlatformDrawer.Draw` 选出的带面材质副本。同步近景曲线相位时保留 Shader 的直道、远景与蓝图绘制分支，不修改运货模拟和物品绘制。
 - 图形图标沿用原版材质、投影、尺寸和抗锯齿设置，生成时释放命令缓冲。路标距离相同时沿用原版 `OrderBy(...).Reverse()` 的倒序规则。
 - 簇排序按原节点位置验证索引和相连节点。遍历成功后才提交更新顺序。分裂时按旧列表顺序填充原版剩余节点集合。
 - 保存状态数据块保留原版检查点、长度编码与回调顺序。直接回填仅用于原版二进制写入器与内存流。
