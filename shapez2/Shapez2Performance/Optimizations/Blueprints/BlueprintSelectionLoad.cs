@@ -59,7 +59,7 @@ internal static class BlueprintSelectionLoad
             if (request != null)
             {
                 IAnnotatedBlueprint blueprint = request.File.AcceptPrepared(candidate, _metadata, _version);
-                request.Starter.StartBlueprintPlacement(blueprint, request.Rotation);
+                BlueprintToolbarIdentity.StartPrepared(request.Starter, blueprint, request.Rotation, request.ToolbarOrigin);
                 request.Log.LogInfo($"[blueprint library] 点选到启动预览 {request.Timer.Elapsed.TotalMilliseconds:F2} 毫秒。{request.File.Entry.Title}");
             }
         }
@@ -78,6 +78,7 @@ internal static class BlueprintSelectionLoad
         internal readonly LibraryBlueprintFile File;
         internal readonly IBlueprintStarter Starter;
         internal readonly GridRotation? Rotation;
+        internal readonly WeakReference<object>? ToolbarOrigin = BlueprintToolbarIdentity.RequestOrigin;
         internal readonly PerformanceLog Log;
         internal readonly Stopwatch Timer = Stopwatch.StartNew();
 

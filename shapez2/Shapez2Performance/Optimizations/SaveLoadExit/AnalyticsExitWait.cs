@@ -17,6 +17,7 @@ internal static class AnalyticsExitWait
 
     private static readonly AutoResetEvent WorkReady = new(false);
     private static readonly ManualResetEventSlim Stopped = new(false);
+    private static AccessTools.FieldRef<bool> _endThread = null!;
     private static MethodInfo _sdkQuit = null!;
     private static MethodInfo _sleep = null!;
 
@@ -26,17 +27,16 @@ internal static class AnalyticsExitWait
         Type worker = PatchGuard.RequireType(WorkerType);
         Type net = PatchGuard.RequireType(NetType);
         MethodInfo onQuit = PatchGuard.RequireMethod(callback, "OnApplicationQuit", Type.EmptyTypes, typeof(void));
-        MethodInfo stopThread = PatchGuard.RequireMethod(worker, "StopThread", Type.EmptyTypes, typeof(void));
+        _endThread = AccessTools.StaticFieldRefAccess<bool>(PatchGuard.RequireField(worker, "endThread", typeof(bool)));
         MethodInfo run = PatchGuard.RequireMethod(worker, "Run", Type.EmptyTypes, typeof(void));
         _sdkQuit = PatchGuard.RequireMethod(net, "OnQuit", Type.EmptyTypes, typeof(void));
         _sleep = PatchGuard.RequireMethod(typeof(Thread), nameof(Thread.Sleep), new[] { typeof(int) }, typeof(void));
 
         batch.Patch(PatchGuard.RequireBody(run, "RunBlocks", "Thread.Sleep"),
+            postfix: new HarmonyMethod(typeof(AnalyticsExitWait), nameof(SignalStoppedWorker)),
             transpiler: new HarmonyMethod(typeof(AnalyticsExitWait), nameof(WakeWorkerForQuit)));
         batch.Patch(PatchGuard.RequireBody(onQuit, "OnQuit", "Thread.Sleep"),
             transpiler: new HarmonyMethod(typeof(AnalyticsExitWait), nameof(WaitForWorker)));
-        batch.Patch(PatchGuard.RequireBody(stopThread, "endThread"),
-            postfix: new HarmonyMethod(typeof(AnalyticsExitWait), nameof(SignalStop)));
     }
 
     private static IEnumerable<CodeInstruction> WaitForWorker(IEnumerable<CodeInstruction> instructions)
@@ -62,8 +62,12 @@ internal static class AnalyticsExitWait
         return code;
     }
 
-    // SDK 在会话收尾后调用 StopThread。等待最多持续原版的 1.5 秒。
-    private static void SignalStop() => Stopped.Set();
+    // StopThread 只发出停止请求，Run 退出前还会处理剩余工作。
+    private static void SignalStoppedWorker()
+    {
+        if (_endThread())
+            Stopped.Set();
+    }
 
     private static void WaitForStop(int timeoutMilliseconds)
     {
@@ -73,7 +77,7 @@ internal static class AnalyticsExitWait
 
     private static void WaitForWork(int timeoutMilliseconds)
     {
-        if (!Stopped.IsSet)
+        if (!_endThread())
             WorkReady.WaitOne(timeoutMilliseconds);
     }
 }

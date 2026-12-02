@@ -135,6 +135,19 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | 地图随机种子的六位范围和非法输入回退 | `--mlj-perf-original-seed-range` |
 | 太空传送带近景弯道的箭头节拍 | `--mlj-perf-original-space-belt-animation` |
 | 蓝图库从剪贴板替换时传递导入版本 | `--mlj-perf-original-blueprint-replace-version` |
+| 蓝图快捷栏按条目身份高亮 | `--mlj-perf-original-blueprint-toolbar-identity` |
+| 蓝图名称框只处理界面输入 | `--mlj-perf-original-blueprint-name-input` |
+| 建筑蓝图的电线自动接线类型 | `--mlj-perf-original-blueprint-wire-connections` |
+| 太空带连续空车道迭代查询 | `--mlj-perf-original-fast-belt-max-step` |
+| 蓝图积分 64 位显示 | `--mlj-perf-original-blueprint-currency-format` |
+| 太空带接收口按保存顺序重读缓冲 | `--mlj-perf-original-space-belt-receiver-fifo` |
+| 会话退出时清除太空路径大图标 | `--mlj-perf-original-menu-space-path-indicators` |
+| 按堆叠机所在楼层裁剪淡出 | `--mlj-perf-original-stacker-vanish-layers` |
+| 蓝图库改名后所在目录重新排序 | `--mlj-perf-original-blueprint-rename-order` |
+| 平台选区清空内容的简体中文与英文提示 | `--mlj-perf-original-clear-island-contents-tooltip` |
+| 星际管道所需平台数的简体中文标题 | `--mlj-perf-original-space-pipe-platform-count-label` |
+
+平台蓝图在一次预览达到 128 个平台条目或 10,000 座建筑时切换到占地模式。更小的蓝图沿用原版的港口预览、邻接计算和单次点击确认。只有占地模式要求先有可见预览，再按下确认。太空带接收口的新读档顺序沿用相同存档格式，原版重读同一文件仍按原版倒序。
 
 两种附加缓冲分别保存在 `.spz2` 的 `shapez2-performance-bugfix/space-fluid-port-buffers-v1.bin` 和 `shapez2-performance-bugfix/controlled-signal-inputs-v1.bin`。原版可正常打开同一份存档，原版重存时会省略这两个可选条目。
 

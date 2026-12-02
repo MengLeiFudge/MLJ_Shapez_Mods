@@ -82,20 +82,11 @@ internal static class FluidConnectorIndex
             return true;
         }
 
-        // Prediction checks fluid identity and sends the same result to every provider.
-        SwapRemove(receivers, position);
-        SwapRemove(providers, position);
+        receivers.RemoveAt(position);
+        providers.RemoveAt(position);
         Ports<FluidNetworkPredictionConnector>.Remove(___Connectors, index!, __0, position);
         __result = true;
         return false;
-    }
-
-    private static void SwapRemove<T>(List<T> list, int position)
-    {
-        int last = list.Count - 1;
-        if (position != last)
-            list[position] = list[last];
-        list.RemoveAt(last);
     }
 
     private static class Ports<T>
@@ -128,9 +119,10 @@ internal static class FluidConnectorIndex
         internal static void Remove(List<T> list, Dictionary<GlobalTilePivot, int> index, GlobalTilePivot pivot, int position)
         {
             index.Remove(pivot);
-            SwapRemove(list, position);
-            if (position < list.Count)
-                index[Pivot(list[position])] = position;
+            // Connector order determines graph registration and can break fluid allocation ties.
+            list.RemoveAt(position);
+            for (int i = position; i < list.Count; i++)
+                index[Pivot(list[i])] = i;
         }
 
         private static void Append(List<T> list, T port)

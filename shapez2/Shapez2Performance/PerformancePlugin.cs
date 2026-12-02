@@ -289,6 +289,28 @@ internal sealed class PerformanceRuntime : IDisposable
             InstallPatch(SpaceBeltTurnAnimation.Install, "太空传送带弯道动画同步");
         if (!args.Contains(BlueprintReplaceVersion.DisableArgument, StringComparer.Ordinal))
             InstallPatch(BlueprintReplaceVersion.Install, "蓝图库替换的导入版本");
+        if (!args.Contains(BlueprintToolbarIdentity.DisableArgument))
+            InstallPatch(BlueprintToolbarIdentity.Install, "蓝图快捷栏条目身份");
+        if (!args.Contains(BlueprintNameInput.DisableArgument))
+            InstallPatch(BlueprintNameInput.Install, "蓝图命名时暂停建造快捷键");
+        if (!args.Contains(BlueprintWireConnections.DisableArgument))
+            InstallPatch(BlueprintWireConnections.Install, "建筑蓝图电线自动接线");
+        if (!args.Contains(FastBeltMaxStepTraversal.DisableArgument))
+            InstallPatch(FastBeltMaxStepTraversal.Install, "太空带空车道迭代查询");
+        if (!args.Contains(BlueprintCurrencyFormatting.DisableArgument))
+            InstallPatch(BlueprintCurrencyFormatting.Install, "蓝图积分 64 位显示");
+        if (!args.Contains(SpaceBeltReceiverFifo.DisableArgument))
+            InstallPatch(SpaceBeltReceiverFifo.Install, "太空带接收口缓冲读档顺序");
+        if (!args.Contains(MainMenuSpacePathIndicators.DisableArgument))
+            InstallPatch(MainMenuSpacePathIndicators.Install, "主菜单太空路径图标");
+        if (!args.Contains(StackerVanishLayers.DisableArgument))
+            InstallPatch(StackerVanishLayers.Install, "堆叠淡出楼层裁剪");
+        if (!args.Contains(BlueprintLibraryRenameOrder.DisableArgument))
+            InstallPatch(BlueprintLibraryRenameOrder.Install, "蓝图库重命名排序");
+        if (!args.Contains(ClearIslandContentsTooltip.DisableArgument))
+            InstallPatch(ClearIslandContentsTooltip.Install, "平台选区清空范围提示");
+        if (!args.Contains(SpacePipePlatformCountLabel.DisableArgument))
+            InstallPatch(SpacePipePlatformCountLabel.Install, "星际管道所需平台数的简体中文提示");
     }
 
     private void InstallTimingProbes(Harmony harmony, string[] args, bool exitOnly)
