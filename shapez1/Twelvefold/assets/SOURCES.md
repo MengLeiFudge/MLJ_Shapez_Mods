@@ -206,7 +206,7 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 
 `twelvefold/makeTrimLeft*`、`makeTrimRight*`、`geometryTemplate*` 由 `python3 Twelvefold/assets/build-corner-artwork.py` 和 Pillow 生成。机身与蓝图从 `vanilla/virtual_processor-painter.png` 及对应蓝图取 144×144 原图，保留顶部显示框、底部图形口和侧面选区口，只改中央 (48,62)–(97,108)。以 30° 圆扇及切线表示片型，选区切角模板旁的双色方块表示筛选。菜单图标在独立的 128×128 画布绘制功能符号。
 
-`python3 Twelvefold/assets/build-selection-artwork.py <原版sprites目录> maskContains` 从原版比较器机身和蓝图生成选区包含，仅把中央 (48,83)–(96,120) 换成 ⊇。该区域在端口镜像时保留原符号方向，菜单图标使用独立的 128×128 画布。
+`python3 Twelvefold/assets/build-selection-artwork.py <原版sprites目录> maskContains` 从原版比较器机身和蓝图生成选区包含，仅把中央 (48,83)–(96,120) 换成 ⊇。实体与蓝图镜像时整图水平翻转，端口左右互换，符号随之变成 ⊆。菜单图标使用独立的 128×128 画布。
 
 ## 电路层与信号读数（0.6.12）
 
@@ -220,7 +220,7 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 
 `python3 Twelvefold/assets/build-selection-artwork.py <原版sprites目录> maskAnd maskOr maskNot`只重画这三台的建筑、蓝图和菜单共9张图；机身替换区域保持上表不变。∩／∪／¬按实际字形边界裁切后等比缩放，机身最大边32像素，参照原版与、或、非符号；菜单使用128像素画布的既有80%区域，保留4倍采样和Lanczos缩小。
 
-`borrowed-assets.ts`对带独立接口镜像的虚拟双输入机身登记功能矩形：painter原型为(48,62)–(97,108)，stacker原型为(48,76)–(96,113)。`artwork.ts`先反射原机身与端口，用SVG遮罩移除旧符号区域，再裁切贴回未反射的同一功能区域，保留半透明蓝图的原始透明度，矩形使用crispEdges避免裁切边缘出现细框；实体与蓝图均适用，不新增通用绘图分支。渗染机继续优先使用原版专用镜像。
+`borrowed-assets.ts` 对需要保留符号方向的虚拟加工机登记功能矩形，painter 原型为 (47,62)–(97,108)，stacker 原型为 (48,76)–(96,113)。两处矩形都以 144×144 原图为基准，沿水平中心对称。`artwork.ts` 在原图尺寸的 SVG 画布上用整数坐标裁切功能区域，贴到反射后的机身上。实体图直接叠加，蓝图先用遮罩挖掉反射图中的同一区域，再贴回原图以保留原始透明度。渗染机继续优先使用原版专用镜像。
 
 ## 定角虚拟旋转与用途图
 

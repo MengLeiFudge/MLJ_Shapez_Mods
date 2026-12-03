@@ -160,7 +160,7 @@ export const SMART_TUNNEL_SPRITES = [[tunnel0, tunnel1, tunnel2, tunnel3, tunnel
 export const SMART_TUNNEL_BLUEPRINTS = [tunnelBlueprint0, tunnelBlueprint1, tunnelBlueprint2, tunnelBlueprint3, tunnelBlueprint4, tunnelBlueprint5] as const;
 
 /** 144×144源图的功能区域；镜像后按原方向贴回，不反射运算符。 */
-const PAINTER_SYMBOL = [48, 62, 97, 108] as const;
+const PAINTER_SYMBOL = [47, 62, 97, 108] as const;
 const STACKER_SYMBOL = [48, 76, 96, 113] as const;
 export const HYPERLINE_ARTWORK = [
     { building: hyperline, blueprint: hyperlineBlueprint },
@@ -182,7 +182,7 @@ export const BORROWED: Readonly<Record<string, { building: string; blueprint?: s
     makeTrimRight: { building: makeTrimRight, blueprint: makeTrimRightBlueprint, icon: makeTrimRightIcon, symbolBox: PAINTER_SYMBOL },
     geometryTemplate: { building: geometryTemplate, blueprint: geometryTemplateBlueprint, icon: geometryTemplateIcon, symbolBox: PAINTER_SYMBOL },
 
-    maskContains: { building: maskContains, blueprint: maskContainsBlueprint, icon: maskContainsIcon, symbolBox: [48, 83, 96, 120] },
+    maskContains: { building: maskContains, blueprint: maskContainsBlueprint, icon: maskContainsIcon },
     compareGreater: { building: compareGreater, blueprint: compareGreaterBlueprint, icon: compareGreaterIcon },
     compareLess: { building: compareLess, blueprint: compareLessBlueprint, icon: compareLessIcon },
 
