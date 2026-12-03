@@ -16,8 +16,10 @@ const usage = `Shapez 2 发布工具（从仓库根目录执行）
   node shapez2/publish.mjs pack-thunderstore --team <团队名> [--icon <PNG>]
   node shapez2/publish.mjs publish-thunderstore --team <团队名> [--icon <PNG>]
   node shapez2/publish.mjs pack-workshop
-  node shapez2/publish.mjs publish-workshop --content <官方模组目录> --item <条目ID> [--preview <预览图>] [--notes <更新说明>]
-  首次创建 Workshop 条目时用 --item 0 并指定 --preview。`;
+  node shapez2/publish.mjs publish-workshop [--item <条目ID>] [--content <官方模组目录>] [--preview <预览图>] [--notes <更新说明>] [--dry-run]
+  node shapez2/publish.mjs update-workshop-descriptions [--item <条目ID>] [--dry-run]
+  默认用已登录的 Steam 客户端发布到 3846106096，沿用各语言标题。可用 --title-en 和 --title-zh 指定标题。
+  SteamCMD 兼容路径加 --steamcmd。首次创建条目时另加 --item 0 和 --preview。`;
 
 function run(tool, args) {
     const result = spawnSync(tool, args, { stdio: "inherit" });
@@ -134,6 +136,7 @@ async function packWorkshop() {
     await copyFile(dll, path.join(content, path.basename(dll)));
     await writeFile(path.join(content, "manifest.json"), JSON.stringify({ Version: version, ...manifest }, null, 2) + "\n");
     console.log(`Workshop 打包完成：${content}`);
+    return content;
 }
 
 function vdfString(value) {
@@ -160,17 +163,7 @@ function runWorkshop(user, vdf) {
     });
 }
 
-async function workshop(args) {
-    const { values: { content, item, preview, notes } } = parseArgs({ args, options: {
-        content: { type: "string" }, item: { type: "string" }, preview: { type: "string" }, notes: { type: "string" },
-    } });
-    if (!content || !item || !/^(0|[1-9]\d{0,19})$/.test(item) || BigInt(item) > (1n << 64n) - 1n)
-        throw new Error("请用 --content 指定官方模组目录，并用 --item 指定 Workshop 条目 ID");
-    if (item === "0" && !preview) throw new Error("首次创建 Workshop 条目须用 --preview 指定预览图");
-    const user = process.env.SHAPEZ2_STEAM_USER;
-    if (!user || !/^[A-Za-z0-9_][A-Za-z0-9_-]*$/.test(user)) throw new Error("请在 SHAPEZ2_STEAM_USER 中设置 Steam 登录名");
-
-    const directory = path.resolve(content);
+async function readWorkshopManifest(directory) {
     const manifestPath = path.join(directory, "manifest.json");
     const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
     const { Version: version, Title: title, Description: description, Assemblies: assemblies } = manifest ?? {};
@@ -181,24 +174,69 @@ async function workshop(args) {
         if (typeof assembly !== "string" || !/^[\w.-]+\.dll$/i.test(assembly) || !(await stat(path.join(directory, assembly))).isFile())
             throw new Error(`${manifestPath} 指定的程序集必须是模组目录内的 DLL：${assembly}`);
     }
+    return manifest;
+}
+
+async function workshopSteamCmd({ directory, item, preview, notes, manifest }) {
+    const user = process.env.SHAPEZ2_STEAM_USER;
+    if (!user || !/^[A-Za-z0-9_][A-Za-z0-9_-]*$/.test(user)) throw new Error("请在 SHAPEZ2_STEAM_USER 中设置 Steam 登录名");
 
     const properties = { appid: "2162800", publishedfileid: item, contentfolder: directory.replaceAll("\\", "/") };
-    if (item === "0") Object.assign(properties, { visibility: "2", title, description });
-    if (preview) {
-        const image = path.resolve(preview);
-        if (!(await stat(image)).isFile()) throw new Error(`Workshop 预览图必须是文件：${image}`);
-        properties.previewfile = image.replaceAll("\\", "/");
-    }
+    if (item === "0") Object.assign(properties, { visibility: "2", title: manifest.Title, description: manifest.Description });
+    if (preview) properties.previewfile = preview.replaceAll("\\", "/");
     if (notes) properties.changenote = notes;
     const vdf = path.join(await releaseDirectory("workshop"), "item.vdf");
     const fields = Object.entries(properties).map(([key, value]) => `    "${key}" ${vdfString(value)}`);
     await writeFile(vdf, ['"workshopitem"', "{", ...fields, "}", ""].join("\n"));
-    console.log(`准备上传 Workshop ${version}，发布配置 ${vdf}`);
+    console.log(`准备上传 Workshop ${manifest.Version}，发布配置 ${vdf}`);
     await runWorkshop(user, vdf);
     const updated = await readFile(vdf, "utf8");
     const id = /"publishedfileid"\s*"([1-9]\d*)"/.exec(updated)?.[1];
     if (!id || (item !== "0" && item !== id)) throw new Error(`SteamCMD 回写的条目 ID 无法核对，请查看 ${vdf}`);
-    console.log(`Workshop ${version} 已上传：https://steamcommunity.com/sharedfiles/filedetails/?id=${id}\n回执：${vdf}`);
+    console.log(`Workshop ${manifest.Version} 已上传：https://steamcommunity.com/sharedfiles/filedetails/?id=${id}\n回执：${vdf}`);
+}
+
+async function workshop(command, args) {
+    const descriptionsOnly = command === "update-workshop-descriptions";
+    const { values } = parseArgs({ args, options: {
+        item: { type: "string", default: "3846106096" }, "dry-run": { type: "boolean" },
+        "title-en": { type: "string" }, "title-zh": { type: "string" },
+        ...(!descriptionsOnly && {
+            content: { type: "string" }, preview: { type: "string" }, notes: { type: "string" }, steamcmd: { type: "boolean" },
+        }),
+    } });
+    const { content, item, notes = "", steamcmd, "dry-run": dryRun = false, "title-en": titleEn, "title-zh": titleZh } = values;
+    if (!/^(0|[1-9]\d{0,19})$/.test(item) || BigInt(item) > (1n << 64n) - 1n)
+        throw new Error("--item 必须是有效的 Workshop 条目 ID");
+    if (item === "0" && !(steamcmd && values.preview))
+        throw new Error("首次创建 Workshop 条目请使用 --steamcmd --item 0 --preview <预览图>");
+    if (steamcmd && (dryRun || titleEn !== undefined || titleZh !== undefined))
+        throw new Error("--dry-run、--title-en 和 --title-zh 由本机 Steam 客户端路径支持，请去掉 --steamcmd");
+    const preview = values.preview === undefined ? undefined : path.resolve(values.preview);
+    if (preview && !(await stat(preview)).isFile()) throw new Error(`Workshop 预览图必须是文件：${preview}`);
+
+    if (!steamcmd) {
+        if (process.platform !== "win32" || process.arch !== "x64")
+            throw new Error("本机 Steam 客户端发布需要 Windows x64 上的 Node.js。可用 --steamcmd 使用兼容路径");
+        if (!process.env.Shapez2ManagedDir?.trim())
+            throw new Error("请设置 Shapez2ManagedDir，指向 Shapez 2 的 Managed 目录");
+    }
+
+    const directory = descriptionsOnly ? undefined : content === undefined ? await packWorkshop() : path.resolve(content);
+    if (steamcmd) {
+        await workshopSteamCmd({ directory, item, preview, notes, manifest: await readWorkshopManifest(directory) });
+        return;
+    }
+
+    const stage = await releaseDirectory("workshop");
+    const request = path.join(stage, "request.json");
+    await writeFile(request, JSON.stringify({ item, directory, preview, notes, dryRun, titleEn, titleZh, project }, null, 2) + "\n");
+    const uploader = fileURLToPath(new URL("./workshop-uploader/WorkshopUploader.csproj", import.meta.url));
+    const artifacts = path.join(stage, "artifacts");
+    const bin = path.join(stage, "uploader");
+    console.log(`Workshop 回执目录：${stage}`);
+    run("dotnet", ["build", uploader, "-c", "Release", `-p:ArtifactsPath=${artifacts}`, "-o", bin]);
+    run("dotnet", [path.join(bin, "WorkshopUploader.dll"), request]);
 }
 
 try {
@@ -214,7 +252,7 @@ try {
     } else if (command === "pack-workshop") {
         parseArgs({ args });
         await packWorkshop();
-    } else if (command === "publish-workshop") await workshop(args);
+    } else if (command === "publish-workshop" || command === "update-workshop-descriptions") await workshop(command, args);
     else throw new Error(usage);
 } catch (error) {
     console.error(error.message);

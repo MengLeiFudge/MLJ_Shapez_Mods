@@ -30,17 +30,35 @@ node shapez2/publish.mjs publish-thunderstore --team MengLei
 
 ## 发布到 Steam 创意工坊
 
-创意工坊包由游戏的 `IMod` 加载器启动。设置 `Shapez2ManagedDir` 指向游戏的 `Managed` 目录，设置 `Shapez2HarmonyXPath` 指向订阅得到的 `0Harmony.dll`，然后运行 `pack-workshop`。输出的 `content/` 只包含模组 DLL 和游戏清单，玩家的 HarmonyX 由创意工坊前置提供。[HarmonyX](https://steamcommunity.com/sharedfiles/filedetails/?id=3720742050)
+创意工坊包由游戏的 `IMod` 加载器启动，`content/` 只包含模组 DLL 和游戏清单，玩家的 HarmonyX 由创意工坊前置提供。[HarmonyX](https://steamcommunity.com/sharedfiles/filedetails/?id=3720742050)
 
-发布时安装 SteamCMD 并加入 `PATH`，或用 `SHAPEZ2_STEAMCMD` 指定可执行文件的完整路径。在 `SHAPEZ2_STEAM_USER` 中设置 Steam 登录名。首次登录按 SteamCMD 提示验证。[SteamCMD](https://developer.valvesoftware.com/wiki/SteamCMD)
+在 Windows x64 上准备 Node.js 22.18.0 或更高版本和 .NET 10 SDK，并登录拥有条目的 Steam 客户端。`Shapez2ManagedDir` 指向游戏的 `Managed` 目录，打包时用 `Shapez2HarmonyXPath` 指向订阅所得的 `0Harmony.dll`。
 
 ```powershell
-node shapez2/publish.mjs pack-workshop
-node shapez2/publish.mjs publish-workshop --content '打包输出的content目录' --item 3846106096 --notes '本次更新说明'
+$env:Shapez2ManagedDir = 'D:/Steam/steamapps/common/shapez 2/shapez 2_Data/Managed'
+$env:Shapez2HarmonyXPath = 'D:/Steam/steamapps/workshop/content/2162800/3720742050/0Harmony.dll'
+node shapez2/publish.mjs publish-workshop --notes '本次更新说明'
 ```
 
-更新创意工坊封面时，在发布命令中加 `--preview ./shapez2/workshop-preview.png`。[横版封面](workshop-preview.png)
+命令默认重新打包、上传到条目 `3846106096`，并把英文和简体中文介绍一起更新。`--content` 复用 `pack-workshop` 已生成的目录直接上传，`--item` 指定其他已有条目，`--preview` 顺带更换封面，`--notes` 写创意工坊更新说明。只需要内容目录时仍可单独运行 `node shapez2/publish.mjs pack-workshop`。[横版封面](workshop-preview.png)
 
-创意工坊页面的英文和简体中文介绍均使用 Steam BBCode，分别保存在 [英文介绍](Shapez2Performance/workshop-description.en.txt) 和 [简体中文介绍](Shapez2Performance/workshop-description.zh-CN.txt)（每份均控制在 Steam 8,000 UTF-8 字节上限内，与 [README](Shapez2Performance/README.md) 保持一致的双表结构，供更新版本时手动粘贴到创意工坊网页的对应语言分页）。游戏内模组列表的短介绍来自 [Workshop 清单](Shapez2Performance/workshop-manifest.json)。
+首次发布前可加 `--dry-run`。它会编译上传工具、校验包和双语文件，再通过 Steam 客户端只读查询两种语言的标题、可见性和必需物品。两份介绍都须使用 UTF-8、LF 换行，Steam 对每份文件的上限为 8,000 UTF-8 字节。
 
-Shapez 2 Performance 的 Workshop 条目 ID 为 `3846106096`。`publish-workshop` 只上传模组程序集与清单，保留网站侧标题、分语言介绍和可见性。为其他模组新建条目时使用 `--item 0` 和 `--preview` 创建私密条目，并登记清单对应的必需物品。上传结果不明确时先核对页面和 `build/shapez2-publish/workshop-*/item.vdf`，已有条目继续用原 ID。[Shapez 2 Performance 条目](https://steamcommunity.com/sharedfiles/filedetails/?id=3846106096)
+介绍有变化时，工具会把该语言的标题和介绍一并提交，随后无缓存回读核对两页的全文、标题、可见性和必需物品。标题默认沿用线上内容，可用 `--title-en` 或 `--title-zh` 补填或修改。
+
+只更新介绍时运行 `node shapez2/publish.mjs update-workshop-descriptions`。该命令也支持 `--item`、`--dry-run`、`--title-en` 和 `--title-zh`，只编译上传工具。
+
+创意工坊介绍使用 Steam BBCode，分别维护在 [英文介绍](Shapez2Performance/workshop-description.en.txt) 和 [简体中文介绍](Shapez2Performance/workshop-description.zh-CN.txt)。游戏内模组列表的短介绍来自 [Workshop 清单](Shapez2Performance/workshop-manifest.json)。
+
+`build/shapez2-publish/workshop-*/receipt.json` 记录包文件、上传确认与回读结果。结果不明确时，先核对工坊页面与回执。模组内容已上传时，可用 `update-workshop-descriptions` 补齐介绍。[Shapez 2 Performance 条目](https://steamcommunity.com/sharedfiles/filedetails/?id=3846106096)
+
+### 改用 SteamCMD
+
+必须走 SteamCMD 时加 `--steamcmd`：
+
+```powershell
+$env:SHAPEZ2_STEAM_USER = 'Steam 登录名'
+node shapez2/publish.mjs publish-workshop --steamcmd --content '打包输出的content目录' --item 3846106096 --notes '本次更新说明'
+```
+
+这条路径用 `SHAPEZ2_STEAM_USER` 指定 Steam 登录名，`SHAPEZ2_STEAMCMD` 可选地指定可执行文件完整路径，否则使用 `PATH` 中的 `steamcmd`。这条路径负责上传模组内容与更新说明。分语言介绍用 `update-workshop-descriptions` 或网页分页更新。为其他模组新建条目时用 `--item 0` 和 `--preview` 创建私密条目，并登记清单对应的必需物品。首次登录按 SteamCMD 提示验证。[SteamCMD](https://developer.valvesoftware.com/wiki/SteamCMD)

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <PlatformTarget>x64</PlatformTarget>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="Facepunch.Steamworks.Win64" HintPath="$(Shapez2ManagedDir)/Facepunch.Steamworks.Win64.dll" />
+    <None Include="$(Shapez2ManagedDir)/../Plugins/x86_64/steam_api64.dll" Link="steam_api64.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CheckSteamworks" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(Shapez2ManagedDir)/Facepunch.Steamworks.Win64.dll') Or !Exists('$(Shapez2ManagedDir)/../Plugins/x86_64/steam_api64.dll')"
+           Text="Shapez2ManagedDir 须指向已安装游戏的 Managed 目录，以引用 Facepunch.Steamworks.Win64.dll 和 steam_api64.dll。" />
+  </Target>
+</Project>
