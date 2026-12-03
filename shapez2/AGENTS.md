@@ -40,7 +40,7 @@ shapez2/
 - 收到优化或审核清单后，逐项处理并验证后再交付。任何补丁或逻辑改动完成后，必须复核实际作用范围（对照阈值、常规路径、原版 UI/预览/快捷键与下游行为），确认未误伤原本正常的功能；确有必要调整原版行为的改动须同步写明到 `Shapez2Performance/README.md` 的「原版修改与 Bug 修复」表。提交后用 `deliver-qq` 发群，推送和商店发布按当轮要求执行。
 - Thunderstore 包供 BepInEx 使用，版本取自项目配置。`pack-thunderstore` 生成 ZIP，`publish-thunderstore` 随后上传。
 - Workshop 由 `pack-workshop` 生成游戏原生模组目录，清单声明游戏加载所需的前置。创建条目时还需登记 Steam 页面上的必需物品，订阅时 Steam 据此提示安装。
-- `publish-workshop` 更新已有条目时保留网站侧标题、描述与可见性；英文和简体中文创意工坊网页介绍分文件维护于 `Shapez2Performance/workshop-description.en.txt` 和 `Shapez2Performance/workshop-description.zh-CN.txt`（每份均控制在 8,000 字符内），供用户手动更新网页分页。发布成功要核对 `item.vdf` 中的条目 ID。
+- `publish-workshop` 更新已有条目时保留网站侧标题、描述与可见性；英文和简体中文创意工坊网页介绍分文件维护于 `Shapez2Performance/workshop-description.en.txt` 和 `Shapez2Performance/workshop-description.zh-CN.txt`（每份均控制在 8,000 UTF-8 字节内），供用户手动更新网页分页。发布成功要核对 `item.vdf` 中的条目 ID。
 
 ## 禁止事项
 
