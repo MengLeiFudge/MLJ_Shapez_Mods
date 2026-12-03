@@ -1,13 +1,12 @@
-import { game, vector, type Engine } from "./api.ts";
+import { game, type Engine } from "./api.ts";
 import { addMachineComponents, MachineComponent, machineOf, setRolePorts } from "./components.ts";
 import { BUILDINGS, LOGISTICS as specs, catalogEntry } from "./catalog.ts";
 import { registerBuilding } from "./buildings.ts";
-
-
-
+import { nextHyperlink, registerHyperline, updateSurroundingHyperlines } from "./hyperline.ts";
 import { progress, isBuildingUnlocked } from "./state.ts";
 import { itemShape } from "./shapes.ts";
 import { installSmartBalancers } from "./smart-balancer.ts";
+
 const byKind = new Map(specs.filter(spec => spec.kind !== "merge" && spec.kind !== "split").map(spec => [spec.kind, spec]));
 const hyper = (kind: string): boolean => kind.startsWith("hyper");
 /** 先填充空闲出口，出料动画与下游腾位并行；实际交接由原版出口检查背压。 */
@@ -21,13 +20,19 @@ export function canOutput(root: Engine, entity: Engine, index: number, item: Eng
     return true;
 }
 export class LogisticsSystem extends game.GameSystemWithFilter {
-    private graph = new Map<number, Engine[]>();
+    private graph = new Map<number, Engine>();
     private dirty = true;
-    private exitCursor = 0;
     constructor(root: Engine) {
         super(root, [MachineComponent]);
         const invalidate = (): void => { this.dirty = true };
-        for (const signal of [root.signals.entityAdded, root.signals.entityChanged, root.signals.entityDestroyed, root.signals.postLoadHook]) signal.add(invalidate);
+        const updateNeighbors = (entity: Engine): void => {
+            invalidate();
+            if (hyper(machineOf(entity)?.kind ?? "")) updateSurroundingHyperlines(root, entity);
+        };
+        root.signals.entityAdded.add(updateNeighbors);
+        root.signals.entityDestroyed.add(updateNeighbors);
+        root.signals.entityChanged.add(invalidate);
+        root.signals.postLoadHook.add(invalidate);
     }
     update(): void {
         const rate = this.root.hubGoals.getBeltBaseSpeed(), delta = this.root.dynamicTickrate.deltaSeconds;
@@ -83,57 +88,50 @@ export class LogisticsSystem extends game.GameSystemWithFilter {
     }
     private rebuildGraph(entities: Engine[]): void {
         this.graph.clear();
-        for (const entity of entities.filter(value => hyper(machineOf(value)!.kind))) {
-            const neighbors = new Set<Engine>(), staticMap = entity.components.StaticMapEntity, height = byKind.get(machineOf(entity)!.kind)!.height ?? 1;
-            for (let y = 0; y < height; y++) {
-                const tile = staticMap.localTileToWorld(vector(0, y));
-                for (const offset of [vector(0, -1), vector(1, 0), vector(0, 1), vector(-1, 0)]) {
-                    const neighbor = this.root.map.getTileContent(tile.add(offset), "regular");
-                    if (neighbor && neighbor !== entity && hyper(machineOf(neighbor)?.kind ?? "")) neighbors.add(neighbor);
-                }
-            }
-            this.graph.set(entity.uid, [...neighbors]);
+        for (const entity of entities) {
+            const target = nextHyperlink(this.root, entity);
+            if (target) this.graph.set(entity.uid, target);
         }
         this.dirty = false;
     }
-    private path(source: Engine, target: Engine): Engine[] | null {
-        const queue: Engine[][] = [[source]], visited = new Set<number>([source.uid]);
-        for (let i = 0; i < queue.length; i++) {
-            const route = queue[i]!, tail = route[route.length - 1]!;
-            if (tail === target) return route;
-            for (const neighbor of this.graph.get(tail.uid) ?? []) if (!visited.has(neighbor.uid)) {
-                const kind = machineOf(neighbor)!.kind;
-                if (kind === "hyperIn" || (kind === "hyperOut" && neighbor !== target)) continue;
-                visited.add(neighbor.uid); queue.push([...route, neighbor]);
-            }
+    private path(source: Engine): Engine[] | null {
+        const route = [source], visited = new Set<number>([source.uid]);
+        let next = this.graph.get(source.uid);
+        while (next && !visited.has(next.uid)) {
+            route.push(next);
+            if (machineOf(next)!.kind === "hyperOut") return route;
+            visited.add(next.uid);
+            next = this.graph.get(next.uid);
         }
         return null;
     }
-    /** 网络共享队列按可用出口分发；每条经过的线路格都扣同一次吞吐预算。 */
+    /** 有向线路只有一个下游，整条路径有空位和吞吐额度时才交接物品。 */
     private moveHyperlinks(entities: Engine[]): void {
-        const exits = entities.filter(entity => machineOf(entity)!.kind === "hyperOut");
-        if (!exits.length) return;
-        for (const source of entities.filter(entity => machineOf(entity)!.kind === "hyperIn")) {
+        for (const source of entities) {
             const machine = machineOf(source)!;
+            if (machine.kind !== "hyperIn" || machine.transportCredit < 1 || !machine.inputs.some(item => item)) continue;
+            const route = this.path(source);
+            if (!route) continue;
+            const dest = machineOf(route[route.length - 1]!)!;
+            const segments = route.slice(0, -1).map(node => machineOf(node)!);
             const start = machine.cursor;
             for (let offset = 0; offset < machine.inputs.length; offset++) {
-                const index = (start + offset) % machine.inputs.length, item = machine.inputs[index]; if (!item) continue;
-                for (let n = 0; n < exits.length; n++) {
-                    const target = exits[(this.exitCursor + n) % exits.length]!, dest = machineOf(target)!, free = dest.inputs.findIndex(value => !value);
-                    if (free < 0) continue;
-                    const route = this.path(source, target);
-                    if (!route || route.slice(0, -1).some(node => machineOf(node)!.transportCredit < 1)) continue;
-                    for (const node of route.slice(0, -1)) machineOf(node)!.transportCredit--;
-                    dest.inputs[free] = item; machine.inputs[index] = null; machine.cursor = (index + 1) % machine.inputs.length;
-                    this.exitCursor = (this.exitCursor + n + 1) % exits.length; break;
-                }
+                const index = (start + offset) % machine.inputs.length, item = machine.inputs[index];
+                if (!item) continue;
+                const free = dest.inputs.findIndex(value => !value);
+                if (free < 0 || segments.some(segment => segment.transportCredit < 1)) break;
+                for (const segment of segments) segment.transportCredit--;
+                dest.inputs[free] = item;
+                machine.inputs[index] = null;
+                machine.cursor = (index + 1) % machine.inputs.length;
             }
         }
     }
 }
 export function installLogistics(mod: Engine): void {
     installSmartBalancers(mod);
-    for (const entry of BUILDINGS.filter(entry => entry.kind === "logistics" && byKind.has(entry.id))) {
+    registerHyperline(mod);
+    for (const entry of BUILDINGS.filter(entry => entry.kind === "logistics" && byKind.has(entry.id) && entry.id !== "hyperline")) {
         const spec = entry.logistics!;
         registerBuilding(mod, entry, entity => addMachineComponents(entity, !!spec.signal), (entity, mirror, variant) => {
             const ports = catalogEntry(entry.metaId, variant)!;

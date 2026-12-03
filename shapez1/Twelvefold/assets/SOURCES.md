@@ -19,6 +19,10 @@ Shapez Industries 原目录：D:\project\shapez\shapez-industries\res\sprites\�
 | sq-x/swap.png | SQ-X / 梦想天生 | buildings/shape_swapper.png | 384×192 | 交换器 |
 | industries/hyperline.png | Shapez Industries / Sense_101 | buildings/hyperlink-default_top.png | 192×192 | 超链接线 |
 | industries/hyperline-blueprint.png | Shapez Industries / Sense_101 | blueprints/hyperlink-default_top.png | 192×192 | 超链接线蓝图 |
+| industries/hyperline-left.png | Shapez Industries / Sense_101 | buildings/hyperlink-default_left.png | 192×192 | 超链接线（左向） |
+| industries/hyperline-left-blueprint.png | Shapez Industries / Sense_101 | blueprints/hyperlink-default_left.png | 192×192 | 超链接线左向蓝图 |
+| industries/hyperline-right.png | Shapez Industries / Sense_101 | buildings/hyperlink-default_right.png | 192×192 | 超链接线（右向） |
+| industries/hyperline-right-blueprint.png | Shapez Industries / Sense_101 | blueprints/hyperlink-default_right.png | 192×192 | 超链接线右向蓝图 |
 | industries/hyperline-icon.png | Shapez Industries / Sense_101 | ../ui/icons/hyperlink.png | 128×128 | 超链接菜单图标 |
 | industries/crossing-icon.png | Shapez Industries / Sense_101 | ../ui/icons/belt_crossing.png | 128×128 | 交叉菜单图标 |
 | sq-x/swap-icon.png | SQ-X / 梦想天生 | icons/shape_swapper.png | 128×128 | 交换菜单图标 |
@@ -196,7 +200,7 @@ PNG 经构建工具内嵌为 data URL；安装无额外图片下载。单文件 
 
 `vanilla/painter-mirrored.png`和`painter-mirrored-blueprint.png`逐字节取自原版1.5.6图集中`sprites/buildings/painter-mirrored.png`与`sprites/blueprints/painter-mirrored.png`，各288×144；保留原版物料左右通路，只将染料口由上侧移到下侧。实际接口按原版MetaPainterBuilding.updateVariants配置，素材层优先使用该专用镜像，不对整张普通染色机做水平反射。
 
-`twelvefold/hyperline.png`由`python3 Twelvefold/assets/build-hyperline-artwork.py`及Pillow生成：只读取已入库的SI原图`industries/hyperline.png`，保留RGB、尺寸和轮廓，将alpha按255/130同比例提升并限制至255；透明画布仍透明，抗锯齿边缘同比例处理。原SI文件和蓝图不改。超链接三张用途图以及电路切割、消缝两张接法图通过现有原版引擎场景导出器重画；电路信号线接到新的底部端口。
+`twelvefold/hyperline.png`、`hyperline-left.png`、`hyperline-right.png`由`python3 Twelvefold/assets/build-hyperline-artwork.py`及Pillow生成，三张均为192×192实色机身：分别读取已入库的SI原图`industries/hyperline.png`（顶向）、`industries/hyperline-left.png`、`industries/hyperline-right.png`（左右向），保留RGB、尺寸和轮廓，将alpha按255/130同比例提升并限制至255；透明画布仍透明，抗锯齿边缘同比例处理。原SI文件和蓝图不改。超链接三张用途图以及电路切割、消缝两张接法图通过现有原版引擎场景导出器重画；电路信号线接到新的底部端口。
 
 ## 选区切角、片型模板与选区包含
 

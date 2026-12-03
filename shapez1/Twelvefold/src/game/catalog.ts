@@ -140,7 +140,7 @@ export function mirrorPort(port: RolePort, entry: BuildingEntry, mirror: number)
 
 /** 其余原版建筑的水平接口对称，反射可由朝向表示；这些建筑另需独立镜像态。 */
 const NATIVE_MIRRORS = ["nativeTransistor", "nativeFilter", "storage", "reader"];
-export function hasMirror(entry: BuildingEntry): boolean { return entry.kind !== "native" || NATIVE_MIRRORS.includes(entry.id) }
+export function hasMirror(entry: BuildingEntry): boolean { return entry.id !== "hyperline" && (entry.kind !== "native" || NATIVE_MIRRORS.includes(entry.id)) }
 export function mirrorChangesPorts(entry: BuildingEntry): boolean {
     // 按接口和运算判定；反射与原态或旋转态等价、或已有独立相反机型时不重复列出。
     if (["merge", "split", "crossing", "hyperIn", "hyperOut", "reader", "nand", "nor", "xnor", "maskAnd", "maskOr", "compareGreater", "compareLess"].includes(entry.id)) return false;

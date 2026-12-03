@@ -5,8 +5,8 @@ import { buildingArtwork, toolbarArtwork } from "./artwork.ts";
 import { BORROWED } from "./borrowed-assets.ts";
 import { isBuildingUnlocked } from "./state.ts";
 
-export function spritePath(entry: BuildingEntry, mirror = 0, blueprint = false): string {
-    return `sprites/${blueprint ? "blueprints" : "buildings"}/${entry.metaId}${mirror ? "-1" : ""}.png`;
+export function spritePath(entry: BuildingEntry, rotationVariant = 0, blueprint = false): string {
+    return `sprites/${blueprint ? "blueprints" : "buildings"}/${entry.metaId}${rotationVariant ? `-${rotationVariant}` : ""}.png`;
 }
 /** 每个目录建筑独立注册，镜像只占 code 中的 rotationVariant，不占工具栏格子。 */
 export function registerBuilding(mod: Engine, entry: BuildingEntry, setup: (entity: Engine) => void, update: (entity: Engine, mirror: number, variant: string) => void): void {

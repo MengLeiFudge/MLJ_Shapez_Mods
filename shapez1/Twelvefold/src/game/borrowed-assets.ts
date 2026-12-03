@@ -12,6 +12,10 @@ import hyperOutBlueprint from "../../assets/industries/hyper-out-blueprint.png";
 import hyperOutIcon from "../../assets/twelvefold/hyper-out-icon.png";
 import hyperline from "../../assets/twelvefold/hyperline.png";
 import hyperlineBlueprint from "../../assets/industries/hyperline-blueprint.png";
+import hyperlineLeft from "../../assets/twelvefold/hyperline-left.png";
+import hyperlineLeftBlueprint from "../../assets/industries/hyperline-left-blueprint.png";
+import hyperlineRight from "../../assets/twelvefold/hyperline-right.png";
+import hyperlineRightBlueprint from "../../assets/industries/hyperline-right-blueprint.png";
 import hyperlineIcon from "../../assets/industries/hyperline-icon.png";
 import crossingIcon from "../../assets/industries/crossing-icon.png";
 import seamCut from "../../assets/twelvefold/seamCut.png";
@@ -158,6 +162,12 @@ export const SMART_TUNNEL_BLUEPRINTS = [tunnelBlueprint0, tunnelBlueprint1, tunn
 /** 144×144源图的功能区域；镜像后按原方向贴回，不反射运算符。 */
 const PAINTER_SYMBOL = [48, 62, 97, 108] as const;
 const STACKER_SYMBOL = [48, 76, 96, 113] as const;
+export const HYPERLINE_ARTWORK = [
+    { building: hyperline, blueprint: hyperlineBlueprint },
+    { building: hyperlineLeft, blueprint: hyperlineLeftBlueprint },
+    { building: hyperlineRight, blueprint: hyperlineRightBlueprint },
+] as const;
+
 /** 原版、参考模组与按端口适配的贴图分别记录来源；菜单只取独立图标。 */
 export const BORROWED: Readonly<Record<string, { building: string; blueprint?: string; icon?: string; mirroredBuilding?: string; mirroredBlueprint?: string; symbolBox?: readonly [number, number, number, number] }>> = {
     maskColor: { building: maskColor, blueprint: maskColorBlueprint, icon: maskColorIcon, symbolBox: PAINTER_SYMBOL },
@@ -205,6 +215,6 @@ export const BORROWED: Readonly<Record<string, { building: string; blueprint?: s
     rotate5: { building: rotate5, blueprint: rotate5Blueprint, icon: rotateIcon },
     rotateMinus5: { building: rotateMinus5, blueprint: rotateMinus5Blueprint, icon: rotateCCWIcon },
     rotate6: { building: rotate6, blueprint: rotate6Blueprint, icon: rotate6Icon },
-    hyperline: { building: hyperline, blueprint: hyperlineBlueprint, icon: hyperlineIcon },
+    hyperline: { ...HYPERLINE_ARTWORK[0], icon: hyperlineIcon },
     hyperIn: { building: hyperIn, blueprint: hyperInBlueprint, icon: hyperInIcon }, hyperOut: { building: hyperOut, blueprint: hyperOutBlueprint, icon: hyperOutIcon },
 };

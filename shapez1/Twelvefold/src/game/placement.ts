@@ -20,6 +20,7 @@ function flip(root: Engine, vertical: boolean): Engine {
     if (!(root.gameMode instanceof game.RegularGameMode) || root.hud.hasBlockingOverlayOpen()) return;
     const placer = root.hud.parts.buildingPlacer, entry = placementEntry(placer);
     if (!entry) return; // 空闲 V 继续传给 pasteLastBlueprint；谜题 H 也不接管。
+    if (entry.id === "hyperline") return game.STOP_PROPAGATION;
     const opposite = oppositeBuilding(entry);
     if (opposite) {
         // 左右操作的端口一致，只切换加工含义，不翻转放置朝向。
@@ -157,6 +158,12 @@ export function installPlacement(mod: Engine): void {
         const tile = root.camera.screenToWorld(position).toTileSpace(), entity = root.map.getTileContent(tile, root.currentLayer);
         const data = entity?.components.StaticMapEntity ? game.getBuildingDataFromCode(entity.components.StaticMapEntity.code) : null;
         const source = data ? catalogEntry(data.metaInstance.getId(), data.variant) : undefined;
+        if (source?.id === "hyperline") {
+            const result = original(...args);
+            // 邻接弯角以铺设时的基准朝向计算，吸管沿用同一个基准。
+            if (this.currentMetaBuilding.get() === data.metaInstance) this.currentBaseRotation = entity.components.StaticMapEntity.originalRotation;
+            return result;
+        }
         // 已放置的反向比较器等价于另一种比较；吸管保留实际运算。
         const entry = source && ["compareGreater", "compareLess"].includes(source.id) && data.rotationVariant === 1 ? oppositeBuilding(source) : source;
         if (!entry || !hasMirror(entry)) return original(...args);

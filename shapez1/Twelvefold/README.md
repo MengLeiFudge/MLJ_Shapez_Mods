@@ -18,7 +18,7 @@
 
 ![虚拟模板切割：显示器展示输入图形、模板与加工结果](https://raw.githubusercontent.com/MengLeiFudge/MLJ_Shapez_Mods/master/shapez1/Twelvefold/assets/tutorials/simulateTemplateCut.png)
 
-运输方面也有新工具：智能合并和分离会按接入的传送带改变接口，交叉传送带可让两路货物直行交会，两级智能隧道和超链接用于跨越设施。链式开采器可以转弯串联。
+运输方面也有新工具：智能合并和分离会按接入的传送带改变接口，交叉传送带可让两路货物直行交会，两级智能隧道和超链接用于跨越设施，超链接线会按相邻线路自动直通或左右转弯。链式开采器可以转弯串联。
 
 ## 里程碑与自由模式
 
