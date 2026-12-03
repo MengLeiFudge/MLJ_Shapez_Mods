@@ -42,7 +42,7 @@ shapez2/
 - Thunderstore 包供 BepInEx 使用，版本取自项目配置。`pack-thunderstore` 生成 ZIP，`publish-thunderstore` 随后上传。
 - Workshop 由 `pack-workshop` 生成游戏原生模组目录，清单声明游戏加载所需的前置。创建条目时还需登记 Steam 页面上的必需物品，订阅时 Steam 据此提示安装。
 - 创意工坊使用仓库的 `publish-workshop` 发布模组并更新双语介绍，禁止临时编写上传脚本。介绍源文件、8,000 UTF-8 字节上限和环境配置见 [发布说明](README.md#发布到-steam-创意工坊)。上传失败或结果不明确时先核对条目与 `build/shapez2-publish/workshop-*/receipt.json`，只补介绍用 `update-workshop-descriptions`。
-- Steam 创意工坊更新日志（`--notes` / Change Notes）必须先写完整英文段，再写内容一致的简体中文段。两种语言各自成段。
+- Steam 创意工坊更新日志（`--notes` / Change Notes）必须采用固定模板：首行写版本号 `vx.x.x`，空一行后用 `- ` 列表写英文改动，再空一行后用 `- ` 列表写内容一致的简体中文改动（见 [发布说明](README.md#发布到-steam-创意工坊)）。
 
 ## 禁止事项
 

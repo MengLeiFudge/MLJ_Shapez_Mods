@@ -19,7 +19,7 @@ const usage = `Shapez 2 发布工具（从仓库根目录执行）
   node shapez2/publish.mjs publish-workshop [--item <条目ID>] [--content <官方模组目录>] [--preview <预览图>] [--notes <英中双语更新日志>] [--dry-run]
   node shapez2/publish.mjs update-workshop-descriptions [--item <条目ID>] [--dry-run]
   默认用已登录的 Steam 客户端发布到 3846106096，沿用各语言标题。可用 --title-en 和 --title-zh 指定标题。
-  --notes（Change Notes）先写完整英文段，再写内容一致的简体中文段。
+  --notes（Change Notes）固定格式：首行 vx.x.x，空行后用「- 」写英文改动，再空行后用「- 」写内容一致的简体中文改动。
   SteamCMD 兼容路径加 --steamcmd。首次创建条目时另加 --item 0 和 --preview。`;
 
 function run(tool, args) {

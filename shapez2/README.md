@@ -34,15 +34,19 @@ node shapez2/publish.mjs publish-thunderstore --team MengLei
 
 在 Windows x64 上准备 Node.js 22.18.0 或更高版本和 .NET 10 SDK，并登录拥有条目的 Steam 客户端。`Shapez2ManagedDir` 指向游戏的 `Managed` 目录，打包时用 `Shapez2HarmonyXPath` 指向订阅所得的 `0Harmony.dll`。
 
-Steam 创意工坊更新日志（`--notes` / Change Notes）必须先写完整英文段，再空一行写简体中文段。两段列出相同的改动，各自使用一种语言。
+Steam 创意工坊更新日志（`--notes` / Change Notes）必须遵守以下固定格式：首行写版本号 `vx.x.x`，空一行用 `- ` 列表写英文改动，再空一行用 `- ` 列表写内容一致的简体中文改动。
 
 ```powershell
 $env:Shapez2ManagedDir = 'D:/Steam/steamapps/common/shapez 2/shapez 2_Data/Managed'
 $env:Shapez2HarmonyXPath = 'D:/Steam/steamapps/workshop/content/2162800/3720742050/0Harmony.dll'
 $notes = @'
-Fix platform blueprint previews.
+v1.0.5
 
-修复平台蓝图预览。
+- English change 1.
+- English change 2.
+
+- 中文改动 1。
+- 中文改动 2。
 '@
 node shapez2/publish.mjs publish-workshop --notes $notes
 ```
