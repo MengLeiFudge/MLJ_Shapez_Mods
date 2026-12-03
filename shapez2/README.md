@@ -34,10 +34,17 @@ node shapez2/publish.mjs publish-thunderstore --team MengLei
 
 在 Windows x64 上准备 Node.js 22.18.0 或更高版本和 .NET 10 SDK，并登录拥有条目的 Steam 客户端。`Shapez2ManagedDir` 指向游戏的 `Managed` 目录，打包时用 `Shapez2HarmonyXPath` 指向订阅所得的 `0Harmony.dll`。
 
+Steam 创意工坊更新日志（`--notes` / Change Notes）必须先写完整英文段，再空一行写简体中文段。两段列出相同的改动，各自使用一种语言。
+
 ```powershell
 $env:Shapez2ManagedDir = 'D:/Steam/steamapps/common/shapez 2/shapez 2_Data/Managed'
 $env:Shapez2HarmonyXPath = 'D:/Steam/steamapps/workshop/content/2162800/3720742050/0Harmony.dll'
-node shapez2/publish.mjs publish-workshop --notes '本次更新说明'
+$notes = @'
+Fix platform blueprint previews.
+
+修复平台蓝图预览。
+'@
+node shapez2/publish.mjs publish-workshop --notes $notes
 ```
 
 命令默认重新打包、上传到条目 `3846106096`，并把英文和简体中文介绍一起更新。`--content` 复用 `pack-workshop` 已生成的目录直接上传，`--item` 指定其他已有条目，`--preview` 顺带更换封面，`--notes` 写创意工坊更新说明。只需要内容目录时仍可单独运行 `node shapez2/publish.mjs pack-workshop`。[横版封面](workshop-preview.png)
@@ -54,11 +61,11 @@ node shapez2/publish.mjs publish-workshop --notes '本次更新说明'
 
 ### 改用 SteamCMD
 
-必须走 SteamCMD 时加 `--steamcmd`：
+使用 SteamCMD 时加 `--steamcmd`，更新日志沿用上面的双语 `$notes`。
 
 ```powershell
 $env:SHAPEZ2_STEAM_USER = 'Steam 登录名'
-node shapez2/publish.mjs publish-workshop --steamcmd --content '打包输出的content目录' --item 3846106096 --notes '本次更新说明'
+node shapez2/publish.mjs publish-workshop --steamcmd --content '打包输出的content目录' --item 3846106096 --notes $notes
 ```
 
 这条路径用 `SHAPEZ2_STEAM_USER` 指定 Steam 登录名，`SHAPEZ2_STEAMCMD` 可选地指定可执行文件完整路径，否则使用 `PATH` 中的 `steamcmd`。这条路径负责上传模组内容与更新说明。分语言介绍用 `update-workshop-descriptions` 或网页分页更新。为其他模组新建条目时用 `--item 0` 和 `--preview` 创建私密条目，并登记清单对应的必需物品。首次登录按 SteamCMD 提示验证。[SteamCMD](https://developer.valvesoftware.com/wiki/SteamCMD)
