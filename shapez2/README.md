@@ -41,6 +41,6 @@ node shapez2/publish.mjs publish-workshop --content '打包输出的content目�
 
 更新创意工坊封面时，在发布命令中加 `--preview ./shapez2/workshop-preview.png`。[横版封面](workshop-preview.png)
 
-创意工坊页面的双语介绍使用 Steam BBCode，文案保存在 [workshop-description.txt](Shapez2Performance/workshop-description.txt)。游戏内模组列表的短介绍来自 [Workshop 清单](Shapez2Performance/workshop-manifest.json)。
+创意工坊页面的英文和简体中文介绍均使用 Steam BBCode，分别保存在 [英文介绍](Shapez2Performance/workshop-description.en.txt) 和 [简体中文介绍](Shapez2Performance/workshop-description.zh-CN.txt)（每份均控制在 Steam 8,000 字符上限内，与 [README](Shapez2Performance/README.md) 保持一致的双表结构，供更新版本时手动粘贴到创意工坊网页的对应语言分页）。游戏内模组列表的短介绍来自 [Workshop 清单](Shapez2Performance/workshop-manifest.json)。
 
-Shapez 2 Performance 的 Workshop 条目 ID 为 `3846106096`。更新时保留网站侧标题、描述和可见性。为其他模组新建条目时使用 `--item 0` 和 `--preview` 创建私密条目，并登记清单对应的必需物品。上传结果不明确时先核对页面和 `build/shapez2-publish/workshop-*/item.vdf`，已有条目继续用原 ID。[Shapez 2 Performance 条目](https://steamcommunity.com/sharedfiles/filedetails/?id=3846106096)
+Shapez 2 Performance 的 Workshop 条目 ID 为 `3846106096`。`publish-workshop` 只上传模组程序集与清单，保留网站侧标题、分语言介绍和可见性。为其他模组新建条目时使用 `--item 0` 和 `--preview` 创建私密条目，并登记清单对应的必需物品。上传结果不明确时先核对页面和 `build/shapez2-publish/workshop-*/item.vdf`，已有条目继续用原 ID。[Shapez 2 Performance 条目](https://steamcommunity.com/sharedfiles/filedetails/?id=3846106096)

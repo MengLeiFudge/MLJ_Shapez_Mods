@@ -14,7 +14,7 @@
 | 世界和预测模拟 | [Optimizations/Simulation/](Optimizations/Simulation) | `MegaClusterPlan`、`MegaClusterParallel`、`ClusterTraversal`、`FluidTickAllocation`、`MergerPredictions` |
 | 大型选区、裁剪、小行星、路标 | [Optimizations/Rendering/](Optimizations/Rendering) | `BuildingSelectionArea`、`BuildingSelectionRendering`、`AsteroidMapPreview`、`AsteroidGeneration`、`AsteroidRendering`、`WaypointDrawOrder` |
 | 读档、存档和退出 | [Optimizations/SaveLoadExit/](Optimizations/SaveLoadExit) | `WorldLoadBatches`、`PredictionLayoutCopy`、`SaveSerialization`、`SaveCompression`、`SessionExitCollection` |
-| 原版 Bug 修复 | [BugFixes/](BugFixes) | `PlacementRotation`、`BeltPortPacing`、`RandomSeedRange`、`SpaceBeltTurnAnimation`、`BlueprintReplaceVersion`，以及采矿机、流体、图标、存档与退出 |
+| 原版 Bug 修复 | [BugFixes/](BugFixes) | `PlacementRotation`、`BeltPortPacing`、`RandomSeedRange`、`SpaceBeltTurnAnimation`、`BlueprintReplaceVersion`、`BlueprintToolbarIdentity`、`BlueprintNameInput`、`BlueprintLibraryRenameOrder`、`BlueprintWireConnections`、`BlueprintCurrencyFormatting`、`SpaceBeltReceiverFifo`、`FastBeltMaxStepTraversal`、`MainMenuSpacePathIndicators`、`StackerVanishLayers`、`ClearIslandContentsTooltip`、`SpacePipePlatformCountLabel`，以及采矿机、流体、图标、存档与退出 |
 | 计时和实机对照 | [Diagnostics/](Diagnostics) | `TimingProbe`、`LoadBenchmark`、`BlueprintBenchmark`、`RuntimeBenchmark` |
 | 日志和原版回退开关 | [排障与开发说明](DIAGNOSTICS.md#优化选项) | 采样操作、[Bug 修复开关](DIAGNOSTICS.md#bug-修复开关) |
 
@@ -42,6 +42,10 @@
 - 模拟和预测渲染从 `SimulationsDrawer`、`PredictionsDrawer` 分发，按实际渲染器绑定独立委托。Mono 会共享部分闭泛型方法的机器码。
 - 平台动作负责撤销记录与建筑状态恢复。建筑子动作保留放置权限检查，渲染失效和计数通知共享外层批次。
 - 独立建筑动作使用游戏分配或载荷指定的建筑 ID 生成撤销条目。状态恢复先按原序提交待建传送带，空状态仅在目标建筑也没有状态时省略反序列化。
+- `FluidConnectorIndex` 在世界图与预测图上删除端口时均须使用 `RemoveAt` 并顺序回写受平移端口的索引，禁止用尾元素交换破坏同权流体端口的整数余数分配顺序。
+- `BlueprintNameInput` 仅在命名对话框输入组件满足 `isActiveAndEnabled && Focused` 时过滤非 `global.` 玩法按键，禁用或失焦后立即放行。
+- `AnalyticsExitWait` 仅在 `GAThreading.Run` 返回且 `_endThread()` 为真时触发 `Stopped` 信号，保证到期统计任务排空后再放行退出等待；退出保存监听直接依赖原版静态串行写盘任务。
+- **改动范围与回归核查（强制流程）**：任何优化或 Bug 修复改完后，必须对照游戏反编译源码交叉核查实际作用范围，确认未误伤非目标阈值、常规 UI/悬停预览、操作快捷键或常规模拟顺序，并跑通开启与回退两组的实机对照。凡有意改变原版显示、操作、物流、存档或退出流程的改动，须在 [README](README.md#原版修改与-bug-修复) 对应表中如实声明。
 - 裁剪列表和地图区块在批量拆除后保留幸存对象的原始顺序。
 - 建筑框选通过地图增删事件失效锚点与跨块占格。事件数与字典版本对不上或编辑批量过大时重建。完整区块用建筑顺序，边界和锁层区块用首次占格命中顺序。
 - 建筑选区和纯建筑蓝图按集合版本刷新绘制索引。已确认选区复用可见模型、占地及原版箭头集合顺序，箭头仍由原版实时绘制。接口帽遮挡继续检查镜头外的占格。
@@ -55,3 +59,4 @@
 - 签名或 IL 模式变化时停止对应补丁，核对目标程序集后再调整。
 - 后台解析不直接写 Unity 剪贴板、HUD 或放置状态。游戏对象写入在主线程接续。
 - 移动时省略的建筑展开和接驳仍须在确认时执行。纯建筑蓝图保留原版放置与接驳判定。
+- 性能优化补丁不得在未经必要性评估且未于 [README](README.md#原版修改与-bug-修复) 声明的情况下，扩大影响面到低于门槛的原版路径或改变无关 UI、预览、提示与交互逻辑。
