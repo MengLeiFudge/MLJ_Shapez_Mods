@@ -311,6 +311,8 @@ internal sealed class PerformanceRuntime : IDisposable
             InstallPatch(ClearIslandContentsTooltip.Install, "平台选区清空范围提示");
         if (!args.Contains(SpacePipePlatformCountLabel.DisableArgument))
             InstallPatch(SpacePipePlatformCountLabel.Install, "星际管道所需平台数的简体中文提示");
+        if (!args.Contains(DisplayVSyncFpsLimit.DisableArgument))
+            InstallPatch(DisplayVSyncFpsLimit.Install, "垂直同步与帧率限制联动及简体中文提示");
     }
 
     private void InstallTimingProbes(Harmony harmony, string[] args, bool exitOnly)
@@ -407,6 +409,7 @@ internal sealed class PerformanceRuntime : IDisposable
             PendingSaveOnExit.Uninstall();
             WindowsAccessibilityOnExit.Uninstall();
             Application.quitting -= OnQuitting;
+            DisplayVSyncFpsLimit.Detach();
             ExitTiming.Mark("Harmony.UnpatchSelf 开始");
             _harmony.UnpatchSelf();
             ExitTiming.Mark("Harmony.UnpatchSelf 结束");

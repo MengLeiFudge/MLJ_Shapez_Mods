@@ -14,7 +14,7 @@
 | 世界和预测模拟 | [Optimizations/Simulation/](Optimizations/Simulation) | `MegaClusterPlan`、`MegaClusterParallel`、`ClusterTraversal`、`FluidTickAllocation`、`MergerPredictions` |
 | 大型选区、裁剪、小行星、路标 | [Optimizations/Rendering/](Optimizations/Rendering) | `BuildingSelectionArea`、`BuildingSelectionRendering`、`AsteroidMapPreview`、`AsteroidGeneration`、`AsteroidRendering`、`WaypointDrawOrder` |
 | 读档、存档和退出 | [Optimizations/SaveLoadExit/](Optimizations/SaveLoadExit) | `WorldLoadBatches`、`PredictionLayoutCopy`、`SaveSerialization`、`SaveCompression`、`SessionExitCollection` |
-| 原版 Bug 修复 | [BugFixes/](BugFixes) | `PlacementRotation`、`BeltPortPacing`、`RandomSeedRange`、`SpaceBeltTurnAnimation`、`BlueprintReplaceVersion`、`BlueprintToolbarIdentity`、`BlueprintNameInput`、`BlueprintLibraryRenameOrder`、`BlueprintWireConnections`、`BlueprintCurrencyFormatting`、`SpaceBeltReceiverFifo`、`FastBeltMaxStepTraversal`、`MainMenuSpacePathIndicators`、`StackerVanishLayers`、`ClearIslandContentsTooltip`、`SpacePipePlatformCountLabel`，以及采矿机、流体、图标、存档与退出 |
+| 原版 Bug 修复 | [BugFixes/](BugFixes) | `PlacementRotation`、`BeltPortPacing`、`RandomSeedRange`、`SpaceBeltTurnAnimation`、`BlueprintReplaceVersion`、`BlueprintToolbarIdentity`、`BlueprintNameInput`、`BlueprintLibraryRenameOrder`、`BlueprintWireConnections`、`BlueprintCurrencyFormatting`、`SpaceBeltReceiverFifo`、`FastBeltMaxStepTraversal`、`MainMenuSpacePathIndicators`、`StackerVanishLayers`、`ClearIslandContentsTooltip`、`SpacePipePlatformCountLabel`、`DisplayVSyncFpsLimit`，以及采矿机、流体、图标、存档与退出 |
 | 计时和实机对照 | [Diagnostics/](Diagnostics) | `TimingProbe`、`LoadBenchmark`、`BlueprintBenchmark`、`RuntimeBenchmark` |
 | 日志和原版回退开关 | [排障与开发说明](DIAGNOSTICS.md#优化选项) | 采样操作、[Bug 修复开关](DIAGNOSTICS.md#bug-修复开关) |
 

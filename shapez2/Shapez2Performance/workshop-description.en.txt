@@ -1,9 +1,9 @@
 Speeds up large factories, saves, blueprints, and map gen while keeping vanilla saves compatible. The two tables separate pure speedups from changes to visuals, controls, logic, saves, or exit.
 
-Targets Shapez 2 >= 1.2.0 (checked on 1.2.0-rc3 & 1.3.0-db4788c141). Checks signatures and IL at startup; incompatible patches roll back automatically.
+Targets Shapez 2 >= 1.2.0 (checked on 1.2.0-rc3 & 1.3.0-db4788c141). Checks signatures and IL at startup; incompatible patches auto-rollback.
 
 [h2]Install[/h2]
-Subscribe to [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3846106096]Shapez 2 Performance[/url] and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3720742050]HarmonyX[/url] (+deps), enable in-game, and restart. (Or install MengLei-Shapez2Performance + BepInEx via r2modman.)
+Subscribe to [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3846106096]Shapez 2 Performance[/url] and [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3720742050]HarmonyX[/url] (+deps), enable, and restart. (Or install MengLei-Shapez2Performance + BepInEx via r2modman.)
 
 [h2]Performance Tuning (FPS / Optimization)[/h2]
 Same PC/saves/cameras (Win11 · i7-13650HX · RTX 4060 Laptop · 96 GB · 2560×1600; factory/BP/select 1.0.0, asteroids 1.0.1, CMAM 359k).
@@ -40,20 +40,21 @@ Same PC/saves/cameras (Win11 · i7-13650HX · RTX 4060 Laptop · 96 GB · 2560×
 [tr][th]Category[/th][th]Stock Issue / Behavior[/th][th]How the Mod Solves It[/th][/tr]
 [tr][td]Library & Parse[/td][td]Startup parses all files; big pastes freeze UI; auto-copy stalls[/td][td]Lazy folders (placeholder icons/late errors), async parse (Esc cancels), background auto-copy >=10k[/td][/tr]
 [tr][td]Platform Preview[/td][td]Dragging >=128 platforms or >=10k buildings lags; naive cull hides ports[/td][td]Regular BPs keep hover I/O, links & 1-click confirm. Giant BPs use footprints when dragged, show local details ~150 ms after stop, require armed preview[/td][/tr]
-[tr][td]Toolbar & Replace[/td][td]Duplicate BPs mis-highlight; clipboard Replace loses version[/td][td]Track actual toolbar slot (incl. Tab) and preserve imported version on Replace[/td][/tr]
-[tr][td]Name & Rotation[/td][td]Typing triggers hotkeys; renames unsorted; switches lose angle[/td][td]Block non-global keys while name box active+focused; re-sort on rename; keep tool/BP/pipette angles[/td][/tr]
-[tr][td]Wires & Stations[/td][td]Pipe BPs auto-link nearby wires; unconfigured stations glitch[/td][td]Match signal connectors properly; apply stock defaults to unconfigured blueprint stations[/td][/tr]
+[tr][td]Toolbar & Replace[/td][td]Duplicate BPs mis-highlight; clipboard Replace loses version[/td][td]Track actual toolbar slot (incl. Tab); keep imported version on Replace[/td][/tr]
+[tr][td]Name & Rotation[/td][td]Typing triggers hotkeys; renames unsorted; switches lose angle[/td][td]Block non-global keys with name box active+focused; re-sort on rename; keep tool/BP/pipette angles[/td][/tr]
+[tr][td]Wires & Stations[/td][td]Pipe BPs auto-link nearby wires; unconfigured stations glitch[/td][td]Match signal connectors; apply stock defaults to unconfigured blueprint stations[/td][/tr]
 [tr][td]Selection & Map[/td][td]Selections >=512 draw offscreen; map sliders rebuild slowly[/td][td]Cull to view + static cache (edge cues differ); ~120 ms slider debounce + atlas (stock resources unchanged)[/td][/tr]
 [tr][td]Bulk Edits & Sim[/td][td]Bulk edits fire per-building updates; big clusters run serially[/td][td]Coalesce network/render updates, cap animations 301/type, defer counts, run safe branches parallel (12 Hz intact)[/td][/tr]
-[tr][td]UI, Text & Seeds[/td][td]Credits overflow >2.147B; menu keeps path icons; stacker fades bleed; unclear clear/zh pipe text; narrow seeds[/td][td]64-bit credits; clear path icons on exit; floor-cull fades; fix clear/zh pipe labels; seeds 0–999999 + fallback[/td][/tr]
-[tr][td]Shape Icons[/td][td]Icon generator leaks native command buffers[/td][td]Free command buffers after render while keeping 256×256 8× MSAA quality[/td][/tr]
-[tr][td]Belts & Stack[/td][td]Blocked space belts drop cargo; empty loops overflow stack[/td][td]Hold in-flight cargo when blocked; traverse empty fast-belt loops iteratively[/td][/tr]
+[tr][td]UI, Text & Seeds[/td][td]Credits overflow >2.147B; menu keeps path icons; stacker fades bleed; unclear clear/pipe text; narrow seeds[/td][td]64-bit credits; clear path icons on exit; floor-cull fades; fix clear/zh pipe labels; seeds 0–999999 + fallback[/td][/tr]
+[tr][td]VSync & FPS Cap[/td][td]Both can appear on; only the cap applies[/td][td]Enabling either turns the other off; startup favors VSync. Both Simplified Chinese tooltips match English.[/td][/tr]
+[tr][td]Shape Icons[/td][td]Icon generator leaks native command buffers[/td][td]Free command buffers after render; keep 256×256 8× MSAA[/td][/tr]
+[tr][td]Belts & Stack[/td][td]Blocked space belts drop cargo; empty loops overflow stack[/td][td]Hold cargo when blocked; traverse empty fast-belt loops iteratively[/td][/tr]
 [tr][td]Belt Jump Pacing[/td][td]Max-tech jumps/catchers spill (unblock/zoom: 13/14, min 245.83/241.68 ms)[/td][td]Pace handovers to belt cadence: [b]0 / 0 spills[/b], min interval [b]333.33 ms[/b][/td][/tr]
-[tr][td]Curve Arrows[/td][td]Near curve arrows outrun cargo (89.86/60.05/45.25°/s vs 45.00°/s)[/td][td]Sync curve scroll speed so all 3 lanes match cargo ([b]45.05 / 45.03 / 45.30°/s[/b])[/td][/tr]
+[tr][td]Curve Arrows[/td][td]Near curve arrows outrun cargo (89.86/60.05/45.25°/s vs 45.00°/s)[/td][td]Sync curve scroll speed; 3 lanes match cargo ([b]45.05 / 45.03 / 45.30°/s[/b])[/td][/tr]
 [tr][td]Miner Buffer[/td][td]Blocked miners drop output (base/max 16 s post-block: 15 [2,000 ms] / 30 [1,333 ms])[/td][td]Buffer <=3 shapes at stock 1/4 belt rate ([b]19 [1,499 ms] / 34 [991 ms][/b]; stock baseline off)[/td][/tr]
 [tr][td]Fluid Jumps[/td][td]Step/zoom shifts flow (far/125 zooms: 75.19/79.89 L/s); LOD hides packets; clear leaves waste[/td][td]Preserve step cadence ([b]87.26 / 87.96 L/s[/b], ~15 s), draw LOD 4 packets, flush waste on clear[/td][/tr]
-[tr][td]Saves & Compat[/td][td]Catchers load reversed (LIFO); pipe/signal buffers lost; slow save zip[/td][td]Restore FIFO order; save extras in 2 optional ZIP entries (stock-readable; stock resave drops extras); fast compression[/td][/tr]
-[tr][td]Exit & Crashes[/td][td]Quit skips active saves/analytics drain, runs slow GC, hits Unity 6000.3.19f1 crash (0xC0000005)[/td][td]Wait active saves & analytics (stock limit), skip exit GC/unpatch, unregister UIA early on affected builds[/td][/tr]
+[tr][td]Saves & Compat[/td][td]Catchers load reversed (LIFO); pipe/signal buffers lost; slow save zip[/td][td]Restore FIFO; save extras in 2 optional ZIP entries (stock-readable; stock resave drops extras); fast compression[/td][/tr]
+[tr][td]Exit & Crashes[/td][td]Quit skips active saves/analytics drain, runs slow GC, hits Unity 6000.3.19f1 crash (0xC0000005)[/td][td]Wait saves & analytics (stock limit), skip exit GC/unpatch, unregister UIA early on affected builds[/td][/tr]
 [/table]
 
 [url=https://github.com/MengLeiFudge/MLJ_Shapez_Mods/blob/master/shapez2/Shapez2Performance/README.md]GitHub README[/url] · [url=https://github.com/MengLeiFudge/MLJ_Shapez_Mods/blob/master/shapez2/Shapez2Performance/DIAGNOSTICS.md]Diagnostics & Disable Flags[/url]

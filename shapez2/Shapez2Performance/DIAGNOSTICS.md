@@ -146,6 +146,7 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | 蓝图库改名后所在目录重新排序 | `--mlj-perf-original-blueprint-rename-order` |
 | 平台选区清空内容的简体中文与英文提示 | `--mlj-perf-original-clear-island-contents-tooltip` |
 | 星际管道所需平台数的简体中文标题 | `--mlj-perf-original-space-pipe-platform-count-label` |
+| 垂直同步与帧率限制联动及两项简体中文提示 | `--mlj-perf-original-vsync-fps-limit` |
 
 平台蓝图在一次预览达到 128 个平台条目或 10,000 座建筑时切换到占地模式。更小的蓝图沿用原版的港口预览、邻接计算和单次点击确认。只有占地模式要求先有可见预览，再按下确认。太空带接收口的新读档顺序沿用相同存档格式，原版重读同一文件仍按原版倒序。
 
