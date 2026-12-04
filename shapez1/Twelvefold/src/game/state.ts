@@ -10,6 +10,10 @@ export function progress(root: Engine): Progress {
     if (!state) { state = new Progress(root.map?.seed ?? 0); states.set(root, state) }
     return state;
 }
+/** 只读查看已接管的进度；未接管的地图返回 undefined，不为读取新建状态。 */
+export function peekProgress(root: Engine): Progress | undefined {
+    return root && typeof root === "object" ? states.get(root) : undefined;
+}
 /** 沙盒通过游戏模式开放物品生成器；菜单、放置与运行统一服从该能力，不写入主线解锁记录。 */
 export function isBuildingUnlocked(root: Engine, id: string): boolean {
     return !root.gameMode.isBuildingExcluded(game.MetaItemProducerBuilding) || progress(root).isBuildingUnlocked(id);

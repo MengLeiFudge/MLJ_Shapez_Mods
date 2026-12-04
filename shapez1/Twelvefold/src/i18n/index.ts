@@ -45,6 +45,9 @@ function describeName(catalog: Catalog, entry: BuildingEntry): string {
 export function buildingName(root: Engine, entry: BuildingEntry): string {
     return entry.kind === "native" ? (game.T.buildings[entry.metaId]?.[entry.variant]?.name ?? game.T.buildings[entry.metaId]?.default?.name ?? entry.id).replace(/<[^>]*>/g, "") : describeName(catalogs[language(root)]!, entry);
 }
+export function buildingNameZh(entry: BuildingEntry): string | null {
+    return entry.kind === "native" ? null : describeName(catalogs["zh-CN"]!, entry);
+}
 function describe(catalog: Catalog, entry: BuildingEntry): string {
     if (entry.machine?.operation === "rotate") {
         const steps = entry.machine.steps!;

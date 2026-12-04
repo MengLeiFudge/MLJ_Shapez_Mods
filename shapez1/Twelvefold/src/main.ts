@@ -19,10 +19,12 @@ import { installPersistence } from "./game/state.ts";
 import { installSmartTunnel } from "./game/smart-tunnel.ts";
 import { installWireTunnels } from "./game/wire-tunnels.ts";
 import { installDiagnostics } from "./game/diagnostics.ts";
+import { installMcpAdapter } from "./game/mcp-adapter.ts";
 
 class Twelvefold extends game.Mod {
     init(): void {
         installDiagnostics(this);
+        installMcpAdapter();
         installShapes(this);
         installSignals(this);
         installMachineSystem(this);
