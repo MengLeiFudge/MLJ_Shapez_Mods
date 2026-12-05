@@ -61,3 +61,29 @@ test("电路模板机按声明的固定模板求值", () => {
     assert.equal(adapter.evaluate(spec, [input]).error.code, "missing_template");
     assert.equal(adapter.evaluate(spec, [input], { template: "Eu" + "eu".repeat(11) }).outputs[0].slot, 0);
 });
+
+test("无 root 的配方描述按目录返回槽位角色与模板标记", () => {
+    assert.deepEqual(adapter.describeRecipeMachine("seamCut"), { inputs: [{ slot: 0, role: "shape" }] });
+    assert.deepEqual(adapter.describeRecipeMachine("seamCut", "default"), { inputs: [{ slot: 0, role: "shape" }] });
+    assert.deepEqual(adapter.describeRecipeMachine("tf_machine_seepPaint", "default"), { inputs: [{ slot: 0, role: "shape" }, { slot: 1, role: "color" }] });
+    assert.deepEqual(adapter.describeRecipeMachine("templateCut"), { inputs: [{ slot: 0, role: "shape" }], template: true });
+    assert.equal(adapter.describeRecipeMachine("seamCut", "mirrored"), null);
+    assert.equal(adapter.describeRecipeMachine("tf_machine_nope"), null);
+    assert.equal(adapter.describeRecipeMachine("belt"), null);
+});
+
+test("配方描述可直接拼出 evaluate 入参，变体严格匹配", () => {
+    const paint = adapter.describeRecipeMachine("seepPaint", "default");
+    const paintSpec = adapter.describeMachine(root, makeMachine("seepPaint", 2));
+    assert.equal(paintSpec.variant, "default");
+    const inputs = [shape("eu".repeat(12)), color("red")];
+    const painted = adapter.evaluate({ buildingId: paintSpec.buildingId, variant: paintSpec.variant }, inputs);
+    assert.deepEqual(painted, adapter.evaluate({ buildingId: "seepPaint" }, inputs));
+    assert.equal(painted.error, undefined);
+    assert.deepEqual(paint.inputs.map(({ role }) => role), ["shape", "color"]);
+    assert.equal(adapter.evaluate({ buildingId: "seepPaint", variant: "mirrored" }, [shape("eu".repeat(12)), color("red")]).error.code, "spec_mismatch");
+    assert.equal(adapter.evaluate({ buildingId: "seepPaint", variant: "default" }, [shape("eu".repeat(12)), color("white")]).error.code, "invalid_color");
+    const cut = adapter.evaluate({ buildingId: "seamCut", variant: "default" }, [shape("eu".repeat(12))]);
+    assert.equal(cut.outputs[0].key, "Eu" + "eu".repeat(11));
+    assert.equal(adapter.evaluate({ buildingId: "tf_machine_unknown" }, [shape("eu".repeat(12))]).error.code, "unknown_machine");
+});

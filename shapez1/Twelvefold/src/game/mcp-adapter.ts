@@ -58,12 +58,15 @@ export interface McpAdapter {
     evaluateApiVersion: number;
     getOverview(root: Engine): Overview | null;
     describeMachine(root: Engine, entity: Engine): MachineDescriptor | null;
+    /** 不依赖游戏状态的配方描述；主会话据此补齐染料与模板后再调用 `evaluate`。 */
+    describeRecipeMachine(buildingId: string, variant?: string): RecipeDescriptor | null;
     evaluate(spec: EvaluateSpec, inputs: readonly (EvaluateItem | null)[], signals?: EvaluateSignals | null): EvaluateResult;
 }
 
 /** MCP 描述的机器配置：只读快照，速率口径与 `MachineSystem` 相同（带速 × MachineSpec.ratio）。 */
 export interface MachineDescriptor {
     buildingId: string;
+    variant: string;
     operation: Operation;
     steps?: number;
     batchesPerSecond: number;
@@ -75,12 +78,17 @@ export interface MachineDescriptor {
 export type EvaluateKind = "shape" | "color";
 export interface EvaluateItem { kind: EvaluateKind; key: string }
 export interface EvaluateSignals { template?: string }
+/** 无 root 的机器配方：每个输入槽的角色，以及是否需要 `signals.template`。 */
+export interface RecipeDescriptor {
+    inputs: { slot: number; role: EvaluateKind }[];
+    template?: boolean;
+}
 export interface EvaluateOutput { slot: number; kind: EvaluateKind; key: string; count: number }
 export interface EvaluateError { code: string; message: string; slot?: number }
 export interface EvaluateResult { outputs: EvaluateOutput[]; error?: EvaluateError }
 
-/** 与 `describeMachine` 输出的字段同形；`buildingId` 也可传目录 `id` 或 `key`。 */
-export interface EvaluateSpec { buildingId?: string; operation?: string; steps?: number }
+/** 与 `describeMachine` 输出的字段同形；`buildingId` 也可传目录 `id` 或 `key`，`variant` 严格匹配目录变体。 */
+export interface EvaluateSpec { buildingId?: string; variant?: string; operation?: string; steps?: number }
 
 const round = (value: number): number => Math.round(value * 1e6) / 1e6;
 
@@ -165,19 +173,32 @@ const parseWhole = (key: unknown): Shape | null => {
 };
 
 /** 目录里能唯一还原机器配置的条目；不猜未注册的操作组合。 */
+function pickMachine(buildingId: string, variant: string | undefined): { entry: BuildingEntry } | { error: EvaluateError } {
+    const candidates = BUILDINGS.filter(candidate => candidate.machine && (candidate.id === buildingId || candidate.metaId === buildingId || candidate.key === buildingId));
+    if (!candidates.length) return { error: { code: "unknown_machine", message: `Unknown Twelvefold machine: ${buildingId}` } };
+    const entry = variant === undefined ? candidates[0] : candidates.find(candidate => candidate.variant === variant);
+    if (!entry) return { error: { code: "spec_mismatch", message: `${buildingId} has no variant ${variant}; variants: ${candidates.map(candidate => candidate.variant).join(", ")}` } };
+    return { entry };
+}
+
+/** 模板机需要 `signals.template`，与目录信号端口同源。 */
+const needsTemplate = (operation: Operation): boolean => operation === "templateCut" || operation === "templateErase";
+
+/** 由 spec 还原机器；`variant` 只接受目录里实际存在的变体。 */
 function resolveMachine(spec: EvaluateSpec | null | undefined): { entry: BuildingEntry } | { error: EvaluateError } {
     if (!spec || typeof spec !== "object") return { error: { code: "unknown_machine", message: "Missing machine spec" } };
+    const variant = typeof spec.variant === "string" ? spec.variant : undefined;
     const id = typeof spec.buildingId === "string" ? spec.buildingId : null;
     if (id) {
-        const entry = BUILDINGS.find(candidate => candidate.machine && (candidate.id === id || candidate.metaId === id || candidate.key === id));
-        if (!entry) return { error: { code: "unknown_machine", message: `Unknown Twelvefold machine: ${id}` } };
-        const machine = entry.machine!;
+        const resolved = pickMachine(id, variant);
+        if ("error" in resolved) return resolved;
+        const { entry } = resolved, machine = entry.machine!;
         if (spec.operation !== undefined && spec.operation !== machine.operation) return { error: { code: "spec_mismatch", message: `${entry.metaId} operates ${machine.operation}, not ${spec.operation}` } };
         if (spec.steps !== undefined && spec.steps !== machine.steps) return { error: { code: "spec_mismatch", message: `${entry.metaId} uses steps ${String(machine.steps)}, not ${spec.steps}` } };
         return { entry };
     }
     if (typeof spec.operation !== "string") return { error: { code: "unknown_machine", message: "Machine spec needs buildingId or operation" } };
-    const entry = BUILDINGS.find(candidate => candidate.machine && candidate.machine.operation === spec.operation && candidate.machine.steps === spec.steps);
+    const entry = BUILDINGS.find(candidate => candidate.machine && candidate.machine.operation === spec.operation && candidate.machine.steps === spec.steps && (variant === undefined || candidate.variant === variant));
     return entry ? { entry } : { error: { code: "unknown_machine", message: `No Twelvefold machine matches operation ${spec.operation}${spec.steps === undefined ? "" : ` with steps ${spec.steps}`}` } };
 }
 
@@ -196,12 +217,25 @@ export function describeMachine(root: Engine, entity: Engine): MachineDescriptor
     if (!arity || machine.inputs.length < arity[0] || machine.outputs.length < arity[1]) return null;
     return {
         buildingId: entry.metaId,
+        variant: entry.variant,
         operation: spec.operation,
         ...(spec.steps === undefined ? {} : { steps: spec.steps }),
         batchesPerSecond: isBuildingUnlocked(root, spec.id) ? state.speed * spec.ratio : 0,
         inputs: entry.inputs.map((port, slot) => ({ slot, role: port.filter === "color" ? "color" as const : "shape" as const, count: 1 })),
         outputs: entry.outputs.map((_, slot) => ({ slot, count: 1 })),
         ...(entry.signals.length ? { signalSlots: entry.signals.map((_, slot) => ({ slot, role: "template" as const })) } : {}),
+    };
+}
+
+/** 不读游戏状态地描述机器配方；未知建筑或变体不存在时返回 null。 */
+export function describeRecipeMachine(buildingId: string, variant?: string): RecipeDescriptor | null {
+    if (typeof buildingId !== "string") return null;
+    const resolved = pickMachine(buildingId, typeof variant === "string" ? variant : undefined);
+    if ("error" in resolved) return null;
+    const { entry } = resolved;
+    return {
+        inputs: entry.inputs.map((port, slot) => ({ slot, role: port.filter === "color" ? "color" as const : "shape" as const })),
+        ...(needsTemplate(entry.machine!.operation) ? { template: true } : {}),
     };
 }
 
@@ -232,7 +266,7 @@ export function evaluate(spec: EvaluateSpec | null | undefined, inputs: readonly
         }
     }
     let template: Shape | null = null;
-    if (machine.operation === "templateCut" || machine.operation === "templateErase") {
+    if (needsTemplate(machine.operation)) {
         const key = signals?.template;
         if (typeof key !== "string") return fail("missing_template", `${entry.metaId} needs signals.template`);
         template = parseWhole(key);
@@ -264,6 +298,7 @@ export function installMcpAdapter(): void {
             }
         },
         describeMachine(root: Engine, entity: Engine): MachineDescriptor | null { return describeMachine(root, entity) },
+        describeRecipeMachine(buildingId: string, variant?: string): RecipeDescriptor | null { return describeRecipeMachine(buildingId, variant) },
         evaluate(spec: EvaluateSpec, inputs: readonly (EvaluateItem | null)[], signals?: EvaluateSignals | null): EvaluateResult { return evaluate(spec, inputs, signals) },
     };
     registry[String(metadata.id ?? MOD_ID)] = adapter;
