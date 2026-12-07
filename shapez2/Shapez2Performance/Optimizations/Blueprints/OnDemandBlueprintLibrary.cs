@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Core.Events;
+using Core.Localization;
 using Game.Core.Blueprint;
 using Game.Core.Blueprint.Importer;
 using Game.Core.Coordinates;
@@ -20,6 +21,7 @@ internal static class OnDemandBlueprintLibrary
     private static readonly ConditionalWeakTable<BlueprintLibraryFolder, Folder> Folders = new();
     private static readonly ConditionalWeakTable<IEnumerable<IBlueprintLibraryEntry>, Folder> ChildLists = new();
     private static readonly ConditionalWeakTable<GroupToolbarElement, ToolbarFolder> ToolbarFolders = new();
+    private static readonly ConditionalWeakTable<IBlueprintStarter, WeakReference<HUDBlueprintLibrary>> SelectionFeedback = new();
     private static readonly AccessTools.FieldRef<BlueprintLibraryFolder, List<IBlueprintLibraryEntry>> Children =
         AccessTools.FieldRefAccess<BlueprintLibraryFolder, List<IBlueprintLibraryEntry>>(
             PatchGuard.RequireField(typeof(BlueprintLibraryFolder), "_Children", typeof(List<IBlueprintLibraryEntry>)));
@@ -43,6 +45,9 @@ internal static class OnDemandBlueprintLibrary
         Type patch = typeof(OnDemandBlueprintLibrary);
         Type library = typeof(BlueprintLibrary);
         Type hud = typeof(HUDBlueprintLibrary);
+        PatchGuard.RequireField(hud, "BlueprintStarter", typeof(IBlueprintStarter));
+        PatchGuard.RequireField(hud, "DialogStack", typeof(IHUDDialogStack));
+        PatchGuard.RequireField(hud, "UISoundPlayer", typeof(IUISoundPlayer));
         Type runner = typeof(EntityPlacementRunner);
         Type starter = PatchGuard.RequireType("BlueprintStarter, Game.Orchestration");
         MethodInfo toolbar = PatchGuard.RequireMethod(typeof(BlueprintsToolbarBuilder), "BuildSlotsForBlueprintEntry", new[]
@@ -184,10 +189,12 @@ internal static class OnDemandBlueprintLibrary
         _log.LogInfo("[blueprint library] 快捷栏按需展开验证通过。");
     }
 
-    private static bool Initialize(IBlueprintLibrary ___BlueprintLibrary)
+    private static bool Initialize(HUDBlueprintLibrary __instance, IBlueprintLibrary ___BlueprintLibrary, IBlueprintStarter ___BlueprintStarter)
     {
         if (___BlueprintLibrary is not BlueprintLibrary library)
             return true;
+        SelectionFeedback.Remove(___BlueprintStarter);
+        SelectionFeedback.Add(___BlueprintStarter, new WeakReference<HUDBlueprintLibrary>(__instance));
 #pragma warning disable CS0618
         string path = GameEnvironmentManager.BlueprintLibraryPath;
 #pragma warning restore CS0618
@@ -308,10 +315,31 @@ internal static class OnDemandBlueprintLibrary
             BlueprintSelectionLoad.RequestPreview(file, __instance, __1, _log);
             return false;
         }
-        if (file.Load() is not { } blueprint)
+        if (file.Load(out var failure) is not { } blueprint)
+        {
+            if (failure != null)
+                ShowLoadError(__instance, failure);
             return false;
+        }
         __0 = blueprint;
         return true;
+    }
+
+    internal static void ShowLoadError(IBlueprintStarter starter, Exception error)
+    {
+        if (!SelectionFeedback.TryGetValue(starter, out var reference) || !reference.TryGetTarget(out var hud) || !hud)
+            return;
+
+        var fields = Traverse.Create(hud);
+        var dialogs = fields.Field("DialogStack").GetValue<IHUDDialogStack>();
+        var sound = fields.Field("UISoundPlayer").GetValue<IUISoundPlayer>();
+        var blueprintError = error as BlueprintException ?? new UnexpectedBlueprintException(error);
+#pragma warning disable CS0618 // 沿用原版蓝图错误对话框。
+        dialogs.Show(Globals.Resources.UIDialogSimpleInfoPrefab).Init(
+            "blueprint-details.dialog-bp-paste-error.title".T(),
+            "blueprint-details.dialog-bp-paste-error.description".T().Bind("error", blueprintError.T()));
+#pragma warning restore CS0618
+        sound.PlayError();
     }
 
     private static bool DeferToolbarFolder(BlueprintsToolbarBuilder __instance, IParentToolbarElement __0,

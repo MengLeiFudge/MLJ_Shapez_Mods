@@ -120,7 +120,12 @@ internal static class ClipboardBlueprintLoad
         _working = null;
         try
         {
-            request.Parse!.GetAwaiter().GetResult();
+            if (request.Parse!.Exception is { } parseError)
+            {
+                Exception error = parseError.GetBaseException();
+                request.Candidate = null;
+                request.Error = error as BlueprintException ?? new UnexpectedBlueprintException(error);
+            }
             if (request.Cancelled || request.Owner == null)
                 return;
             _replay = request;

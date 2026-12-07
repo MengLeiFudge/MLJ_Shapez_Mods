@@ -36,25 +36,33 @@ internal static partial class BuildingSelectionRendering
     {
         Type renderer = typeof(SmartBuildingBlueprintRenderer);
         Type selection = typeof(HUDBuildingMassSelection);
-        Type byRefEntry = typeof(SmartBuildingBlueprintRenderer.DrawData).MakeByRefType();
         _entries = AccessTools.FieldRefAccess<Selection<BuildingModel>, HashSet<BuildingModel>>(
             PatchGuard.RequireField(typeof(Selection<BuildingModel>), "_Entries", typeof(HashSet<BuildingModel>)));
         _selectionVersion = AccessTools.FieldRefAccess<HashSet<BuildingModel>, int>(
             PatchGuard.RequireField(typeof(HashSet<BuildingModel>), "_version", typeof(int)));
-        _blueprintVersion = AccessTools.FieldRefAccess<List<SmartBuildingBlueprintRenderer.DrawData>, int>(
-            PatchGuard.RequireField(typeof(List<SmartBuildingBlueprintRenderer.DrawData>), "_version", typeof(int)));
         _tutorial = AccessTools.FieldRefAccess<BuildingPlacementIndicatorDrawer, ITutorialHighlightProvider>(
             PatchGuard.RequireField(typeof(BuildingPlacementIndicatorDrawer), "TutorialHighlightProvider", typeof(ITutorialHighlightProvider)));
-        _drawPart = AccessTools.MethodDelegate<DrawPart>(PatchGuard.RequireMethod(renderer, "DrawBlueprintPart",
-            new[] { typeof(FrameDrawOptions), typeof(IMeshReference), typeof(MaterialReference), byRefEntry, typeof(GlobalTilePivot).MakeByRefType() }, typeof(void)));
-        _drawPort = AccessTools.MethodDelegate<DrawPort>(PatchGuard.RequireMethod(renderer, "DrawIO",
-            new[] { typeof(FrameDrawOptions), byRefEntry, typeof(BuildingBaseIO), typeof(MaterialReference), typeof(HashSet<GlobalTileCoordinate>), typeof(ILODMesh) }, typeof(void)));
+        PrepareBlueprintDrawing();
         var patches = typeof(BuildingSelectionRendering);
         batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(renderer, nameof(SmartBuildingBlueprintRenderer.Draw), new[] { typeof(FrameDrawOptions), typeof(IList<SmartBuildingBlueprintRenderer.DrawData>), typeof(MaterialReference) }, typeof(void)), "BlockedTilesCache", "DrawBlueprintPart", "DrawIO"), prefix: new HarmonyMethod(patches, nameof(DrawBlueprint)));
         batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(selection, "Draw_ExistingSelection", new[] { typeof(FrameDrawOptions), typeof(IReadOnlyCollection<BuildingModel>) }, typeof(void)), "OverlappingPlacementData", "BuildingPlacementIndicatorDrawer.Draw", "SmartBuildingBlueprintRenderer.Draw"), prefix: new HarmonyMethod(patches, nameof(DrawExisting)));
         batch.Patch(PatchGuard.RequireBody(PatchGuard.RequireMethod(selection, "Draw_PendingSelection", new[] { typeof(FrameDrawOptions), typeof(IReadOnlyCollection<BuildingModel>), typeof(HUDMassSelectionSelectionType) }, typeof(void)), "OverlappingPlacementData", "BuildingPlacementIndicatorDrawer.Draw", "SmartBuildingBlueprintRenderer.Draw"), prefix: new HarmonyMethod(patches, nameof(DrawPending)));
         if (Array.IndexOf(Environment.GetCommandLineArgs(), OriginalConfirmedDrawArgument) < 0)
             InstallConfirmedDraw(batch);
+    }
+
+    internal static void PrepareBlueprintDrawing()
+    {
+        if (_drawPort != null)
+            return;
+        Type renderer = typeof(SmartBuildingBlueprintRenderer);
+        Type byRefEntry = typeof(SmartBuildingBlueprintRenderer.DrawData).MakeByRefType();
+        _blueprintVersion = AccessTools.FieldRefAccess<List<SmartBuildingBlueprintRenderer.DrawData>, int>(
+            PatchGuard.RequireField(typeof(List<SmartBuildingBlueprintRenderer.DrawData>), "_version", typeof(int)));
+        _drawPart = AccessTools.MethodDelegate<DrawPart>(PatchGuard.RequireMethod(renderer, "DrawBlueprintPart",
+            new[] { typeof(FrameDrawOptions), typeof(IMeshReference), typeof(MaterialReference), byRefEntry, typeof(GlobalTilePivot).MakeByRefType() }, typeof(void)));
+        _drawPort = AccessTools.MethodDelegate<DrawPort>(PatchGuard.RequireMethod(renderer, "DrawIO",
+            new[] { typeof(FrameDrawOptions), byRefEntry, typeof(BuildingBaseIO), typeof(MaterialReference), typeof(HashSet<GlobalTileCoordinate>), typeof(ILODMesh) }, typeof(void)));
     }
 
     private static bool DrawExisting(HUDBuildingMassSelection __instance, FrameDrawOptions __0, IReadOnlyCollection<BuildingModel> __1,
@@ -150,27 +158,49 @@ internal static partial class BuildingSelectionRendering
         }
     }
 
-    private static bool DrawBlueprint(FrameDrawOptions __0, IList<SmartBuildingBlueprintRenderer.DrawData> __1, MaterialReference? __2)
+    private static bool DrawBlueprint(FrameDrawOptions __0, IList<SmartBuildingBlueprintRenderer.DrawData> __1, MaterialReference? __2) =>
+        __2 != null || __1.GetType() != typeof(List<SmartBuildingBlueprintRenderer.DrawData>) ||
+        !TryDrawIndexedBlueprint(__0, (List<SmartBuildingBlueprintRenderer.DrawData>)__1);
+
+    internal static bool TryDrawIndexedBlueprint(FrameDrawOptions options, List<SmartBuildingBlueprintRenderer.DrawData> entries)
     {
-        if (__1.GetType() != typeof(List<SmartBuildingBlueprintRenderer.DrawData>))
-            return true;
-        var entries = (List<SmartBuildingBlueprintRenderer.DrawData>)__1;
         if (entries.Count < MinimumBuildings)
         {
             Blueprints.Remove(entries);
-            return true;
+            return false;
         }
-        if (__2 != null || __0.Viewport.MainCamera == null)
-            return true;
+        if (options.Viewport.MainCamera == null)
+            return false;
         var index = Blueprints.GetValue(entries, static _ => new());
         index.Refresh(entries, _blueprintVersion(entries), static entry => (entry.Definition, entry.Transform));
         using var visible = ScopedList<SmartBuildingBlueprintRenderer.DrawData>.Get();
-        var region = new VisibleRegion(__0);
+        var region = new VisibleRegion(options);
         index.PrepareVisible(region, indicators: false);
         foreach (int order in index.Visible)
             visible.Add(index.Entries[order]);
-        DrawVisible(__0, visible, region, region.DrawPorts ? index.GetOccupiedTiles() : null);
-        return false;
+        DrawVisible(options, visible, region, region.DrawPorts ? index.GetOccupiedTiles() : null);
+        return true;
+    }
+
+    internal static void DrawMovingBlueprint(FrameDrawOptions options, List<SmartBuildingBlueprintRenderer.DrawData> entries,
+        GlobalTileCoordinate anchor)
+    {
+        var index = Blueprints.GetValue(entries, static _ => new());
+        index.Refresh(entries, _blueprintVersion(entries), static entry => (entry.Definition, entry.Transform));
+        WorldCoordinate position = anchor.ToCenter_W();
+        Vector3 offset = new(position.x, position.z, -position.y);
+        var region = new VisibleRegion(options, offset, drawPorts: false);
+        index.PrepareVisible(region, indicators: false);
+        foreach (int order in index.Visible)
+        {
+            var entry = index.Entries[order];
+            if (region.Lookup(entry.Definition).Mesh is not { } mesh)
+                continue;
+            var relative = entry.Transform.Position;
+            entry.Transform = new GlobalTileTransform(anchor + new TileVector(relative.x, relative.y, relative.z), entry.Transform.Rotation);
+            GlobalTilePivot pivot = entry.Transform.ToPivot();
+            _drawPart(options, mesh, null, in entry, in pivot);
+        }
     }
 
     private static void FindAreaOccupancy(MapModel map, HashSet<BuildingModel> selection,
@@ -223,6 +253,39 @@ internal static partial class BuildingSelectionRendering
         }
     }
 
+    internal sealed class PlatformIndicators
+    {
+        private readonly IFlatPlacementData _data;
+        private SpatialIndex<BuildingPlacement>? _index;
+
+        internal PlatformIndicators(IFlatPlacementData data) => _data = data;
+
+        internal void Collect(ICollection<BuildingPlacement> target, IMapModel map, FrameDrawOptions options)
+        {
+            if (_index == null)
+            {
+                // These indicators use the real map. New platforms have no real island to draw against.
+                var realIslands = new Dictionary<GlobalChunkCoordinate, bool>();
+                using var candidates = ScopedList<BuildingPlacement>.Get();
+                foreach (var building in _data.Buildings)
+                {
+                    var chunk = building.Descriptor.Transform.Position.ToChunkCoordinate();
+                    if (!realIslands.TryGetValue(chunk, out bool present))
+                        realIslands.Add(chunk, present = map.TryGetIsland(chunk, out _));
+                    if (present)
+                        candidates.Add(building);
+                }
+                _index = new SpatialIndex<BuildingPlacement>();
+                _index.Refresh(candidates, 0, static building => (building.Descriptor.Definition, building.Descriptor.Transform));
+            }
+            if (_index.Entries.Count == 0)
+                return;
+            _index.PrepareVisible(new VisibleRegion(options), indicators: true);
+            foreach (int position in _index.Indicators)
+                target.Add(_index.Entries[position]);
+        }
+    }
+
     private sealed class VisibleRegion
     {
         private readonly Plane[] _planes;
@@ -232,13 +295,17 @@ internal static partial class BuildingSelectionRendering
         private readonly Dictionary<IBuildingDefinition, (IMeshReference? Mesh, float Radius)> _definitions = new();
         private IBuildingDefinition? _last;
         private (IMeshReference? Mesh, float Radius) _lastEntry;
-        internal bool DrawPorts => _lod <= 3;
+        internal bool DrawPorts { get; }
         internal readonly ILODMesh? BeltInput, BeltOutput, PipeCap, WireCap;
 
-        internal VisibleRegion(FrameDrawOptions options)
+        internal VisibleRegion(FrameDrawOptions options, Vector3 offset = default, bool drawPorts = true)
         {
             _planes = GeometryUtility.CalculateFrustumPlanes(options.Viewport.MainCamera);
+            if (offset != default)
+                for (int i = 0; i < _planes.Length; i++)
+                    _planes[i].distance += Vector3.Dot(_planes[i].normal, offset);
             _lod = options.LOD.BuildingLOD;
+            DrawPorts = drawPorts && _lod <= 3;
             if (!DrawPorts)
                 return;
 #pragma warning disable CS0618

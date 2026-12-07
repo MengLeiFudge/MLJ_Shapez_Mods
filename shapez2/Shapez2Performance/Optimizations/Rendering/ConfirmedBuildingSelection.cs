@@ -88,6 +88,14 @@ internal static partial class BuildingSelectionRendering
         return true;
     }
 
+    internal static void DetachConfirmedDraw()
+    {
+        _confirmedDrawEnabled = false;
+        foreach (var pair in ConfirmedSelections)
+            pair.Value.DisposePlacements();
+        ConfirmedSelections.Clear();
+    }
+
     private static void DisposeConfirmedDraw(HUDBuildingMassSelection __instance)
     {
         if (ConfirmedSelections.TryGetValue(__instance, out var cache))
@@ -145,7 +153,7 @@ internal static partial class BuildingSelectionRendering
         _drawingIndicators is { } cache && ReferenceEquals(data, cache.Placements)
             ? cache.OrderedPlacements! : ScopedHashSet.Get<BuildingPlacement>();
 
-    private static void FillIndicatorPlacements(IPlacementData placementData, ICollection<BuildingPlacement> destination)
+    internal static void FillIndicatorPlacements(IPlacementData placementData, ICollection<BuildingPlacement> destination)
     {
         if (!ReferenceEquals(destination, _drawingIndicators?.OrderedPlacements))
             placementData.GetAllBuildings(destination);

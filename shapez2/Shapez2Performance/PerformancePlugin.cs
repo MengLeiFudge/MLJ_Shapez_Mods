@@ -180,6 +180,8 @@ internal sealed class PerformanceRuntime : IDisposable
             InstallPatch(WorldLoadBatches.InstallRestorePlacement, "存档建筑恢复");
         if (!args.Contains(PlatformFootprintPreview.DisableArgument, StringComparer.Ordinal))
             InstallPatch(PlatformFootprintPreview.Install, "平台占地预览");
+        if (!args.Contains(BuildingBlueprintPreview.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(BuildingBlueprintPreview.Install, "大型纯建筑蓝图移动预览");
         if (!args.Contains(ClipboardBlueprintLoad.DisableArgument, StringComparer.Ordinal))
             InstallPatch(ClipboardBlueprintLoad.Install, "剪贴板蓝图后台解析");
         InstallPatch(batch => BlueprintAutoCopy.Install(batch, Logger), "蓝图自动复制优化");
@@ -217,6 +219,8 @@ internal sealed class PerformanceRuntime : IDisposable
             InstallPatch(AsteroidRendering.Install, "小行星网格和渲染");
         if (!args.Contains(WaypointDrawOrder.DisableArgument, StringComparer.Ordinal))
             InstallPatch(WaypointDrawOrder.Install, "路标按距离排序复用缓冲");
+        if (!args.Contains(SavegameListRendering.DisableArgument, StringComparer.Ordinal) && PluginConfig.Load(Logger).OptimizeSavegameList)
+            InstallPatch(SavegameListRendering.Install, "存档列表视口外绘制裁剪");
         if (!args.Contains(BuildingSelectionRendering.DisableArgument, StringComparer.Ordinal))
             InstallPatch(BuildingSelectionRendering.Install, "大型建筑选区与蓝图绘制");
         if (!args.Contains(BuildingSelectionArea.DisableArgument, StringComparer.Ordinal))
@@ -254,13 +258,8 @@ internal sealed class PerformanceRuntime : IDisposable
     {
         if (!args.Contains(PendingSaveOnExit.DisableArgument, StringComparer.Ordinal))
             InstallPatch(PendingSaveOnExit.Install, "退出时等待已提交的保存");
-        if (!args.Contains(WindowsAccessibilityOnExit.OriginalArgument, StringComparer.Ordinal))
-        {
-            if (WindowsAccessibilityOnExit.IsApplicable)
-                InstallPatch(WindowsAccessibilityOnExit.Install, "Windows 辅助功能退出修复");
-            else
-                Logger.LogInfo($"[exit] Windows 辅助功能退出修复适用于对应的 Unity 构建，当前为 {Application.unityVersion}。");
-        }
+        if (WindowsAccessibilityOnExit.IsApplicable && !args.Contains(WindowsAccessibilityOnExit.OriginalArgument, StringComparer.Ordinal))
+            InstallPatch(WindowsAccessibilityOnExit.Install, "Windows 辅助功能退出修复");
         if (!args.Contains(TrainBlueprintConfiguration.DisableArgument, StringComparer.Ordinal))
             InstallPatch(TrainBlueprintConfiguration.Install, "蓝图车站默认配置修复");
         if (!args.Contains(FastBeltCargo.DisableArgument, StringComparer.Ordinal))
@@ -313,6 +312,8 @@ internal sealed class PerformanceRuntime : IDisposable
             InstallPatch(SpacePipePlatformCountLabel.Install, "星际管道所需平台数的简体中文提示");
         if (!args.Contains(DisplayVSyncFpsLimit.DisableArgument))
             InstallPatch(DisplayVSyncFpsLimit.Install, "垂直同步与帧率限制联动及简体中文提示");
+        if (!args.Contains(DisplayInputLatency.DisableArgument))
+            InstallPatch(DisplayInputLatency.Install, "启动时关闭降低输入延迟");
     }
 
     private void InstallTimingProbes(Harmony harmony, string[] args, bool exitOnly)
@@ -410,9 +411,18 @@ internal sealed class PerformanceRuntime : IDisposable
             WindowsAccessibilityOnExit.Uninstall();
             Application.quitting -= OnQuitting;
             DisplayVSyncFpsLimit.Detach();
+            SavegameListRendering.Detach();
+            BuildingSelectionRendering.DetachConfirmedDraw();
+            BuildingBlueprintPreview.Detach();
+            var activeMapPreviews = AsteroidMapPreview.Detach();
             ExitTiming.Mark("Harmony.UnpatchSelf 开始");
             _harmony.UnpatchSelf();
             ExitTiming.Mark("Harmony.UnpatchSelf 结束");
+            if (!_quitting)
+            {
+                foreach (var preview in activeMapPreviews)
+                    preview.Rebuild();
+            }
             _benchmark?.Dispose();
         }
         finally

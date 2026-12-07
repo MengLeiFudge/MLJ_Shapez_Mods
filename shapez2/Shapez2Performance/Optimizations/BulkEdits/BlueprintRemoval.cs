@@ -118,19 +118,24 @@ internal static class BlueprintRemoval
         if (__0.Definition is not BuildingDefinition definition)
             return true;
         TileVector[] tiles = definition.ConnectorData.Tiles;
-        ____OnBuildingRemoved.InvokeSafe(__0, ___Logger);
+        if (tiles.Length > 32)
+            return true;
+
+        Span<GlobalTileCoordinate> keys = stackalloc GlobalTileCoordinate[tiles.Length];
         GlobalTileTransform transform = __0.Transform;
-        foreach (TileVector tile in tiles)
+        for (int i = 0; i < tiles.Length; i++)
         {
-            GlobalTileCoordinate key = tile.ToGlobal(in transform);
-            if (!___BuildingsByPosition.Remove(key, out var occupant))
+            GlobalTileCoordinate key = tiles[i].ToGlobal(in transform);
+            if (!___BuildingsByPosition.TryGetValue(key, out var occupant))
                 throw new InvalidOperationException($"找不到要拆除的建筑占用格 {key}。");
             if (__0 != occupant)
-            {
-                ___BuildingsByPosition.Add(key, occupant);
                 throw new InvalidOperationException($"要拆除的建筑与占用格 {key} 的记录不一致。");
-            }
+            keys[i] = key;
         }
+
+        ____OnBuildingRemoved.InvokeSafe(__0, ___Logger);
+        foreach (GlobalTileCoordinate key in keys)
+            ___BuildingsByPosition.Remove(key);
         return false;
     }
 

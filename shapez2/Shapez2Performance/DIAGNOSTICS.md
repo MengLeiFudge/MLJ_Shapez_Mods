@@ -27,8 +27,12 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | --- | --- |
 | `--mlj-perf-original-exit-gc` | 保留会话清理末尾的强制回收，`DisposeSessionGc` 记录耗时 |
 | `--mlj-perf-original-exit-unpatch` | 退出进程时仍逐个移除 Harmony 补丁 |
-| `--mlj-perf-original-exit-uia` | 恢复 Unity 自己的 Windows 辅助功能清理，受影响的 Unity 构建可能在退出时崩溃 |
-| `--mlj-perf-original-exit-analytics` | 保留 GameAnalytics 主线程固定等待 1.5 秒的行为 |
+| `--mlj-perf-original-exit-uia` | 恢复 Unity 的原版 Windows UI Automation 清理流程 |
+| `--mlj-perf-original-exit-analytics` | 恢复 GameAnalytics 固定等待 1.5 秒、原版统计请求和终结器行为 |
+
+Windows x64 上，模组会按实际清理指令和窗口状态识别 Unity 的 UI Automation 退出路径。识别逻辑已通过 `6000.3.19f1` 和 `6000.3.28f1` 的二进制校验，并在 `6000.3.28f1` 上通过真机退出测试。`[exit] 已提前注销` 表示补丁已执行。`清理结构未通过校验` 表示该构建仍由 Unity 清理。若退出时崩溃，请附 `Player.log` 中 `[exit]` 附近的日志及含 `UiaDisconnectAllProviders` 的堆栈。
+
+GameAnalytics 在退出时有 1 秒完成发送。到期后模组取消未响应的请求，给统计线程留下最多约 0.5 秒收尾，并避免 Mono 终结阶段再次发起统计请求。发送失败的事件按 SDK 原有规则留在本地队列。加上 `--mlj-perf-exit-timing` 可查看取消与收尾结果。
 
 安装后若找不到预期的测点，记录启动时输出的游戏版本、程序集 MVID，以及 `跳过` 或 `接入失败` 的消息。原版渲染初始化的耗时在 `Player.log` 的 `Init_7_Rendering`。
 
@@ -75,14 +79,16 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | 大簇从节点逐个读取更新对象 | `--mlj-perf-original-mega-node-loop` |
 | 大簇保留原先的串行主干与一次并行更新 | `--mlj-perf-original-mega-main-stages` |
 | 大范围框选的命中计算与区块缓存 | `--mlj-perf-original-building-selection-area` |
-| 大型建筑选区与纯建筑蓝图的分桶绘制 | `--mlj-perf-original-building-selection-draw` |
+| 大型建筑选区与完整建筑蓝图预览的分桶绘制 | `--mlj-perf-original-building-selection-draw` |
 | 局部建拆后整张重建框选缓存 | `--mlj-perf-original-building-selection-invalidation` |
 | 已确认选区每帧重新整理模型与方向提示占地 | `--mlj-perf-original-confirmed-selection-draw` |
 | 蓝图库、剪贴板导入、平台预览 | `--mlj-perf-original-blueprint-library`、`--mlj-perf-original-clipboard-paste`、`--mlj-perf-original-platform-preview` |
+| 单份大型纯建筑蓝图移动时即时重算完整预览 | `--mlj-perf-original-building-preview`。默认从 10,000 座建筑起，移动中绘制建筑模型。停稳约 180 ms 或确认放置时，恢复完整规则、接口与预测处理。 |
 | 创建地图时的小行星预览和滑块更新 | `--mlj-perf-original-asteroid-preview` |
 | 开图时的流体小行星装饰数据构建 | `--mlj-perf-original-asteroid-generation` |
 | 进图后的形状小行星网格生成及小行星绘制 | `--mlj-perf-original-asteroid-rendering` |
 | 路标面板按距离排序 | `--mlj-perf-original-waypoint-sort` |
+| 主菜单存档列表视口外卡片绘制 | `--mlj-perf-original-savegame-list` |
 | 存档 ZIP 压缩、解压和缓冲 | `--mlj-perf-original-save-compression`、`--mlj-perf-original-save-archive-buffers` |
 | 保存状态数据块的长度回填 | `--mlj-perf-original-save-blob-writing` |
 | 平台建筑合批、拆除及渲染缓存 | `--mlj-perf-original-platform-batches`、`--mlj-perf-original-blueprint-removal`、`--mlj-perf-original-platform-render-cache` |
@@ -93,6 +99,8 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | 信号线路更新、放置、拆除、选中相连建筑 | `--mlj-perf-original-signal-building-changes`、`--mlj-perf-original-signal-network-placement`、`--mlj-perf-original-signal-network-removal`、`--mlj-perf-original-signal-network-tiles` |
 
 `--mlj-perf-original-mega-cluster-plan` 保留并行更新，切回此前的模拟类型白名单和分块上限。
+
+存档列表绘制优化默认开启，达到 32 张卡片时生效。BepInEx 与创意工坊共用游戏数据目录下的 `Shapez2Performance.json`。如需长期关闭此项，在与 `savegames` 同级的目录创建该文件，写入 `{"optimizeSavegameList": false}`，再重启游戏。启动参数也可单次关闭此项。
 
 <details>
 <summary>细分对照开关</summary>
@@ -147,8 +155,13 @@ dotnet build shapez2/Shapez2Performance/Shapez2Performance.csproj -c Release
 | 平台选区清空内容的简体中文与英文提示 | `--mlj-perf-original-clear-island-contents-tooltip` |
 | 星际管道所需平台数的简体中文标题 | `--mlj-perf-original-space-pipe-platform-count-label` |
 | 垂直同步与帧率限制联动及两项简体中文提示 | `--mlj-perf-original-vsync-fps-limit` |
+| 启动时关闭「降低输入延迟」并保存设置 | `--mlj-perf-original-input-latency` |
 
-平台蓝图在一次预览达到 128 个平台条目或 10,000 座建筑时切换到占地模式。更小的蓝图沿用原版的港口预览、邻接计算和单次点击确认。只有占地模式要求先有可见预览，再按下确认。太空带接收口的新读档顺序沿用相同存档格式，原版重读同一文件仍按原版倒序。
+默认每次启动会关闭「降低输入延迟」并保存，关闭时原版渲染队列深度为 2。设置页仍可在当次游玩中手动启用。回退开关只停止启动时自动关闭。若设置已保存为关闭，请先在设置页启用并应用，再用回退参数重启对照。
+
+达到 128 个平台或 10,000 座建筑时，平台蓝图移动期间使用占地预览。少于这两个门槛的蓝图保留原版港口、邻接预览和确认。从 10,000 到 100,000 座建筑（含上限），或平台数单独达到门槛且建筑数在上限内时，蓝图位姿稳定约 200 ms 后计算完整预览。镜头变化只影响绘制范围。超过上限时保留占地，确认时再运行完整校验。达到简化门槛的蓝图仍需在预览出现后按下确认。
+
+太空带接收口的新读档顺序沿用相同存档格式，原版重读同一文件仍按原版倒序。
 
 两种附加缓冲分别保存在 `.spz2` 的 `shapez2-performance-bugfix/space-fluid-port-buffers-v1.bin` 和 `shapez2-performance-bugfix/controlled-signal-inputs-v1.bin`。原版可正常打开同一份存档，原版重存时会省略这两个可选条目。
 

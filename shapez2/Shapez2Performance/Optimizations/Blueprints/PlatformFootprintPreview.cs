@@ -22,12 +22,13 @@ internal static class PlatformFootprintPreview
 {
     internal const string DisableArgument = "--mlj-perf-original-platform-preview";
     internal const int SimplifyAtPlatformCount = 128;
-    private const int MinimumBuildings = 10000;
+    internal const int MinimumBuildings = 10000;
     internal static bool Enabled { get; private set; }
     [ThreadStatic] private static bool _footprintsOnly;
     [ThreadStatic] private static EntityPlacementRunner? _confirmedRunner;
     private static readonly ConditionalWeakTable<PlacementAllowability[], PlatformBlueprintData> CachedBlueprints = new();
     private static readonly ConditionalWeakTable<BlueprintPlacementInput<GlobalChunkCoordinate>, PreviewClick> PreviewClicks = new();
+    private static readonly ConditionalWeakTable<IReadOnlyList<IslandPreviewRenderData>, object> FootprintDraws = new();
     private static readonly AccessTools.FieldRef<ModularEntityPlacer<FlatPlacementData>, List<IPlacementProcessor>> Processors =
         AccessTools.FieldRefAccess<ModularEntityPlacer<FlatPlacementData>, List<IPlacementProcessor>>(
             PatchGuard.RequireField(typeof(ModularEntityPlacer<FlatPlacementData>), "_PlacementProcessors",
@@ -112,7 +113,7 @@ internal static class PlatformFootprintPreview
         batch.Patch(preview, prefix: new HarmonyMethod(patch, nameof(SkipPreviewDecorations)));
 
         PlatformDetailPreview.Install(batch);
-        Enabled = true;
+        batch.OnCommit(() => Enabled = true, () => Enabled = false);
     }
 
     private static void MarkScheduledPlacement(EntityPlacementRunner __instance, IPlayerAction? __result,
@@ -151,13 +152,13 @@ internal static class PlatformFootprintPreview
     {
         bool hasPlatformInput = __1.TryAs<BlueprintPlacementInput<GlobalChunkCoordinate>>(out var input);
         bool simplified = IsLargePreview(__0, __1);
-        if (simplified && __0 is IFlatPlacementData { Islands.Count: > 0, Buildings.Count: 0 } data &&
-            GetCachedBlueprint(__0) is { } blueprint)
-            PlatformDetailPreview.SetPlacement(__instance, data, input, blueprint, CountCopies(input, blueprint.Dimensions));
-        else
-            PlatformDetailPreview.ClearPlacement(__instance);
+        bool expanded = simplified && PlatformDetailPreview.IsExpanded(input);
         bool placed = _confirmedRunner != null && hasPlatformInput && input.Confirmed;
-        if (!placed && !simplified)
+        foreach (IPlacementDrawer drawer in ___PlacementDrawers)
+            if (drawer is PlacementBuildingsDrawer buildings)
+                PlatformDetailPreview.SetExpanded(buildings, expanded);
+        PlatformDetailPreview.SetIndicators(__0, expanded);
+        if (!placed && (!simplified || expanded))
             return true;
         using var empty = new FlatPlacementData(___Logger);
         foreach (IPlacementDrawer drawer in ___PlacementDrawers)
@@ -179,7 +180,12 @@ internal static class PlatformFootprintPreview
 
     private static bool ColorPlatformWarnings(IPlacementData __0, PlacementInputHolder __1, List<IslandPreviewRenderData> ___DrawData)
     {
-        if (!IsLargePreview(__0, __1) || !__0.CanAfford ||
+        bool footprints = UsesFootprints(__0, __1);
+        if (footprints)
+            FootprintDraws.GetValue(___DrawData, static _ => new object());
+        else
+            FootprintDraws.Remove(___DrawData);
+        if (!footprints || !__0.CanAfford ||
             GetCachedBlueprint(__0) is not { PlatformsWithBlockedBuildings: { } blocked } blueprint)
             return true;
         var input = __1.As<BlueprintPlacementInput<GlobalChunkCoordinate>>();
@@ -201,7 +207,7 @@ internal static class PlatformFootprintPreview
 
     private static void SkipPreviewDecorations(IReadOnlyList<IslandPreviewRenderData> __2, ref bool __3, ref bool __4, ref bool __5)
     {
-        if (__2.Count >= SimplifyAtPlatformCount && __3 && __4 && __5)
+        if (__2.Count >= SimplifyAtPlatformCount && __3 && __4 && __5 && FootprintDraws.TryGetValue(__2, out _))
             __3 = __4 = __5 = false;
     }
 
@@ -214,10 +220,13 @@ internal static class PlatformFootprintPreview
     private static void Begin(IPlacementData __0, PlacementInputHolder __1, out bool __state)
     {
         __state = _footprintsOnly;
-        _footprintsOnly = IsLargePreview(__0, __1);
+        _footprintsOnly = UsesFootprints(__0, __1);
     }
 
     private static void End(bool __state) => _footprintsOnly = __state;
+
+    private static bool UsesFootprints(IPlacementData data, PlacementInputHolder input) =>
+        IsLargePreview(data, input) && !PlatformDetailPreview.IsExpanded(input.As<BlueprintPlacementInput<GlobalChunkCoordinate>>());
 
     private static IEnumerable<CodeInstruction> DelayBuildings(IEnumerable<CodeInstruction> instructions)
     {
@@ -237,7 +246,7 @@ internal static class PlatformFootprintPreview
     private static bool UseCachedCost(IPlacementData __0, PlacementInputHolder __1, DifficultyGameParameters ___GameDifficulty,
         BlueprintCurrencyManager ___BlueprintCurrencyManager)
     {
-        if (!IsLargePreview(__0, __1) || GetCachedBlueprint(__0) is not { } blueprint)
+        if (!UsesFootprints(__0, __1) || GetCachedBlueprint(__0) is not { } blueprint)
             return true;
 
         int copies = CountCopies(__1.As<BlueprintPlacementInput<GlobalChunkCoordinate>>(), blueprint.Dimensions);
@@ -247,7 +256,7 @@ internal static class PlatformFootprintPreview
         return false;
     }
 
-    private static int CountCopies(BlueprintPlacementInput<GlobalChunkCoordinate> input, ChunkDimensions dimensions)
+    internal static int CountCopies(BlueprintPlacementInput<GlobalChunkCoordinate> input, ChunkDimensions dimensions)
     {
         ChunkVector span = input.EndPosition - input.StartPosition;
         bool turn = input.Rotation == GridRotation.RotateCW || input.Rotation == GridRotation.RotateCCW;
@@ -271,13 +280,11 @@ internal static class PlatformFootprintPreview
         var byDefinitionAndHeight = blueprint.BuildingCount >= MinimumBuildings
             ? new Dictionary<(IBuildingDefinition, int), PlacementAllowability>() : null;
         var values = new PlacementAllowability[blueprint.BuildingCount];
-        var buildingOffsets = new int[blueprint.Entries.Length];
         bool[]? blocked = null;
         int buildingIndex = 0;
         int allowedBuildings = 0;
         for (int islandIndex = 0; islandIndex < blueprint.Entries.Length; islandIndex++)
         {
-            buildingOffsets[islandIndex] = buildingIndex;
             if (blueprint.Entries[islandIndex].BuildingBlueprint is not { } buildings)
                 continue;
             foreach (BuildingBlueprint.Entry building in buildings.Entries)
@@ -295,17 +302,18 @@ internal static class PlatformFootprintPreview
                     (blocked ??= new bool[blueprint.Entries.Length])[islandIndex] = true;
             }
         }
-        CachedBlueprints.Add(values, new PlatformBlueprintData(blueprint, allowedBuildings, blocked, values, buildingOffsets));
+        CachedBlueprints.Add(values, new PlatformBlueprintData(blueprint, allowedBuildings, blocked));
         __result = new CachedBuildingBlueprintData<PlacementAllowability>(values);
         return false;
     }
 
     private static void ConfigurePlatformPlacer(IAnnotatedBlueprint __0, IEntityPlacer __result, IInteractionMode ___InteractionMode)
     {
-        if (__0 is not AnnotatedIslandBlueprint || __result is not ModularEntityPlacer<FlatPlacementData> placer)
+        if (__0 is not AnnotatedIslandBlueprint blueprint || __result is not ModularEntityPlacer<FlatPlacementData> placer)
             return;
         var research = PlatformPreviewResearch.Attach(___InteractionMode, placer);
         placer.InsertTracker(new ObservePreviewClick(research), 0);
+        placer.AddTrackerAtEnd(new PlatformDetailPreview(blueprint.IslandBlueprint));
         if (placer.PlacementProcessors.FirstOrDefault(processor => processor is IReplacementRulesProcessor) is { } replacement)
             placer.ReplaceProcessor<IReplacementRulesProcessor>(new ReplacementOnConfirm(replacement));
 
@@ -370,17 +378,12 @@ internal static class PlatformFootprintPreview
         internal ChunkDimensions Dimensions => Blueprint.Dimensions;
         internal readonly int BuildingCount;
         internal readonly bool[]? PlatformsWithBlockedBuildings;
-        internal readonly PlacementAllowability[] BuildingAllowability;
-        internal readonly int[] BuildingOffsets;
 
-        internal PlatformBlueprintData(IslandBlueprint blueprint, int buildingCount, bool[]? platformsWithBlockedBuildings,
-            PlacementAllowability[] buildingAllowability, int[] buildingOffsets)
+        internal PlatformBlueprintData(IslandBlueprint blueprint, int buildingCount, bool[]? platformsWithBlockedBuildings)
         {
             Blueprint = blueprint;
             BuildingCount = buildingCount;
             PlatformsWithBlockedBuildings = platformsWithBlockedBuildings;
-            BuildingAllowability = buildingAllowability;
-            BuildingOffsets = buildingOffsets;
         }
     }
 
@@ -396,7 +399,7 @@ internal static class PlatformFootprintPreview
         }
 
         private static bool Delay(IPlacementData data, PlacementInputHolder input) =>
-            IsLargePreview(data, input) && !input.As<BlueprintPlacementInput<GlobalChunkCoordinate>>().UseForce;
+            UsesFootprints(data, input) && !input.As<BlueprintPlacementInput<GlobalChunkCoordinate>>().UseForce;
 
         public void Process(IPlacementData data, PlacementInputHolder input, IMapModel realMap,
             IReadOnlyMapLayoutModel virtualMap, IPlacementErrors errors)
@@ -428,7 +431,7 @@ internal static class PlatformFootprintPreview
         public void Process(IPlacementData placementData, PlacementInputHolder placementInput, IMapModel realMap,
             IReadOnlyMapLayoutModel virtualMap, IPlacementErrors placementErrors)
         {
-            if (!IsLargePreview(placementData, placementInput) || placementInput.As<BlueprintPlacementInput<GlobalChunkCoordinate>>().UseForce)
+            if (!UsesFootprints(placementData, placementInput) || placementInput.As<BlueprintPlacementInput<GlobalChunkCoordinate>>().UseForce)
                 _replacement.Process(placementData, placementInput, realMap, virtualMap, placementErrors);
         }
     }

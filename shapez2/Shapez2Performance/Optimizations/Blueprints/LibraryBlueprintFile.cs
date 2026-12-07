@@ -145,8 +145,11 @@ internal sealed class LibraryBlueprintFile : IAnnotatedBlueprint, IBlueprint
         return blueprint;
     }
 
-    internal IAnnotatedBlueprint? Load()
+    internal IAnnotatedBlueprint? Load() => Load(out _);
+
+    internal IAnnotatedBlueprint? Load(out Exception? failure)
     {
+        failure = null;
         if (Entry.Blueprint is not LibraryBlueprintFile)
             return Entry.Blueprint;
 
@@ -161,6 +164,7 @@ internal sealed class LibraryBlueprintFile : IAnnotatedBlueprint, IBlueprint
         }
         catch (Exception e)
         {
+            failure = e;
             _log.LogWarning($"[blueprint library] 无法打开蓝图。{Entry.Title}。{e.GetBaseException().Message}");
             return null;
         }

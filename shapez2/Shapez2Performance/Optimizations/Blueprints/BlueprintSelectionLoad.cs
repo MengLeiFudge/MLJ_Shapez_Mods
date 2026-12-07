@@ -42,7 +42,7 @@ internal static class BlueprintSelectionLoad
         }
         catch (Exception e)
         {
-            request.Log.LogWarning($"[blueprint library] 无法加载蓝图。{request.File.Entry.Title}。{e.GetBaseException().Message}");
+            Fail(request, e);
         }
     }
 
@@ -65,12 +65,19 @@ internal static class BlueprintSelectionLoad
         }
         catch (Exception e)
         {
-            request?.Log.LogWarning($"[blueprint library] 无法加载蓝图。{request.File.Entry.Title}。{e.GetBaseException().Message}");
+            if (request != null)
+                Fail(request, e);
         }
         finally
         {
             StartQueued();
         }
+    }
+
+    private static void Fail(Request request, Exception error)
+    {
+        request.Log.LogWarning($"[blueprint library] 无法加载蓝图。{request.File.Entry.Title}。{error.GetBaseException().Message}");
+        OnDemandBlueprintLibrary.ShowLoadError(request.Starter, error);
     }
 
     private sealed class Request

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
@@ -64,6 +65,32 @@ internal static class AsteroidMapPreview
         batch.Patch(queueRebuild, prefix: Hook(nameof(QueueRebuild)));
     }
 
+    internal static List<HUDModeConfigMapPreview> Detach()
+    {
+        var active = new List<HUDModeConfigMapPreview>();
+        foreach (var pair in Previews.ToArray())
+        {
+            var view = pair.Key;
+            if (view)
+            {
+                if (view.isActiveAndEnabled)
+                    active.Add(view);
+                view.Clear();
+            }
+            else
+            {
+                ReleasePreview(pair.Key);
+            }
+        }
+
+        foreach (var pair in Images)
+            pair.Value.Dispose();
+        Images.Clear();
+        Atlases.Clear();
+        Samples.Clear();
+        return active;
+    }
+
     private static bool QueueRebuild(HUDModeConfigMapPreview __instance, HUDModeConfigShapeGenerationPreviewDependencies? ____Dependencies)
     {
         var preview = Previews.GetOrCreateValue(__instance);
@@ -84,8 +111,9 @@ internal static class AsteroidMapPreview
             return true;
         if (Time.unscaledTime < due)
             return false;
-        if (____Dependencies != null)
-            Atlases.Remove(____Dependencies);
+        if (preview.Dependencies != null)
+            Atlases.Remove(preview.Dependencies);
+        preview.Dependencies = null;
         preview.Rebuilding = true;
         try
         {
@@ -96,8 +124,9 @@ internal static class AsteroidMapPreview
                 preview.Atlas = new Atlas();
             }
             preview.Atlas.SetAppearance(____Parameters, ___GeneralSettings);
-            if (____Dependencies != null)
-                Atlases.Add(____Dependencies, preview.Atlas);
+            preview.Dependencies = ____Dependencies;
+            if (preview.Dependencies != null)
+                Atlases.Add(preview.Dependencies, preview.Atlas);
             preview.Due = null;
         }
         finally
@@ -111,6 +140,8 @@ internal static class AsteroidMapPreview
     {
         if (Previews.TryGetValue(__instance, out var preview) && !preview.Rebuilding)
         {
+            if (preview.Dependencies != null)
+                Atlases.Remove(preview.Dependencies);
             preview.Atlas.Dispose();
             Previews.Remove(__instance);
         }
@@ -144,13 +175,14 @@ internal static class AsteroidMapPreview
         HUDModeConfigShapeGenerationPreviewDependencies ____Dependencies, SuperChunkCoordinate ____Coordinate,
         GeneralGameSettings ____GeneralSettings)
     {
-        ReleaseChunk(__instance, ___UIPreviewImage);
+        ReleaseChunk(__instance);
         if (!Atlases.TryGetValue(____Dependencies, out var atlas) ||
             !Atlas.IsSupported)
             return true;
 
         Array.Fill(Pixels, new Color32(0, 5, 0, 1));
-        var images = Images.GetOrCreateValue(__instance);
+        var images = new ChunkImages(___UIPreviewImage);
+        Images.Add(__instance, images);
         var origin = ____Coordinate.ToOrigin_GC();
         var colors = ____Dependencies.ColorScheme.GetVisualizationScheme(____GeneralSettings.ColorVisualizationScheme);
         bool any = false;
@@ -194,14 +226,13 @@ internal static class AsteroidMapPreview
     private static void TrackStockTexture(HUDModeConfigMapPreviewChunk __instance, RawImage ___UIPreviewImage)
     {
         if (!Images.TryGetValue(__instance, out _) && ___UIPreviewImage.texture is Texture2D map)
-            Images.GetOrCreateValue(__instance).Map = map;
+            Images.Add(__instance, new ChunkImages(___UIPreviewImage) { Map = map });
     }
 
-    private static void ReleaseChunk(HUDModeConfigMapPreviewChunk __instance, RawImage ___UIPreviewImage)
+    private static void ReleaseChunk(HUDModeConfigMapPreviewChunk __instance)
     {
         if (!Images.TryGetValue(__instance, out var images))
             return;
-        ___UIPreviewImage.texture = null;
         images.Dispose();
         Images.Remove(__instance);
     }
@@ -232,12 +263,16 @@ internal static class AsteroidMapPreview
         internal float? Due;
         internal bool Rebuilding;
         internal Atlas Atlas = new();
+        internal HUDModeConfigShapeGenerationPreviewDependencies? Dependencies;
     }
 
     private sealed class ChunkImages : IDisposable
     {
         private readonly Dictionary<RenderTexture, AsteroidPreviewIcons> _icons = new();
+        private readonly RawImage _previewImage;
         internal Texture2D? Map;
+
+        internal ChunkImages(RawImage previewImage) => _previewImage = previewImage;
 
         internal void AddIcon(Transform parent, RenderTexture page, Rect uv, Vector2 position)
         {
@@ -260,12 +295,18 @@ internal static class AsteroidMapPreview
 
         public void Dispose()
         {
+            if (_previewImage && ReferenceEquals(_previewImage.texture, Map))
+                _previewImage.texture = null;
             Object.Destroy(Map);
+            Map = null;
             foreach (var icons in _icons.Values)
             {
+                if (!icons)
+                    continue;
                 icons.gameObject.SetActive(false);
                 Object.Destroy(icons.gameObject);
             }
+            _icons.Clear();
         }
     }
 
@@ -354,6 +395,10 @@ internal static class AsteroidMapPreview
             Object.Destroy(_iconTarget);
             foreach (var page in _pages)
                 Object.Destroy(page);
+            _commands = null;
+            _iconTarget = null;
+            _pages.Clear();
+            _icons.Clear();
         }
     }
 }

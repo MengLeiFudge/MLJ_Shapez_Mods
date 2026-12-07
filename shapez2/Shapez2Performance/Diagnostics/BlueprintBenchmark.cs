@@ -156,8 +156,8 @@ internal sealed class BlueprintBenchmark
                 {
                     if (_checkDetails)
                     {
-                        if (_cursor.DetailSample!.DrawnBuildings != _expectedMovingDetails)
-                            throw new InvalidOperationException($"改变落点时绘制了 {_cursor.DetailSample.DrawnBuildings} 座建筑，预期 {_expectedMovingDetails} 座。");
+                        if (PreviewBuildingCount() != _expectedMovingDetails)
+                            throw new InvalidOperationException($"改变落点时展开了 {PreviewBuildingCount()} 座建筑，预期 {_expectedMovingDetails} 座。");
                         Enter(Phase.PreviewDetails);
                         break;
                     }
@@ -173,16 +173,16 @@ internal sealed class BlueprintBenchmark
             case Phase.Preview when _frames >= SettleFrames:
                 throw new InvalidOperationException("游戏未完成蓝图预览。");
             case Phase.PreviewDetails when _timer.ElapsedMilliseconds >= 650:
-                int drawn = _cursor.DetailSample!.DrawnBuildings;
-                if (drawn != _expectedDetails)
-                    throw new InvalidOperationException($"停稳后绘制了 {drawn} 座建筑，预期 {_expectedDetails} 座。");
-                _log.LogInfo($"[blueprint benchmark] 停稳后绘制了 {drawn} 座建筑。");
+                int expanded = PreviewBuildingCount();
+                if (expanded != _expectedDetails)
+                    throw new InvalidOperationException($"停稳后展开了 {expanded} 座建筑，预期 {_expectedDetails} 座。");
+                _log.LogInfo($"[blueprint benchmark] 停稳后展开了 {expanded} 座建筑。");
                 TimingProbe.ReportTick("停稳细节预览");
                 _cursor.RefreshPreview = true;
                 Enter(Phase.PreviewRefreshed);
                 break;
             case Phase.PreviewRefreshed:
-                if (_cursor.DetailSample!.DrawnBuildings != _expectedDetails)
+                if (PreviewBuildingCount() != _expectedDetails)
                     throw new InvalidOperationException("落点未变时，预览刷新导致建筑细节消失。");
                 if (_frames < 4)
                     break;
@@ -192,10 +192,10 @@ internal sealed class BlueprintBenchmark
                 Enter(Phase.PreviewResumed);
                 break;
             case Phase.PreviewResumed:
-                if (_cursor.DetailSample!.DrawnBuildings != _expectedMovingDetails)
-                    throw new InvalidOperationException($"重新移动时绘制了 {_cursor.DetailSample.DrawnBuildings} 座建筑，预期 {_expectedMovingDetails} 座。");
+                if (PreviewBuildingCount() != _expectedMovingDetails)
+                    throw new InvalidOperationException($"重新移动时展开了 {PreviewBuildingCount()} 座建筑，预期 {_expectedMovingDetails} 座。");
                 TimingProbe.ReportTick("再次移动预览");
-                _log.LogInfo($"[blueprint benchmark] 再次移动时绘制了 {_expectedMovingDetails} 座建筑。");
+                _log.LogInfo($"[blueprint benchmark] 再次移动时展开了 {_expectedMovingDetails} 座建筑。");
                 Enter(Phase.PreviewDone);
                 break;
             case Phase.PreviewDone:
@@ -424,14 +424,15 @@ internal sealed class BlueprintBenchmark
 
     internal void Stop()
     {
-        if (_cursor.DetailSample != null)
-            PlatformDetailPreview.BenchmarkSample = null;
         _starter?.StopBlueprintPlacement();
         _starter = null;
     }
 
     private Phase StartPreviewPhase() => (_clipboardPreview || _asyncPreview) && !_runner.TryGetCurrentPlacer(out _)
         ? Phase.WaitingForPreview : Phase.Preview;
+
+    private int PreviewBuildingCount() =>
+        _runner.TryGetCurrentPlacer(out _, out IPlacementData data) ? data.BuildingsCount : 0;
 
     private void StartPreview(GameSessionOrchestrator session)
     {
@@ -556,32 +557,14 @@ internal sealed class BlueprintBenchmark
         if (_previewOnly)
         {
             IslandBlueprint blueprint = islands.IslandBlueprint;
-            bool compact = PlatformDetailPreview.IsCompact(blueprint);
-            IslandBlueprint.Entry populated = blueprint.Entries.First(entry => entry.BuildingBlueprint != null);
-            int targetBuildings = populated.BuildingBlueprint!.BuildingCount;
-            if (_checkDetails && !compact)
-            {
-                foreach (IslandBlueprint.Entry entry in blueprint.Entries)
-                {
-                    int count = entry.BuildingBlueprint?.BuildingCount ?? 0;
-                    if (count <= 0 || count > 1000 || (targetBuildings <= 1000 && count <= targetBuildings))
-                        continue;
-                    populated = entry;
-                    targetBuildings = count;
-                }
-            }
-            ChunkVector focus = populated.Chunk_L;
-            if (_checkDetails)
-            {
-                var transform = new GlobalChunkTransform(ScriptedCursor.Anchor + focus, populated.Rotation);
-                focus = populated.Definition.Layout.GetChunkPositions()[0].ToGlobal(in transform) - ScriptedCursor.Anchor;
-                _expectedDetails = compact ? blueprint.BuildingCount : targetBuildings <= 1000 ? targetBuildings : 0;
-                _expectedMovingDetails = compact ? _expectedDetails : 0;
-                _cursor.DetailOffset = focus;
-                _cursor.DetailSample = new PlatformDetailPreview.PreviewSample();
-                PlatformDetailPreview.BenchmarkSample = _cursor.DetailSample;
-            }
-            var position = (ScriptedCursor.Anchor + focus).ToCenter_W();
+            var populated = blueprint.Entries.First(entry => entry.BuildingBlueprint != null);
+            var transform = new GlobalChunkTransform(ScriptedCursor.Anchor + populated.Chunk_L, populated.Rotation);
+            ChunkVector focus = populated.Definition.Layout.GetChunkPositions()[0].ToGlobal(in transform) - ScriptedCursor.Anchor;
+            bool simplified = PlatformFootprintPreview.Enabled && (blueprint.BuildingCount >= PlatformFootprintPreview.MinimumBuildings ||
+                blueprint.Entries.Length >= PlatformFootprintPreview.SimplifyAtPlatformCount);
+            _expectedDetails = simplified && blueprint.BuildingCount > PlatformDetailPreview.MaximumExpandedBuildings ? 0 : blueprint.BuildingCount;
+            _expectedMovingDetails = simplified ? 0 : _expectedDetails;
+            UnityEngine.Vector3 position = (ScriptedCursor.Anchor + focus).ToCenter_W();
             var view = viewport.Serialize();
             view.PositionX = position.x;
             view.PositionY = position.z;
@@ -600,7 +583,11 @@ internal sealed class BlueprintBenchmark
         }
         modular.RemoveTracker<MousePlacementTracker<GlobalChunkCoordinate>>();
         modular.RemoveTracker<CompletePlacementTracker>();
-        modular.AddTrackerAtEnd(_cursor);
+        int detailTracker = modular.TrackerIndex<PlatformDetailPreview>();
+        if (detailTracker >= 0)
+            modular.InsertTracker(_cursor, detailTracker);
+        else
+            modular.AddTrackerAtEnd(_cursor);
     }
 
     private void CheckPlatformWarning(IslandBlueprint sample)
@@ -709,8 +696,6 @@ internal sealed class BlueprintBenchmark
         internal GlobalChunkCoordinate? ConflictAnchor { get; set; }
         internal bool AtConflictAnchor { get; private set; }
         internal bool ConfirmRequested { get; set; }
-        internal ChunkVector DetailOffset { get; set; }
-        internal PlatformDetailPreview.PreviewSample? DetailSample { get; set; }
         internal bool RefreshPreview { get; set; }
         internal bool ResumeMoving { get; set; }
         private bool _confirmed;
@@ -723,8 +708,6 @@ internal sealed class BlueprintBenchmark
             int position = ResumeMoving ? PreviewPositions : Math.Min(Math.Max(frame, 0) / FramesPerPosition, PreviewPositions - 1);
             AtConflictAnchor = frame < 0;
             var anchor = AtConflictAnchor ? ConflictAnchor!.Value : Anchor + new ChunkVector(position, 0, 0);
-            if (DetailSample != null)
-                DetailSample.Cursor = anchor + DetailOffset;
             bool confirm = ConfirmRequested && !_confirmed;
             inputUpdated = RefreshPreview || !input.StartedPlacement || !input.StartPosition.Equals(anchor) || !input.EndPosition.Equals(anchor) || confirm;
             if (!AtConflictAnchor)
