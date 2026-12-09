@@ -26,6 +26,7 @@ internal static class MegaClusterParallel
     private static Func<SimulationCluster, bool> _validOrder = null!;
     private static Action<SimulationCluster, Ticks> _setDelta = null!;
     private static Func<SimulationCluster, int, string> _debug = null!;
+    private static MethodInfo _update = null!;
     private static PerformanceLog _log = null!;
     private static bool _installed;
     private static int _parallelDispatch;
@@ -58,6 +59,7 @@ internal static class MegaClusterParallel
         _setDelta = AccessTools.MethodDelegate<Action<SimulationCluster, Ticks>>(setDelta);
         _debug = AccessTools.MethodDelegate<Func<SimulationCluster, int, string>>(debug);
         _log = log;
+        _update = update;
         _useOriginalPlan = useOriginalPlan;
         _cacheUpdates = cacheUpdates;
         _splitMain = splitMain;
@@ -110,6 +112,9 @@ internal static class MegaClusterParallel
             return true;
         List<SimulationNode> order = _order(__instance);
         if (order.Count < MegaClusterPlan.MinimumNodes)
+            return true;
+
+        if (PerformanceRuntime.HasExternalPatches(_update))
             return true;
 
         var cached = Plans.GetValue(__instance, static _ => new CachedPlan());

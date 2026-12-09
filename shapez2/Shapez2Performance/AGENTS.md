@@ -10,11 +10,11 @@
 | 加载和卸载 | [PerformanceEntrypoints.cs](PerformanceEntrypoints.cs) | BepInEx 和游戏 `IMod` 生命周期 |
 | 游戏程序集和构建 | [Shapez2Performance.csproj](Shapez2Performance.csproj)、[Workshop 构建](../README.md#发布到-steam-创意工坊) | 两套构建分别引用各渠道的 HarmonyX |
 | 蓝图库、解析、预览 | [Optimizations/Blueprints/](Optimizations/Blueprints) | `OnDemandBlueprintLibrary`、`BlueprintEntryJson`、`PlatformFootprintPreview`、`BuildingBlueprintPreview` |
-| 批量放置、拆除和撤销 | [Optimizations/BulkEdits/](Optimizations/BulkEdits) | `PlatformActionOverhead`、`BuildingRemovalTargets`、`PlatformBuildingBatches`，以及传送带、信号、管网和渲染索引 |
-| 世界和预测模拟 | [Optimizations/Simulation/](Optimizations/Simulation) | `MegaClusterPlan`、`MegaClusterParallel`、`ClusterTraversal`、`FluidTickAllocation`、`MergerPredictions`、`TrainExchangeOptimization` |
-| 大型选区、裁剪、小行星、路标、存档列表绘制 | [Optimizations/Rendering/](Optimizations/Rendering) | `BuildingSelectionArea`、`BuildingSelectionRendering`、`MapCullCache`、`CargoExchangerDrawIndex`、`IslandNotchDrawRange`、`IslandShadowDrawCache`、`IslandFrameDrawCache`、`AsteroidMapPreview`、`AsteroidGeneration`、`AsteroidRendering`、`WaypointDrawOrder`、`SavegameListRendering` |
-| 读档、存档和退出 | [Optimizations/SaveLoadExit/](Optimizations/SaveLoadExit) | `WorldLoadBatches`、`MapDrawerInitialization`、`PredictionsDrawerInitialization`、`ChunkHashSetPoolCapacity`、`PredictionLayoutCopy`、`SaveMapBundles`、`SaveSerialization`、`SaveArchiveBuffers`、`SaveCompression`、`SaveArchiveWorkers`、`SessionExitCollection`、`AnalyticsExitWait` |
-| 原版 Bug 修复 | [BugFixes/](BugFixes) | `PlacementRotation`、`BeltPortPacing`、`RandomSeedRange`、`SpaceBeltTurnAnimation`、`BlueprintReplaceVersion`、`BlueprintToolbarIdentity`、`BlueprintNameInput`、`BlueprintLibraryRenameOrder`、`BlueprintWireConnections`、`BlueprintCurrencyFormatting`、`SpaceBeltReceiverFifo`、`FastBeltMaxStepTraversal`、`MainMenuSpacePathIndicators`、`StackerVanishLayers`、`ClearIslandContentsTooltip`、`SpacePipePlatformCountLabel`、`DisplayVSyncFpsLimit`、`DisplayInputLatency`，以及采矿机、流体、图标、存档与退出 |
+| 批量放置、拆除和撤销 | [Optimizations/BulkEdits/](Optimizations/BulkEdits) | `PlatformActionOverhead`、`BuildingRemovalTargets`、`PlatformBuildingBatches`、`TrainIslandEditIndex`，以及传送带、信号、管网和渲染索引 |
+| 世界和预测模拟 | [Optimizations/Simulation/](Optimizations/Simulation) | `MegaClusterPlan`、`MegaClusterParallel`、`ClusterTraversal`、`SimulationGraphFastDispatch`、`ShapeOperationCacheLock`、`LazyPredictionBatches`、`FluidTickAllocation`、`MergerPredictions`、`TrainExchangeOptimization` |
+| 大型选区、裁剪、小行星、路标、存档列表绘制 | [Optimizations/Rendering/](Optimizations/Rendering) | `BuildingSelectionArea`、`BuildingSelectionRendering`、`MapCullCache`、`SuperChunkDrawCache`、`InstancedMeshRendering`、`StaticBuildingDrawBatching`、`ConveyorDrawOptimization`、`SpacePathDrawOptimization`、`BuildingAnimationDrawOptimization`、`TrainWagonIndex`、`CargoExchangerDrawIndex`、`IslandNotchDrawRange`、`IslandShadowDrawCache`、`IslandFrameDrawCache`、`AsteroidMapPreview`、`AsteroidGeneration`、`AsteroidRendering`、`WaypointDrawOrder`、`SavegameListRendering` |
+| 读档、存档和退出 | [Optimizations/SaveLoadExit/](Optimizations/SaveLoadExit) | `WorldLoadBatches`、`MapDrawerInitialization`、`PredictionsDrawerInitialization`、`ChunkHashSetPoolCapacity`、`PredictionLayoutCopy`、`SaveMapBundles`、`SaveSerialization`、`SaveArchiveBuffers`、`SaveCompression`、`SaveDecompression`、`SaveArchiveWorkers`、`SessionExitCollection`、`AnalyticsExitWait` |
+| 原版 Bug 修复 | [BugFixes/](BugFixes) | `SimulationClusterIntegrate`、`PlacementRotation`、`BeltPortPacing`、`RandomSeedRange`、`SpaceBeltTurnAnimation`、`BlueprintReplaceVersion`、`BlueprintToolbarIdentity`、`BlueprintNameInput`、`BlueprintLibraryRenameOrder`、`BlueprintWireConnections`、`BlueprintCurrencyFormatting`、`SpaceBeltReceiverFifo`、`FastBeltMaxStepTraversal`、`MainMenuSpacePathIndicators`、`StackerVanishLayers`、`ClearIslandContentsTooltip`、`SpacePipePlatformCountLabel`、`DisplayVSyncFpsLimit`、`DisplayInputLatency`，以及采矿机、流体、图标、存档与退出 |
 | 计时和实机对照 | [Diagnostics/](Diagnostics) | `TimingProbe`、`LoadBenchmark`、`BlueprintBenchmark`、`RuntimeBenchmark` |
 | 日志和原版回退开关 | [排障与开发说明](DIAGNOSTICS.md#优化选项) | 采样操作、[Bug 修复开关](DIAGNOSTICS.md#bug-修复开关) |
 
@@ -48,7 +48,7 @@
 - `BlueprintNameInput` 仅在命名对话框输入组件满足 `isActiveAndEnabled && Focused` 时过滤非 `global.` 玩法按键，禁用或失焦后立即放行。
 - `AnalyticsExitWait` 在原版 1.5 秒退出等待内取消超时的统计请求，并阻止 `GAState` 终结器在 Mono 清理时再次发送统计事件。`Stopped` 只能在 `GAThreading.Run` 返回且已请求停止时置位。退出保存继续依赖原版静态串行写盘任务。
 - `WindowsAccessibilityLayout` 从已加载的 Windows x64 PE 校验 UI Automation 导入与注册、注销指令，解析窗口和注册字段地址。未知结构沿用原版，勿按版本固定 Unity 偏移或直接调用私有函数。`WindowsAccessibilityOnExit` 仅在有效窗口的所有者线程处理 `Application.quitting`，热卸载解除订阅。
-- **改动范围与回归核查（强制流程）**：任何优化或 Bug 修复改完后，必须对照游戏反编译源码交叉核查实际作用范围，确认未误伤非目标阈值、常规 UI/悬停预览、操作快捷键或常规模拟顺序，并跑通开启与回退两组的实机对照。凡有意改变原版显示、操作、物流、存档或退出流程的改动，须在 [README](README.md#功能调整与-bug-修复) 中如实声明。
+- **改动范围与回归核查（强制流程）**：任何优化或 Bug 修复改完后，必须对照游戏反编译源码交叉核查实际作用范围，确认未误伤非目标阈值、常规 UI/悬停预览、操作快捷键或常规模拟顺序，并跑通开启与回退两组的实机对照。凡有意改变原版显示、操作、物流、存档或退出流程的改动，须在 [README](README.md#体验变化与-bug-修复) 中如实声明。
 - **Bug 判定与结论核实（强制流程）**：下结论前必须层层排查、彻底查清。从反编译源码发现局部边界条件时，必须把下游完整结果（吞吐、状态、玩家可见表现）推演到底并核对真实游戏常数，未在目标版本纯原版下实机复现前，只能标注为“源码推测、未经实测证实”。引用历史实测日志作证前必须核对日志头部游戏版本号，一旦游戏更新涉及相关模拟类，旧版本复现结论自动作废，须在目标版本纯原版重测；对外给出复现步骤前须先排除正常物理延迟并确认纯原版可稳定复现。
 - 裁剪列表和地图区块在批量拆除后保留幸存对象的原始顺序。
 - 存档列表只暂停视口外固定高度卡片的 Graphic，保留原版布局和遮罩。在禁用任何组件前记录整行的原始状态，恢复时先启用原本启用的组件，再还原原本禁用的组件，防止 TMP 父级切换状态时连带启用子网格。增删、菜单停用和卸载时恢复组件状态。用隔离数据目录的存档副本验证导入和删除。
@@ -58,6 +58,12 @@
 - 批量拆除的空闲端口按原顺序回填。在模拟图读端口索引前刷新，节点被拆除时撤销待登记项。
 - 性能优化须保持原版电路时序。调度变更应逐信号 tick 对照原版，核对信号读取、输出和缓冲状态；拆建优化还须保留幸存电路的断开、重接与撤销行为。
 - 大簇可将相互独立的主干分支放到额外阶段。跨簇缓冲端、全局节点和先于它们运行的主干信号前驱留在原阶段。阶段之间仅允许单向信号，全部已启动任务汇合后才提交簇时钟。
+- `SimulationGraphFastDispatch` 与 `ShapeOperationCacheLock` 在多线程模拟热路径上禁止使用 Mono 全局锁的 `ConditionalWeakTable`，分别改用按图存储的扁平数组/无锁原子批量领取与单槽快指针 + 双代 `ConcurrentDictionary`；Mono 下引用类型闭泛型补丁（如 `SpacePathDrawOptimization`、`ShapeOperationCacheLock`）须按共享机器码规范签名去重并在入口按运行时类型分发。
+- 图形操作单槽缓存一次发布操作实例与缓存。17 个及以上流体端口包含同权重时使用 Mono 排序。外部补丁接入 `SimulationCluster.Update` 或内置策略的 `EvaluateUpdateNeed` 时，保留对应原版调用和图级批量领取。
+- 读档只读元数据与整档读取均取最后一个同名 ZIP 条目。建筑状态的直接读取沿用外层和内层检查点及旧数据块跳读。建筑索引预扩容仅用于空地图，并按元数据数量和布局记录最少字节数核对范围。
+- 预测初始化按建筑锚点区块揭示，先登记建筑再揭示，同一时刻只保留当前区块的已揭示锚点。普通空传送带仍刷新下游反压，路径编辑、状态清空、交接和独立车槽反序列化均使空态缓存失效。列车前瞻只前移虚拟副本中的车厢。
+- 信号渲染缓存随接点集合版本刷新，信号材质仍按当前输出选择。岛屿地面的自定义空洞网格只在失效后重建。列车生产平台缓存随生产者和车厢工厂的增删刷新。异常实例矩阵沿用通用求逆。
+- 异步保存通过原写盘任务确认成功，由主线程通知失败或清理旧备份。恢复列车被拒绝后，反序列化器释放仍由自己持有的车厢数组。
 - 对照采样使用存档副本，保持游戏版本、模组、样本与相机条件一致。入口与各场景步骤见 [对照采样](DIAGNOSTICS.md#对照采样)。
 - **真机测试环境与存档隔离（强制流程）**：性能复现与验收测试必须使用用户真实游玩状态——**画质开到最高、垂直同步开启**（直接沿用用户真实的 `Local/Graphics.json` 与 `Local/Display.json`，且窗口必须真实渲染，不得用 `windowsHide: true` 等隐藏窗口或降画质/关垂直同步跑出与真机体感脱节的失真数据；游戏在前后台帧率一致，不强制独占前台，但必须复现到用户实际看到的帧率后再做归因与优化）。后续常规测试仅在**隔离数据目录**中使用**少数几个固定测试存档**，严禁向用户真实 `savegames` 目录新增或写入任何测试存档。
 - **验收后同步本地工坊 DLL（强制流程）**：每次完成一轮改动并通过双目标编译与真机验收后，在确认 `shapez 2.exe` 已退出且不干扰运行的前提下，必须将最新编译通过的 Workshop Release `Shapez2Performance.Workshop.dll` 覆盖同步到本机 Steam 创意工坊已订阅目录（`D:\Steam\steamapps\workshop\content\2162800\3846106096\Shapez2Performance.Workshop.dll`）并核对 SHA-256 一致，确保用户随时启动游戏亲自验证到的就是最新已验收版本。
@@ -67,6 +73,6 @@
 - 签名或 IL 模式变化时停止对应补丁，核对目标程序集后再调整。
 - 后台解析不直接写 Unity 剪贴板、HUD 或放置状态。游戏对象写入在主线程接续。
 - 移动时省略的建筑展开和接驳仍须在确认时执行。纯建筑蓝图保留原版放置与接驳判定。
-- 性能优化补丁不得在未经必要性评估且未于 [README](README.md#功能调整与-bug-修复) 声明的情况下，扩大影响面到低于门槛的原版路径或改变无关 UI、预览、提示与交互逻辑。
+- 性能优化补丁不得在未经必要性评估且未于 [README](README.md#体验变化与-bug-修复) 声明的情况下，扩大影响面到低于门槛的原版路径或改变无关 UI、预览、提示与交互逻辑。
 - 禁止把未经完整推演和实机验证的局部源码分支当成已复现 Bug，禁止跨游戏版本套用旧测试日志证明新版本仍存在问题，禁止未经纯原版复现核实就对外输出“必现复现步骤”。
 - 禁止使用隐藏窗口、偷偷关闭垂直同步或降低画质后的失真跑分冒充真机验收结果，禁止在测试过程中向用户真实 `savegames` 目录新增测试存档。

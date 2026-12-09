@@ -220,7 +220,7 @@ internal static class WorldLoadBatches
 
     private static IEnumerable<BuildingInstance> GetPredictionBuildings(IReadOnlyMapLayout layout)
     {
-        if (_prediction is not { } batch || !ReferenceEquals(batch.Layout, layout))
+        if (_prediction is not { } batch || !ReferenceEquals(batch.Layout, layout) || PredictionBuildingReveal.UsesChunkReveal(layout))
             return layout.Buildings;
 
         // BuildingCount also enumerates Distinct on this layout. Retain the first enumeration until the grouping pass.

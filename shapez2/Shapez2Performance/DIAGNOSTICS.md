@@ -72,6 +72,7 @@ GameAnalytics 在退出时有 1 秒完成发送。到期后模组取消未响应
 | 恢复原版的部分 | 游戏启动参数 |
 | --- | --- |
 | 读档与预测批次、模拟图排序 | `--mlj-perf-original-load-batches`、`--mlj-perf-original-graph` |
+| 建筑状态数据块的委托读取、预测布局逐座隐藏建筑、读档时逐步扩大建筑索引 | `--mlj-perf-original-building-state-read`、`--mlj-perf-original-prediction-building-reveal`、`--mlj-perf-original-world-building-capacity` |
 | 大型地图初始渲染注册、预测绘制注册与区块集合池容量裁剪 | `--mlj-perf-original-map-drawer-initialization`、`--mlj-perf-original-predictions-drawer-registration`、`--mlj-perf-original-chunk-hashset-pool` |
 | 模拟簇排序时的临时集合归还与单节点快路径 | `--mlj-perf-original-graph-scratch-disposal`、`--mlj-perf-original-graph-single-node` |
 | 模拟簇使用原版哈希集合遍历 | `--mlj-perf-original-graph-traversal` |
@@ -90,7 +91,7 @@ GameAnalytics 在退出时有 1 秒完成发送。到期后模组取消未响应
 | 进图后的形状小行星网格生成及小行星绘制 | `--mlj-perf-original-asteroid-rendering` |
 | 路标面板按距离排序 | `--mlj-perf-original-waypoint-sort` |
 | 主菜单存档列表视口外卡片绘制 | `--mlj-perf-original-savegame-list` |
-| 存档 ZIP 压缩、解压和缓冲 | `--mlj-perf-original-save-compression`、`--mlj-perf-original-parallel-save-compression`、`--mlj-perf-original-save-archive-buffers`（`--mlj-perf-save-archive-all-cores` / `--mlj-perf-save-archive-p-cores` 切换归档线程核策略） |
+| 存档 ZIP 压缩、解压和缓冲 | `--mlj-perf-original-save-compression`、`--mlj-perf-original-parallel-save-compression`、`--mlj-perf-original-save-decompression`、`--mlj-perf-original-save-archive-buffers`（`--mlj-perf-save-archive-all-cores` / `--mlj-perf-save-archive-p-cores` 切换归档线程核策略） |
 | 保存状态数据块的长度回填与地图分包快写 | `--mlj-perf-original-save-blob-writing` |
 | 平台建筑合批、拆除及渲染缓存 | `--mlj-perf-original-platform-batches`、`--mlj-perf-original-blueprint-removal`、`--mlj-perf-original-platform-render-cache` |
 | 平台放置和拆除的撤销数据、整拆时的选区 | `--mlj-perf-original-platform-action-overhead` |
@@ -109,15 +110,19 @@ GameAnalytics 在退出时有 1 秒完成发送。到期后模组取消未响应
 | 恢复原版的部分 | 游戏启动参数 |
 | --- | --- |
 | 蓝图编码与解码、建筑定义占地检查 | `--mlj-perf-original-blueprint-codec`、`--mlj-perf-original-blueprint-building-checks` |
-| 平台裁剪、区块建筑索引与静止镜头裁剪复用 | `--mlj-perf-original-island-culling-index`、`--mlj-perf-original-island-building-list`、`--mlj-perf-original-map-cull-cache` |
-| 列车装卸站绘制索引与停站装卸优化 | `--mlj-perf-original-cargo-exchanger-draw-index`、`--mlj-perf-original-train-exchange` |
+| 平台裁剪、区块建筑索引、静止镜头裁剪复用与超区块资源缓存 | `--mlj-perf-original-island-culling-index`、`--mlj-perf-original-island-building-list`、`--mlj-perf-original-map-cull-cache`、`--mlj-perf-original-super-chunk-draw-cache` |
+| 实例化网格属性块、近景静态建筑分组、传送带/太空路径/动画绘制 | `--mlj-perf-original-instanced-mesh-rendering`、`--mlj-perf-original-static-building-batching`、`--mlj-perf-original-conveyor-draw`、`--mlj-perf-original-space-path-draw`、`--mlj-perf-original-building-animation-draw` |
+| 列车装卸站绘制索引、列车车厢索引、平台编辑列车区块索引与停站装卸优化 | `--mlj-perf-original-cargo-exchanger-draw-index`、`--mlj-perf-original-train-wagon-index`、`--mlj-perf-original-train-island-edit-index`、`--mlj-perf-original-train-exchange` |
 | 平台卡口、阴影与边框绘制优化 | `--mlj-perf-original-island-notch-draw-range`、`--mlj-perf-original-island-shadow-draw-cache`、`--mlj-perf-original-island-frame-draw-cache` |
 | 放置检查、动画、撤销数据与计数通知 | `--mlj-perf-original-building-edit-overhead`、`--mlj-perf-original-building-count-notifications` |
 | 建筑事件和编辑时的建筑模型查找 | `--mlj-perf-original-map-building-models` |
 | 信号和管网端口、管网与传送带占地 | `--mlj-perf-original-signal-connector-index`、`--mlj-perf-original-fluid-connector-index`、`--mlj-perf-original-network-occupancy` |
-| 管网合批与单端口模拟 | `--mlj-perf-original-fluid-networks`、`--mlj-perf-original-fluid-tick-allocation` |
-| 模拟分簇、模拟更新的簇快照 | `--mlj-perf-original-platform-cluster-split`、`--mlj-perf-original-cluster-update-snapshots` |
+| 管网合批、多端口管网排序分配、图形操作无锁缓存与预测延迟合批 | `--mlj-perf-original-fluid-networks`、`--mlj-perf-original-fluid-tick-allocation`、`--mlj-perf-original-shape-op-cache`、`--mlj-perf-original-lazy-prediction-batches` |
+| 模拟分簇、模拟更新的簇快照与无锁批量分发 | `--mlj-perf-original-platform-cluster-split`、`--mlj-perf-original-cluster-update-snapshots`、`--mlj-perf-original-graph-fast-dispatch` |
 | 信号网络更新末尾的空循环、完整视锥检测 | `--mlj-perf-original-signal-tick-loop`、`--mlj-perf-original-frustum-bounds` |
+| 信号导线与桥、岛屿地面、列车生产平台和实例化矩阵绘制 | `--mlj-perf-original-signal-network-draw`、`--mlj-perf-original-island-playingfield-draw`、`--mlj-perf-original-train-producer-draw`、`--mlj-perf-original-instanced-mesh-transforms` |
+| 普通传送带空带扫描、列车前瞻逐格移动虚拟车厢 | `--mlj-perf-original-empty-belt-path-update`、`--mlj-perf-original-train-lookahead-advance` |
+| 建筑冲突图标同步计算整岛 | `--mlj-perf-original-building-conflict-frame-budget` |
 | 合流器的物品流动预测 | `--mlj-perf-original-merger-predictions` |
 | 模拟节点断开时的空闲端口登记 | `--mlj-perf-original-free-connector-registration` |
 | 信号和管网的建筑通知筛选 | `--mlj-perf-original-network-building-observers` |
@@ -159,6 +164,12 @@ GameAnalytics 在退出时有 1 秒完成发送。到期后模组取消未响应
 | 星际管道所需平台数的简体中文标题 | `--mlj-perf-original-space-pipe-platform-count-label` |
 | 垂直同步与帧率限制联动及两项简体中文提示 | `--mlj-perf-original-vsync-fps-limit` |
 | 启动时关闭「降低输入延迟」并保存设置 | `--mlj-perf-original-input-latency` |
+| 模拟簇增量插入读取邻居拓扑索引 | `--mlj-perf-original-cluster-integrate` |
+| 模组菜单的异步图标与占位动画 | `--mlj-perf-original-mod-menu-entry-icon` |
+| 异步保存失败提示及旧备份清理时机 | `--mlj-perf-original-async-autosave-completion` |
+| 图形物品网格回收时借用列表的处理 | `--mlj-perf-original-shape-item-gc` |
+| 拆除平台时的卡口连接清理 | `--mlj-perf-original-notch-connection-removal` |
+| 恢复被拒绝的列车时的车厢数组处理 | `--mlj-perf-original-rejected-train-restore` |
 
 默认每次启动会关闭「降低输入延迟」并保存，关闭时原版渲染队列深度为 2。设置页仍可在当次游玩中手动启用。回退开关只停止启动时自动关闭。若设置已保存为关闭，请先在设置页启用并应用，再用回退参数重启对照。
 

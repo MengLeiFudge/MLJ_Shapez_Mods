@@ -165,6 +165,8 @@ internal sealed class PerformanceRuntime : IDisposable
             InstallPatch(PlatformRenderInvalidation.Install, "批量编辑渲染缓存优化");
         if (!args.Contains(SaveCompression.DisableArgument, StringComparer.Ordinal))
             InstallPatch(SaveCompression.Install, "存档快速压缩");
+        if (!args.Contains(SaveDecompression.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(SaveDecompression.Install, "存档快速并行解压");
         if (!args.Contains(SaveSerialization.DisableArgument, StringComparer.Ordinal))
             InstallPatch(SaveSerialization.Install, "存档状态数据块写入");
         if (!args.Contains(AnalyticsExitWait.OriginalArgument, StringComparer.Ordinal))
@@ -175,6 +177,10 @@ internal sealed class PerformanceRuntime : IDisposable
                 skipExitCollect ? "退出进程时省略会话强制回收" : "会话强制回收计时");
         if (!args.Contains(WorldLoadBatches.DisableArgument, StringComparer.Ordinal))
             InstallPatch(WorldLoadBatches.Install, "读档和预测模拟合批");
+        if (!args.Contains(PredictionBuildingReveal.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(PredictionBuildingReveal.Install, "预测布局按锚点区块揭示建筑");
+        if (!args.Contains(WorldBuildingCapacity.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(WorldBuildingCapacity.Install, "读档建筑索引预扩容");
         if (!args.Contains(MapDrawerInitialization.DisableArgument, StringComparer.Ordinal))
             InstallPatch(MapDrawerInitialization.Install, "大型地图初始渲染注册");
         if (!args.Contains(PredictionsDrawerInitialization.DisableArgument, StringComparer.Ordinal))
@@ -185,6 +191,8 @@ internal sealed class PerformanceRuntime : IDisposable
             InstallPatch(PredictionLayoutCopy.Install, "预测地图初始复制");
         if (!args.Contains(WorldLoadBatches.RestoreModelDisableArgument, StringComparer.Ordinal))
             InstallPatch(WorldLoadBatches.InstallRestorePlacement, "存档建筑恢复");
+        if (!args.Contains(DirectBuildingStateRead.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(DirectBuildingStateRead.Install, "建筑状态数据块直接恢复");
         if (!args.Contains(PlatformFootprintPreview.DisableArgument, StringComparer.Ordinal))
             InstallPatch(PlatformFootprintPreview.Install, "平台占地预览");
         if (!args.Contains(BuildingBlueprintPreview.DisableArgument, StringComparer.Ordinal))
@@ -218,6 +226,36 @@ internal sealed class PerformanceRuntime : IDisposable
             InstallPatch(CullingIslandIndex.Install, "平台裁剪索引");
         if (!args.Contains(MapCullCache.DisableArgument, StringComparer.Ordinal))
             InstallPatch(MapCullCache.Install, "静止镜头地图裁剪复用");
+        if (!args.Contains(SuperChunkDrawCache.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(SuperChunkDrawCache.Install, "超区块与资源绘制缓存");
+        if (!args.Contains(InstancedMeshRendering.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(InstancedMeshRendering.Install, "实例化网格原生属性块复用");
+        if (!args.Contains(InstancedMeshTransforms.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(InstancedMeshTransforms.Install, "实例矩阵快速求逆与静态属性复用");
+        if (!args.Contains(SignalNetworkDrawCache.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(SignalNetworkDrawCache.Install, "信号网分区绘制与矩阵缓存");
+        if (!args.Contains(IslandPlayingfieldDrawCache.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(IslandPlayingfieldDrawCache.Install, "平台地面绘制与世界包围盒缓存");
+        if (!args.Contains(BuildingConflictFrameBudget.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(BuildingConflictFrameBudget.Install, "建筑冲突指示逐帧刷新");
+        if (!args.Contains(StaticBuildingDrawBatching.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(StaticBuildingDrawBatching.Install, "近景静态建筑按网格分组绘制");
+        if (!args.Contains(ConveyorDrawOptimization.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(ConveyorDrawOptimization.Install, "传送带物品快速绘制");
+        if (!args.Contains(SpacePathDrawOptimization.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(SpacePathDrawOptimization.Install, "太空路径物品绘制缓存");
+        if (!args.Contains(BuildingAnimationDrawOptimization.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(BuildingAnimationDrawOptimization.Install, "建筑简单动画矩阵预计算");
+        if (!args.Contains(TrainWagonIndex.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(TrainWagonIndex.Install, "列车车厢索引查找优化");
+        if (!args.Contains(TrainProducerDrawCache.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(TrainProducerDrawCache.Install, "列车与车厢生产平台绘制缓存");
+        if (!args.Contains(TrainLookaheadAdvance.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(TrainLookaheadAdvance.Install, "列车前瞻批量前移虚拟车厢");
+        if (!args.Contains(EmptyBeltPathUpdate.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(EmptyBeltPathUpdate.Install, "普通传送带空带更新");
+        if (!args.Contains(TrainIslandEditIndex.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(TrainIslandEditIndex.Install, "平台编辑列车区块索引");
         if (!args.Contains(CargoExchangerDrawIndex.DisableArgument, StringComparer.Ordinal))
             InstallPatch(CargoExchangerDrawIndex.Install, "列车装卸站绘制空间索引");
         if (!args.Contains(IslandNotchDrawRange.DisableArgument, StringComparer.Ordinal))
@@ -251,11 +289,18 @@ internal sealed class PerformanceRuntime : IDisposable
         if (!args.Contains(BuildingCountNotifications.DisableArgument, StringComparer.Ordinal))
             InstallPatch(BuildingCountNotifications.Install, "批量建筑计数通知");
         if (!args.Contains(FluidTickAllocation.DisableArgument, StringComparer.Ordinal))
-            InstallPatch(FluidTickAllocation.Install, "单端口管网模拟");
+            InstallPatch(FluidTickAllocation.Install, "管网模拟排序与分配优化");
+        if (!args.Contains(ShapeOperationCacheLock.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(ShapeOperationCacheLock.Install, "图形操作无锁读取缓存");
+        if (!args.Contains(LazyPredictionBatches.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(LazyPredictionBatches.Install, "预测延迟更新合批");
         if (!args.Contains(TrainExchangeOptimization.DisableArgument, StringComparer.Ordinal))
             InstallPatch(TrainExchangeOptimization.Install, "列车停站装卸优化");
         if (!args.Contains(ClusterUpdateSnapshots.DisableArgument, StringComparer.Ordinal))
             InstallPatch(ClusterUpdateSnapshots.Install, "模拟区块快照");
+        if (!args.Contains(ClusterUpdateSnapshots.DisableArgument, StringComparer.Ordinal) &&
+            !args.Contains(SimulationGraphFastDispatch.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(SimulationGraphFastDispatch.Install, "模拟图无锁批量分发与簇更新加速");
         if (!args.Contains(MegaClusterParallel.DisableArgument, StringComparer.Ordinal))
             InstallPatch(patcher => MegaClusterParallel.Install(patcher, Logger,
                 args.Contains(MegaClusterParallel.OriginalPlanArgument, StringComparer.Ordinal),
@@ -277,6 +322,16 @@ internal sealed class PerformanceRuntime : IDisposable
     {
         if (!args.Contains(PendingSaveOnExit.DisableArgument, StringComparer.Ordinal))
             InstallPatch(PendingSaveOnExit.Install, "退出时等待已提交的保存");
+        if (!args.Contains(ModMenuEntryIcon.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(ModMenuEntryIcon.Install, "模组列表异步图标与占位动画");
+        if (!args.Contains(AsyncAutosaveCompletion.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(AsyncAutosaveCompletion.Install, "异步保存完成通知与备份清理");
+        if (!args.Contains(ShapeItemMeshGarbageCollection.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(ShapeItemMeshGarbageCollection.Install, "图形物品网格回收列表归还");
+        if (!args.Contains(NotchConnectionRemoval.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(NotchConnectionRemoval.Install, "平台卡口反向连接清理");
+        if (!args.Contains(RejectedTrainRestore.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(RejectedTrainRestore.Install, "列车恢复被拒绝时释放车厢");
         if (WindowsAccessibilityOnExit.IsApplicable && !args.Contains(WindowsAccessibilityOnExit.OriginalArgument, StringComparer.Ordinal))
             InstallPatch(WindowsAccessibilityOnExit.Install, "Windows 辅助功能退出修复");
         if (!args.Contains(TrainBlueprintConfiguration.DisableArgument, StringComparer.Ordinal))
@@ -333,6 +388,8 @@ internal sealed class PerformanceRuntime : IDisposable
             InstallPatch(DisplayVSyncFpsLimit.Install, "垂直同步与帧率限制联动及简体中文提示");
         if (!args.Contains(DisplayInputLatency.DisableArgument))
             InstallPatch(DisplayInputLatency.Install, "启动时关闭降低输入延迟");
+        if (!args.Contains(SimulationClusterIntegrate.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(SimulationClusterIntegrate.Install, "模拟簇增量插入邻居索引修复");
     }
 
     private void InstallTimingProbes(Harmony harmony, string[] args, bool exitOnly)
@@ -400,6 +457,7 @@ internal sealed class PerformanceRuntime : IDisposable
         BlueprintAutoCopy.Update();
         BlueprintSelectionLoad.Update();
         ClipboardBlueprintLoad.Update();
+        AsyncAutosaveCompletion.Update();
     }
 
     private void OnQuitting()

@@ -3,7 +3,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <LangVersion>10.0</LangVersion>
     <Nullable>enable</Nullable>
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Shapez2Workshop)' == 'true'">
@@ -16,6 +16,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="BepInEx.Core" Version="5.4.21" PrivateAssets="all" Condition="'$(Shapez2Workshop)' != 'true'" />
+    <Reference Include="Unity.Collections" HintPath="$(Shapez2ManagedDir)/Unity.Collections.dll" Private="false" />
     <Reference Include="Unity.Mathematics" HintPath="$(Shapez2ManagedDir)/Unity.Mathematics.dll" Private="false" />
     <Reference Include="UnityEngine" HintPath="$(Shapez2ManagedDir)/UnityEngine.dll" Private="false" />
     <Reference Include="UnityEngine.UI" HintPath="$(Shapez2ManagedDir)/UnityEngine.UI.dll" Private="false" />
@@ -29,6 +30,7 @@
     <Reference Include="Core.Localization" HintPath="$(Shapez2ManagedDir)/Core.Localization.dll" Private="false" />
     <Reference Include="Game.Core" HintPath="$(Shapez2ManagedDir)/Game.Core.dll" Private="false" />
     <Reference Include="Game.Core.Content" HintPath="$(Shapez2ManagedDir)/Game.Core.Content.dll" Private="false" />
+    <Reference Include="Game.Core.Effects" HintPath="$(Shapez2ManagedDir)/Game.Core.Effects.dll" Private="false" />
     <Reference Include="Game.Core.Rendering" HintPath="$(Shapez2ManagedDir)/Game.Core.Rendering.dll" Private="false" />
     <Reference Include="Game.Hud" HintPath="$(Shapez2ManagedDir)/Game.Hud.dll" Private="false" />
     <Reference Include="Toolbar" HintPath="$(Shapez2ManagedDir)/Toolbar.dll" Private="false" />

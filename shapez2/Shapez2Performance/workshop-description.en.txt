@@ -23,11 +23,11 @@ Representative results on the same machine (actual gains vary by factory layout 
 [list]
 [*][b]Large Blueprint UX[/b]: Press Esc to cancel background blueprint loading; dragging huge platform blueprints shows footprints first and reveals buildings once still.
 [*][b]Blueprint Fixes[/b]: Fixes duplicate toolbar highlights, lost version on Replace, hotkeys firing while renaming, unsorted renames, lost tool rotations, wires mis-linking to pipes, and missing default settings on blueprint train stations.
-[*][b]UI & Display[/b]: Fixes credit overflow, leftover space-path icons in menu, stacker fade layer bleed, inaccurate tooltips, and widens seeds to 6 digits; also smooths out long save lists and dense map-gen sliders.
+[*][b]UI & Display[/b]: Fixes credit overflow, leftover space-path icons in menu, mod-menu async icon NRE and idle spinner animation, stacker fade layer bleed, inaccurate tooltips, and widens seeds to 6 digits; also smooths out long save lists, dense map-gen sliders, cross-chunk signal culling, and budgeted building-conflict indicator refreshes after large edits.
 [*][b]Display Settings[/b]: Makes VSync and FPS cap mutually exclusive; disables Reduce Input Latency on startup to prevent high-graphics FPS drops (re-enableable anytime in settings).
 [*][b]Belts & Miners[/b]: Fixes blocked space belts dropping cargo, long empty-belt load crashes, max-tech belt jumper/catcher false overflows, and mismatched near curve arrow speeds; blocked miners buffer up to 3 shapes to prevent output gaps.
 [*][b]Fluids & Signals[/b]: Fixes fluid jumper speed loss on zoom, missing far-view packets, leftover waste on Clear, and reversed space-belt receiver loads; preserves pending space-pipe packets and controlled signal inputs in saves.
-[*][b]Save & Exit[/b]: Waits for background saves before quitting to prevent data loss, and fixes occasional exit hangs or crashes.
+[*][b]Save & Exit[/b]: Waits for background saves before quitting to prevent data loss, fixes occasional exit hangs or crashes, shows the stock error notification when async autosave fails, and deletes old autosave backups only after the new save finishes writing.
 [/list]
 
 [url=https://github.com/MengLeiFudge/MLJ_Shapez_Mods/blob/master/shapez2/Shapez2Performance/README.md]GitHub README[/url] · [url=https://github.com/MengLeiFudge/MLJ_Shapez_Mods/blob/master/shapez2/Shapez2Performance/DIAGNOSTICS.md]Diagnostics & Disable Flags[/url]
