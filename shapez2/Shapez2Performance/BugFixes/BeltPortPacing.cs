@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
-using System.Runtime.CompilerServices;
 using Game.Core.Belts.BeltPath;
 using Game.Core.Simulation;
 using Game.Core.Simulation.Buffers;
@@ -17,8 +16,6 @@ internal static class BeltPortPacing
 
     // Both port systems derive their jump speed from the live conveyor speed.
     private const int JumpSpeedMultiplier = 4;
-
-    private static readonly ConditionalWeakTable<FastBeltPathLane, ExitClock> Clocks = new();
 
     internal static void Install(PatchBatch batch)
     {
@@ -46,6 +43,10 @@ internal static class BeltPortPacing
 
         PatchGuard.RequireBody(ordinaryCtor, "FastBeltPathLane", "JumpLaneState");
         PatchGuard.RequireBody(spaceCtor, "FastBeltPathLane", "PathLaneState", "InputLaneState");
+        PatchGuard.RequireBody(ordinaryCtor, "FastBeltPathLane construction assigned to JumpLane",
+            body => FindLaneAllocation(body, ordinary, nameof(BeltPortTransferSimulation.JumpLane)) >= 0);
+        PatchGuard.RequireBody(spaceCtor, "FastBeltPathLane construction assigned to PathLane",
+            body => FindLaneAllocation(body, space, nameof(SpaceBeltPortReceiverSimulation.PathLane)) >= 0);
         PatchGuard.RequireBody(fastUpdate, "IItemReceiver.CanAcceptItem", "IItemReceiver.HandOverItem", "RemoveLastItem");
         PatchGuard.RequireBody(fastHandover, "IItemReceiver.CanAcceptItem", "IItemReceiver.HandOverItem",
             "get_Length_S");
@@ -54,8 +55,8 @@ internal static class BeltPortPacing
         PatchGuard.RequireBody(ordinaryClear, "State", "ClearContent");
         PatchGuard.RequireBody(spaceClear, "State", "Clear");
 
-        batch.Patch(ordinaryCtor, postfix: Hook(nameof(RegisterJump)));
-        batch.Patch(spaceCtor, postfix: Hook(nameof(RegisterSpace)));
+        batch.Patch(ordinaryCtor, transpiler: Hook(nameof(CreatePacedLane)));
+        batch.Patch(spaceCtor, transpiler: Hook(nameof(CreatePacedLane)));
         batch.Patch(fastUpdate,
             transpiler: new HarmonyMethod(patch, nameof(PaceHandover)) { priority = Priority.Last });
         batch.Patch(fastHandover,
@@ -66,45 +67,48 @@ internal static class BeltPortPacing
         batch.Patch(spaceClear, postfix: Hook(nameof(ClearSpace)));
     }
 
-    private static void RegisterJump(BeltPortTransferSimulation __instance) => Clocks.Add(__instance.JumpLane, new ExitClock());
+    private static readonly Type[] LaneParameters =
+        { typeof(IBeltSpeed), typeof(FastBeltPathLaneState), typeof(IItemReceiver) };
 
-    private static void RegisterSpace(SpaceBeltPortReceiverSimulation __instance) => Clocks.Add(__instance.PathLane, new ExitClock());
-
-    private static void BeginJumpStep(BeltPortTransferSimulation __instance, Ticks __0, Ticks __1) => BeginStep(__instance.JumpLane, __0, __1);
-
-    private static void BeginSpaceStep(SpaceBeltPortReceiverSimulation __instance, Ticks __0, Ticks __1) => BeginStep(__instance.PathLane, __0, __1);
-
-    private static void ClearJump(BeltPortTransferSimulation __instance) => Reset(__instance.JumpLane);
-
-    private static void ClearSpace(SpaceBeltPortReceiverSimulation __instance) => Reset(__instance.PathLane);
-
-    private static void Reset(FastBeltPathLane lane)
+    private static int FindLaneAllocation(IReadOnlyList<CodeInstruction> body, Type owner, string fieldName)
     {
-        if (Clocks.TryGetValue(lane, out var clock))
-            clock.Reset();
-    }
-
-    private static void BeginStep(FastBeltPathLane lane, Ticks start, Ticks delta)
-    {
-        if (!Clocks.TryGetValue(lane, out var clock))
-            return;
-        if (start < clock.End)
-            clock.Reset();
-        clock.HasStep = true;
-        clock.Start = start;
-        clock.End = start + delta;
-
-        var next = lane.NextLane;
-        if (!ReferenceEquals(clock.Receiver, next))
+        var constructor = PatchGuard.RequireConstructor(typeof(FastBeltPathLane), LaneParameters);
+        var laneField = PatchGuard.RequireField(owner, fieldName, typeof(FastBeltPathLane));
+        int index = -1;
+        for (int i = 0; i < body.Count - 1; i++)
         {
-            clock.Receiver = next;
-            clock.BackPressureUntil = null;
+            if (body[i].opcode != OpCodes.Newobj || !Equals(body[i].operand, constructor) ||
+                body[i + 1].opcode != OpCodes.Stfld || !Equals(body[i + 1].operand, laneField))
+                continue;
+            if (index >= 0)
+                return -1;
+            index = i;
         }
-        // With downstream-first updates, MaxStep describes occupancy at the end of the step.
-        Steps free = next?.MaxStep_S ?? Steps.Zero;
-        if (free < Steps.Zero)
-            clock.BackPressureUntil = clock.End + (-free / (lane.StepsPerTick_ / JumpSpeedMultiplier));
+        return index;
     }
+
+    private static IEnumerable<CodeInstruction> CreatePacedLane(IEnumerable<CodeInstruction> instructions, MethodBase original)
+    {
+        var body = instructions.ToList();
+        Type owner = original.DeclaringType!;
+        string fieldName = owner == typeof(BeltPortTransferSimulation) ? nameof(BeltPortTransferSimulation.JumpLane)
+            : nameof(SpaceBeltPortReceiverSimulation.PathLane);
+        int index = FindLaneAllocation(body, owner, fieldName);
+        if (index < 0)
+            throw new InvalidOperationException($"找不到唯一的跳板车道构造指令 {owner.Name}.{fieldName}。");
+        body[index].operand = PatchGuard.RequireConstructor(typeof(PacedLane), LaneParameters);
+        return body;
+    }
+
+    private static void BeginJumpStep(BeltPortTransferSimulation __instance, Ticks __0, Ticks __1) =>
+        (__instance.JumpLane as PacedLane)?.BeginStep(__0, __1);
+
+    private static void BeginSpaceStep(SpaceBeltPortReceiverSimulation __instance, Ticks __0, Ticks __1) =>
+        (__instance.PathLane as PacedLane)?.BeginStep(__0, __1);
+
+    private static void ClearJump(BeltPortTransferSimulation __instance) => (__instance.JumpLane as PacedLane)?.Reset();
+
+    private static void ClearSpace(SpaceBeltPortReceiverSimulation __instance) => (__instance.PathLane as PacedLane)?.Reset();
 
     private static IEnumerable<CodeInstruction> PaceHandover(IEnumerable<CodeInstruction> instructions)
     {
@@ -133,42 +137,83 @@ internal static class BeltPortPacing
     }
 
     private static bool CanDeliver(IItemReceiver next, IBeltItem item, FastBeltPathLane lane) =>
-        (!Clocks.TryGetValue(lane, out var clock) || (clock.HasStep && clock.EarliestDelivery(lane) <= clock.End)) &&
-        next.CanAcceptItem(item);
+        (lane is not PacedLane paced || paced.CanDeliver) && next.CanAcceptItem(item);
 
     private static void Deliver(IItemReceiver next, IBeltItem item, Ticks remaining, FastBeltPathLane lane)
     {
-        if (Clocks.TryGetValue(lane, out var clock))
-        {
-            remaining = Ticks.Min(remaining, clock.End - clock.EarliestDelivery(lane));
-            clock.LastDelivery = clock.End - remaining;
-        }
+        if (lane is PacedLane paced)
+            remaining = paced.LimitDelivery(remaining);
         next.HandOverItem(item, remaining);
     }
 
-    private sealed class ExitClock
+    // Only jump exits carry these fields. Other fast lanes bypass pacing with a type check.
+    private sealed class PacedLane : FastBeltPathLane
     {
-        internal Ticks End;
-        internal Ticks Start;
-        internal bool HasStep;
-        internal IItemReceiver? Receiver;
-        internal Ticks? BackPressureUntil;
-        internal Ticks? LastDelivery;
+        private Ticks _end;
+        private Ticks _start;
+        private bool _hasStep;
+        private WeakReference<IItemReceiver>? _blockedReceiver;
+        private Ticks? _backPressureUntil;
+        private Ticks? _lastDelivery;
+
+        internal PacedLane(IBeltSpeed speed, FastBeltPathLaneState state, IItemReceiver? next) : base(speed, state, next)
+        {
+        }
+
+        internal bool CanDeliver => _hasStep && EarliestDelivery <= _end;
+
+        internal void BeginStep(Ticks start, Ticks delta)
+        {
+            if (start < _end)
+                Reset();
+            _hasStep = true;
+            _start = start;
+            _end = start + delta;
+
+            var next = NextLane;
+            bool sameReceiver = _backPressureUntil.HasValue && _blockedReceiver!.TryGetTarget(out var blocked) &&
+                ReferenceEquals(blocked, next);
+            if (!sameReceiver)
+                _backPressureUntil = null;
+
+            // With downstream-first updates, MaxStep describes occupancy at the end of the step.
+            Steps free = next?.MaxStep_S ?? Steps.Zero;
+            if (free >= Steps.Zero)
+                return;
+
+            if (!sameReceiver)
+            {
+                if (_blockedReceiver == null)
+                    _blockedReceiver = new WeakReference<IItemReceiver>(next!);
+                else
+                    _blockedReceiver.SetTarget(next!);
+            }
+            _backPressureUntil = _end + (-free / (StepsPerTick_ / JumpSpeedMultiplier));
+        }
 
         internal void Reset()
         {
-            HasStep = false;
-            Receiver = null;
-            BackPressureUntil = null;
-            LastDelivery = null;
+            _hasStep = false;
+            _backPressureUntil = null;
+            _lastDelivery = null;
         }
 
-        internal Ticks EarliestDelivery(FastBeltPathLane lane)
+        internal Ticks LimitDelivery(Ticks remaining)
         {
-            Ticks earliest = Ticks.Max(Start, BackPressureUntil ?? Start);
-            return LastDelivery is Ticks last
-                ? Ticks.Max(earliest, last + LaneConstants.ItemSpacing / (lane.StepsPerTick_ / JumpSpeedMultiplier))
-                : earliest;
+            remaining = Ticks.Min(remaining, _end - EarliestDelivery);
+            _lastDelivery = _end - remaining;
+            return remaining;
+        }
+
+        private Ticks EarliestDelivery
+        {
+            get
+            {
+                Ticks earliest = Ticks.Max(_start, _backPressureUntil ?? _start);
+                return _lastDelivery is Ticks last
+                    ? Ticks.Max(earliest, last + LaneConstants.ItemSpacing / (StepsPerTick_ / JumpSpeedMultiplier))
+                    : earliest;
+            }
         }
     }
 }

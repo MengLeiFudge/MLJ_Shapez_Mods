@@ -3,7 +3,7 @@
     <TargetFramework>netstandard2.1</TargetFramework>
     <LangVersion>10.0</LangVersion>
     <Nullable>enable</Nullable>
-    <Version>1.0.6</Version>
+    <Version>1.1.0</Version>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Shapez2Workshop)' == 'true'">
@@ -39,6 +39,7 @@
     <Reference Include="Game.Core.Blueprint.Importer" HintPath="$(Shapez2ManagedDir)/Game.Core.Blueprint.Importer.dll" Private="false" />
     <Reference Include="Game.Core.Blueprint.Serialization" HintPath="$(Shapez2ManagedDir)/Game.Core.Blueprint.Serialization.dll" Private="false" />
     <Reference Include="Newtonsoft.Json" HintPath="$(Shapez2ManagedDir)/Newtonsoft.Json.dll" Private="false" />
+    <Reference Include="ICSharpCode.SharpZipLib" HintPath="$(Shapez2ManagedDir)/ICSharpCode.SharpZipLib.dll" Private="false" />
     <Reference Include="Game.Content" HintPath="$(Shapez2ManagedDir)/Game.Content.dll" Private="false" />
     <Reference Include="Game.Content.Features" HintPath="$(Shapez2ManagedDir)/Game.Content.Features.dll" Private="false" />
     <Reference Include="Game.Logic" HintPath="$(Shapez2ManagedDir)/Game.Logic.dll" Private="false" />

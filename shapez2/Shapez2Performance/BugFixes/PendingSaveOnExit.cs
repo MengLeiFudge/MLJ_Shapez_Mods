@@ -30,8 +30,19 @@ internal static class PendingSaveOnExit
 
     internal static void Uninstall()
     {
-        Application.wantsToQuit -= FinishPendingWrite;
-        _accessor = null;
+        try
+        {
+            FinishPendingWrite();
+        }
+        catch (AggregateException error)
+        {
+            TimingProbe.Log?.LogError($"[save] 卸载前等待保存失败。{error}");
+        }
+        finally
+        {
+            Application.wantsToQuit -= FinishPendingWrite;
+            _accessor = null;
+        }
     }
 
     private static void TrackWrite(SaveFileAccessor __instance) => _accessor = __instance;
@@ -43,7 +54,7 @@ internal static class PendingSaveOnExit
 
         var timer = Stopwatch.StartNew();
         _finishWrite(_accessor);
-        TimingProbe.Log?.LogInfo($"[save] 退出前等待进行中的保存 {timer.Elapsed.TotalMilliseconds:F2} 毫秒。");
+        TimingProbe.Log?.LogInfo($"[save] 等待进行中的保存 {timer.Elapsed.TotalMilliseconds:F2} 毫秒。");
         return true;
     }
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using HarmonyLib;
+using HarmonyLib.Public.Patching;
 using UnityEngine;
 
 namespace Shapez2Performance;
@@ -174,6 +175,12 @@ internal sealed class PerformanceRuntime : IDisposable
                 skipExitCollect ? "退出进程时省略会话强制回收" : "会话强制回收计时");
         if (!args.Contains(WorldLoadBatches.DisableArgument, StringComparer.Ordinal))
             InstallPatch(WorldLoadBatches.Install, "读档和预测模拟合批");
+        if (!args.Contains(MapDrawerInitialization.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(MapDrawerInitialization.Install, "大型地图初始渲染注册");
+        if (!args.Contains(PredictionsDrawerInitialization.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(PredictionsDrawerInitialization.Install, "模拟和预测绘制器单区块实体初始注册");
+        if (!args.Contains(ChunkHashSetPoolCapacity.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(ChunkHashSetPoolCapacity.Install, "区块坐标集合池大数组回收");
         if (!args.Contains(PredictionLayoutCopy.DisableArgument, StringComparer.Ordinal))
             InstallPatch(PredictionLayoutCopy.Install, "预测地图初始复制");
         if (!args.Contains(WorldLoadBatches.RestoreModelDisableArgument, StringComparer.Ordinal))
@@ -209,6 +216,16 @@ internal sealed class PerformanceRuntime : IDisposable
             InstallPatch(NetworkOccupancy.Install, "管网和传送带占地索引");
         if (!args.Contains(CullingIslandIndex.DisableArgument, StringComparer.Ordinal))
             InstallPatch(CullingIslandIndex.Install, "平台裁剪索引");
+        if (!args.Contains(MapCullCache.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(MapCullCache.Install, "静止镜头地图裁剪复用");
+        if (!args.Contains(CargoExchangerDrawIndex.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(CargoExchangerDrawIndex.Install, "列车装卸站绘制空间索引");
+        if (!args.Contains(IslandNotchDrawRange.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(IslandNotchDrawRange.Install, "平台卡口绘制提前距离裁剪");
+        if (!args.Contains(IslandShadowDrawCache.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(IslandShadowDrawCache.Install, "平台阴影绘制缓存");
+        if (!args.Contains(IslandFrameDrawCache.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(IslandFrameDrawCache.Install, "平台边框绘制缓存");
         if (!args.Contains(FrustumBounds.DisableArgument, StringComparer.Ordinal))
             InstallPatch(FrustumBounds.Install, "完整视锥检测");
         if (!args.Contains(AsteroidMapPreview.DisableArgument, StringComparer.Ordinal))
@@ -235,6 +252,8 @@ internal sealed class PerformanceRuntime : IDisposable
             InstallPatch(BuildingCountNotifications.Install, "批量建筑计数通知");
         if (!args.Contains(FluidTickAllocation.DisableArgument, StringComparer.Ordinal))
             InstallPatch(FluidTickAllocation.Install, "单端口管网模拟");
+        if (!args.Contains(TrainExchangeOptimization.DisableArgument, StringComparer.Ordinal))
+            InstallPatch(TrainExchangeOptimization.Install, "列车停站装卸优化");
         if (!args.Contains(ClusterUpdateSnapshots.DisableArgument, StringComparer.Ordinal))
             InstallPatch(ClusterUpdateSnapshots.Install, "模拟区块快照");
         if (!args.Contains(MegaClusterParallel.DisableArgument, StringComparer.Ordinal))
@@ -389,6 +408,22 @@ internal sealed class PerformanceRuntime : IDisposable
         ExitTiming.Mark("Application.quitting");
     }
 
+    internal static bool HasExternalPatches(MethodBase method)
+    {
+        // HarmonyX 的补丁数组直接保留 owner，绘制时无需创建 Patches 快照。
+        var info = PatchManager.GetPatchInfo(method);
+        return info != null && (HasExternalOwner(info.prefixes) || HasExternalOwner(info.postfixes) ||
+            HasExternalOwner(info.transpilers) || HasExternalOwner(info.finalizers) || HasExternalOwner(info.ilmanipulators));
+    }
+
+    private static bool HasExternalOwner(Patch[] patches)
+    {
+        foreach (var patch in patches)
+            if (patch.owner != PluginId)
+                return true;
+        return false;
+    }
+
     public void Dispose()
     {
         if (_harmony == null)
@@ -404,16 +439,17 @@ internal sealed class PerformanceRuntime : IDisposable
         ExitTiming.Mark("PerformanceRuntime.Dispose 开始");
         try
         {
+            PendingSaveOnExit.Uninstall();
             BlueprintAutoCopy.Cancel();
             BlueprintSelectionLoad.Cancel();
             ClipboardBlueprintLoad.Release();
-            PendingSaveOnExit.Uninstall();
             WindowsAccessibilityOnExit.Uninstall();
             Application.quitting -= OnQuitting;
             DisplayVSyncFpsLimit.Detach();
             SavegameListRendering.Detach();
             BuildingSelectionRendering.DetachConfirmedDraw();
             BuildingBlueprintPreview.Detach();
+            MapDrawerCacheLifetime.ReleaseCaches();
             var activeMapPreviews = AsteroidMapPreview.Detach();
             ExitTiming.Mark("Harmony.UnpatchSelf 开始");
             _harmony.UnpatchSelf();
@@ -430,6 +466,7 @@ internal sealed class PerformanceRuntime : IDisposable
             _harmony = null;
             RenderRemovalIndex.Clear();
             MapBuildingModels.Clear();
+            TrainExchangeOptimization.Release();
             SpaceBeltTurnAnimation.Release();
             ExitTiming.Mark("PerformanceRuntime.Dispose 结束");
             ExitTiming.Enabled = false;

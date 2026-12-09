@@ -11,9 +11,9 @@
 | 游戏程序集和构建 | [Shapez2Performance.csproj](Shapez2Performance.csproj)、[Workshop 构建](../README.md#发布到-steam-创意工坊) | 两套构建分别引用各渠道的 HarmonyX |
 | 蓝图库、解析、预览 | [Optimizations/Blueprints/](Optimizations/Blueprints) | `OnDemandBlueprintLibrary`、`BlueprintEntryJson`、`PlatformFootprintPreview`、`BuildingBlueprintPreview` |
 | 批量放置、拆除和撤销 | [Optimizations/BulkEdits/](Optimizations/BulkEdits) | `PlatformActionOverhead`、`BuildingRemovalTargets`、`PlatformBuildingBatches`，以及传送带、信号、管网和渲染索引 |
-| 世界和预测模拟 | [Optimizations/Simulation/](Optimizations/Simulation) | `MegaClusterPlan`、`MegaClusterParallel`、`ClusterTraversal`、`FluidTickAllocation`、`MergerPredictions` |
-| 大型选区、裁剪、小行星、路标、存档列表绘制 | [Optimizations/Rendering/](Optimizations/Rendering) | `BuildingSelectionArea`、`BuildingSelectionRendering`、`AsteroidMapPreview`、`AsteroidGeneration`、`AsteroidRendering`、`WaypointDrawOrder`、`SavegameListRendering` |
-| 读档、存档和退出 | [Optimizations/SaveLoadExit/](Optimizations/SaveLoadExit) | `WorldLoadBatches`、`PredictionLayoutCopy`、`SaveSerialization`、`SaveCompression`、`SessionExitCollection` |
+| 世界和预测模拟 | [Optimizations/Simulation/](Optimizations/Simulation) | `MegaClusterPlan`、`MegaClusterParallel`、`ClusterTraversal`、`FluidTickAllocation`、`MergerPredictions`、`TrainExchangeOptimization` |
+| 大型选区、裁剪、小行星、路标、存档列表绘制 | [Optimizations/Rendering/](Optimizations/Rendering) | `BuildingSelectionArea`、`BuildingSelectionRendering`、`MapCullCache`、`CargoExchangerDrawIndex`、`IslandNotchDrawRange`、`IslandShadowDrawCache`、`IslandFrameDrawCache`、`AsteroidMapPreview`、`AsteroidGeneration`、`AsteroidRendering`、`WaypointDrawOrder`、`SavegameListRendering` |
+| 读档、存档和退出 | [Optimizations/SaveLoadExit/](Optimizations/SaveLoadExit) | `WorldLoadBatches`、`MapDrawerInitialization`、`PredictionsDrawerInitialization`、`ChunkHashSetPoolCapacity`、`PredictionLayoutCopy`、`SaveMapBundles`、`SaveSerialization`、`SaveArchiveBuffers`、`SaveCompression`、`SaveArchiveWorkers`、`SessionExitCollection`、`AnalyticsExitWait` |
 | 原版 Bug 修复 | [BugFixes/](BugFixes) | `PlacementRotation`、`BeltPortPacing`、`RandomSeedRange`、`SpaceBeltTurnAnimation`、`BlueprintReplaceVersion`、`BlueprintToolbarIdentity`、`BlueprintNameInput`、`BlueprintLibraryRenameOrder`、`BlueprintWireConnections`、`BlueprintCurrencyFormatting`、`SpaceBeltReceiverFifo`、`FastBeltMaxStepTraversal`、`MainMenuSpacePathIndicators`、`StackerVanishLayers`、`ClearIslandContentsTooltip`、`SpacePipePlatformCountLabel`、`DisplayVSyncFpsLimit`、`DisplayInputLatency`，以及采矿机、流体、图标、存档与退出 |
 | 计时和实机对照 | [Diagnostics/](Diagnostics) | `TimingProbe`、`LoadBenchmark`、`BlueprintBenchmark`、`RuntimeBenchmark` |
 | 日志和原版回退开关 | [排障与开发说明](DIAGNOSTICS.md#优化选项) | 采样操作、[Bug 修复开关](DIAGNOSTICS.md#bug-修复开关) |
@@ -48,7 +48,7 @@
 - `BlueprintNameInput` 仅在命名对话框输入组件满足 `isActiveAndEnabled && Focused` 时过滤非 `global.` 玩法按键，禁用或失焦后立即放行。
 - `AnalyticsExitWait` 在原版 1.5 秒退出等待内取消超时的统计请求，并阻止 `GAState` 终结器在 Mono 清理时再次发送统计事件。`Stopped` 只能在 `GAThreading.Run` 返回且已请求停止时置位。退出保存继续依赖原版静态串行写盘任务。
 - `WindowsAccessibilityLayout` 从已加载的 Windows x64 PE 校验 UI Automation 导入与注册、注销指令，解析窗口和注册字段地址。未知结构沿用原版，勿按版本固定 Unity 偏移或直接调用私有函数。`WindowsAccessibilityOnExit` 仅在有效窗口的所有者线程处理 `Application.quitting`，热卸载解除订阅。
-- **改动范围与回归核查（强制流程）**：任何优化或 Bug 修复改完后，必须对照游戏反编译源码交叉核查实际作用范围，确认未误伤非目标阈值、常规 UI/悬停预览、操作快捷键或常规模拟顺序，并跑通开启与回退两组的实机对照。凡有意改变原版显示、操作、物流、存档或退出流程的改动，须在 [README](README.md#原版修改与-bug-修复) 对应表中如实声明。
+- **改动范围与回归核查（强制流程）**：任何优化或 Bug 修复改完后，必须对照游戏反编译源码交叉核查实际作用范围，确认未误伤非目标阈值、常规 UI/悬停预览、操作快捷键或常规模拟顺序，并跑通开启与回退两组的实机对照。凡有意改变原版显示、操作、物流、存档或退出流程的改动，须在 [README](README.md#功能调整与-bug-修复) 中如实声明。
 - **Bug 判定与结论核实（强制流程）**：下结论前必须层层排查、彻底查清。从反编译源码发现局部边界条件时，必须把下游完整结果（吞吐、状态、玩家可见表现）推演到底并核对真实游戏常数，未在目标版本纯原版下实机复现前，只能标注为“源码推测、未经实测证实”。引用历史实测日志作证前必须核对日志头部游戏版本号，一旦游戏更新涉及相关模拟类，旧版本复现结论自动作废，须在目标版本纯原版重测；对外给出复现步骤前须先排除正常物理延迟并确认纯原版可稳定复现。
 - 裁剪列表和地图区块在批量拆除后保留幸存对象的原始顺序。
 - 存档列表只暂停视口外固定高度卡片的 Graphic，保留原版布局和遮罩。在禁用任何组件前记录整行的原始状态，恢复时先启用原本启用的组件，再还原原本禁用的组件，防止 TMP 父级切换状态时连带启用子网格。增删、菜单停用和卸载时恢复组件状态。用隔离数据目录的存档副本验证导入和删除。
@@ -67,6 +67,6 @@
 - 签名或 IL 模式变化时停止对应补丁，核对目标程序集后再调整。
 - 后台解析不直接写 Unity 剪贴板、HUD 或放置状态。游戏对象写入在主线程接续。
 - 移动时省略的建筑展开和接驳仍须在确认时执行。纯建筑蓝图保留原版放置与接驳判定。
-- 性能优化补丁不得在未经必要性评估且未于 [README](README.md#原版修改与-bug-修复) 声明的情况下，扩大影响面到低于门槛的原版路径或改变无关 UI、预览、提示与交互逻辑。
+- 性能优化补丁不得在未经必要性评估且未于 [README](README.md#功能调整与-bug-修复) 声明的情况下，扩大影响面到低于门槛的原版路径或改变无关 UI、预览、提示与交互逻辑。
 - 禁止把未经完整推演和实机验证的局部源码分支当成已复现 Bug，禁止跨游戏版本套用旧测试日志证明新版本仍存在问题，禁止未经纯原版复现核实就对外输出“必现复现步骤”。
 - 禁止使用隐藏窗口、偷偷关闭垂直同步或降低画质后的失真跑分冒充真机验收结果，禁止在测试过程中向用户真实 `savegames` 目录新增测试存档。
