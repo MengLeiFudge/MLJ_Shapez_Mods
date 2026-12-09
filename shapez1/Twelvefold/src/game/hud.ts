@@ -6,7 +6,11 @@ import { drawShape } from "./shapes.ts";
 const element = <K extends keyof HTMLElementTagNameMap>(tag: K, parent: Node, label?: string, className?: string): HTMLElementTagNameMap[K] => {
     const node = document.createElement(tag); if (label !== undefined) node.textContent = label; if (className) node.className = className; parent.appendChild(node); return node;
 };
-export const CSS = `.tf-milestone-heading{font:inherit;max-width:calc(240px * var(--ui-scale));margin-bottom:calc(8px * var(--ui-scale));color:var(--tf-fg)}#ingame_HUD_GameMenu .shop{display:none!important}`;
+export const CSS = `
+.tf-milestone-heading{font:inherit;max-width:calc(240px * var(--ui-scale));margin-bottom:calc(8px * var(--ui-scale));color:var(--tf-fg)}
+#ingame_HUD_PinnedShapes>.shape.goal>.tf-route-label{grid-column:3;grid-row:1/3;margin-left:calc(8px * var(--ui-scale));font-size:calc(9px * var(--ui-scale));white-space:nowrap;color:var(--tf-fg)}
+#ingame_HUD_GameMenu .shop{display:none!important}
+`;
 /** 原版卡片列出本关全部目标，完成后沿用原版变暗样式；手动固定图形照常保留。 */
 export class WorkshopGoalsHUD extends game.HUDPinnedShapes {
     private heading?: HTMLElement;
@@ -32,11 +36,10 @@ export class WorkshopGoalsHUD extends game.HUDPinnedShapes {
         }
         goals.forEach(goal => {
             this.internalPinShape({ key: goal.shape.key, canUnpin: false, className: "goal", throughputOnly: false });
-            const handle = this.handles[this.handles.length - 1];
-            const quota = handle.element.querySelector(".goalLabel");
-            const routeLabel = `mam.route.${goal.route}`;
-            const label = goal.route ? text(this.root, "ui.routeLevel").replace("<route>", text(this.root, routeLabel)).replace("<level>", String(goal.level)) : "";
-            if (quota) quota.textContent = `${label} / ${game.formatBigNumber(goal.required)}`;
+            const card = this.handles[this.handles.length - 1].element;
+            const quota = card.querySelector(".goalLabel");
+            if (quota) quota.textContent = `/ ${game.formatBigNumber(goal.required)}`;
+            if (goal.route) element("span", card, text(this.root, `mam.route.${goal.route}`), "tf-route-label");
         });
         for (const key of this.pinnedShapes as string[]) if (!goals.some(goal => goal.shape.key === key)) this.internalPinShape({ key });
     }

@@ -1,7 +1,7 @@
 export const progressionEnglish = {
     "ui.target": "Target", "ui.block": "Block", "ui.level": "Level", "ui.milestone": "Milestone", "ui.freeplayLevel": "Freeplay · Level <level>",
     "ui.unlockReward": "Unlock", "ui.productionSpeed": "Building speed", "ui.noUnlock": "No new unlocks", "ui.shapeDetails": "Shape details",
-    "mam.route.plain": "No erasure", "mam.route.erase": "With erasure", "ui.routeLevel": "<route> · <level>",
+    "mam.route.plain": "No erasure", "mam.route.erase": "With erasure",
     "ui.milestoneProgress": "<name> (<current>/<total>)",
     "campaign.trial.name": "Milestone 7 · Final trial", "campaign.trial.short": "Final trial",
     "tip.tunnelRange": "Transport items beneath belts or buildings, automatically choosing <strong>straight or side ports</strong>.",
@@ -20,7 +20,7 @@ export const progressionEnglish = {
 export const progressionChinese: Record<keyof typeof progressionEnglish, string> = {
     "ui.target": "当前目标", "ui.block": "连续块", "ui.level": "关卡", "ui.milestone": "里程碑", "ui.freeplayLevel": "自由模式 · 关卡 <level>",
     "ui.unlockReward": "解锁", "ui.productionSpeed": "建筑速度", "ui.noUnlock": "无新解锁内容", "ui.shapeDetails": "图形详情",
-    "mam.route.plain": "无消色", "mam.route.erase": "有消色", "ui.routeLevel": "<route> · 关卡<level>",
+    "mam.route.plain": "无消色", "mam.route.erase": "有消色",
     "ui.milestoneProgress": "<name>（<current>/<total>）",
     "campaign.trial.name": "里程碑 7 · 最终试炼", "campaign.trial.short": "最终试炼",
     "tip.tunnelRange": "可放置在传送带或设施下方运送物品，会自动选择<strong>直连接口或侧接口</strong>。",
