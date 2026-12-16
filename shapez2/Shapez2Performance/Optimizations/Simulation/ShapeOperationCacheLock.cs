@@ -78,41 +78,51 @@ internal static class ShapeOperationCacheLock
         batch.Patch(gc, prefix: new HarmonyMethod(hooks, nameof(ClosedHooks<TInput, TResult>.GarbageCollect)));
         batch.Patch(size, prefix: new HarmonyMethod(hooks, nameof(ClosedHooks<TInput, TResult>.GetCacheSize)));
         batch.Patch(dispose, prefix: new HarmonyMethod(hooks, nameof(ClosedHooks<TInput, TResult>.Dispose)));
-        batch.OnCommit(ClosedHooks<TInput, TResult>.Enable, ClosedHooks<TInput, TResult>.Disable);
+        Action disable = ClosedHooks<TInput, TResult>.Disable;
+        batch.OnCommit(() =>
+        {
+            ClosedHooks<TInput, TResult>.Enable();
+            _disable += disable;
+        }, () =>
+        {
+            _disable -= disable;
+            disable();
+        });
+    }
+
+    private static Action? _disable;
+
+    internal static void Release()
+    {
+        _disable?.Invoke();
+        _disable = null;
     }
 
     private static class ClosedHooks<TInput, TResult> where TInput : IShapeOperationInput
     {
-        // 用无锁 ConcurrentDictionary + 单槽快速指针，避免 Mono ConditionalWeakTable 全局锁在多核下争抢。
-        private static readonly ConcurrentDictionary<Type, Func<object, TInput, TResult>> Invokers = new();
-        private static volatile ConcurrentDictionary<object, FastSlot>? _caches;
-        private static volatile FastSlot? _fastSlot;
+        // 整组发布，卸载时仍在执行的调用只会写到旧实例。
+        private static volatile CacheSet? _active;
 
-        internal static void Enable()
+        private sealed class CacheSet
         {
-            _fastSlot = null;
-            _caches = new ConcurrentDictionary<object, FastSlot>(ReferenceEqualityComparer.Instance);
+            internal readonly ConcurrentDictionary<Type, Func<object, TInput, TResult>> Invokers = new();
+            internal readonly ConcurrentDictionary<object, FastSlot> Caches = new(ReferenceEqualityComparer.Instance);
+            internal volatile FastSlot? Last;
         }
 
-        internal static void Disable()
-        {
-            _caches = null;
-            _fastSlot = null;
-            Invokers.Clear();
-        }
+        internal static void Enable() => _active = new CacheSet();
+        internal static void Disable() => _active = null;
 
         internal static bool Execute(object __instance, TInput __0, ref TResult __result)
         {
-            FastSlot? slot = _fastSlot;
+            var active = _active;
+            if (active == null)
+                return true;
+            FastSlot? slot = active.Last;
             if (slot == null || !ReferenceEquals(slot.Owner, __instance))
             {
-                var caches = _caches;
-                if (caches == null)
-                    return true;
-                if (!caches.TryGetValue(__instance, out slot))
-                    slot = caches.GetOrAdd(__instance, static owner => new FastSlot(owner));
-
-                _fastSlot = slot;
+                slot = active.Caches.GetOrAdd(__instance, static owner => new FastSlot(owner));
+                active.Last = slot;
             }
             LockFreeCache cache = slot.Cache;
 
@@ -131,7 +141,7 @@ internal static class ShapeOperationCacheLock
                 return false;
             }
 
-            var invoke = Invokers.GetOrAdd(__instance.GetType(), BuildInvoker);
+            var invoke = active.Invokers.GetOrAdd(__instance.GetType(), BuildInvoker);
             value = invoke(__instance, __0);
             cache.Gen.Current.TryAdd(key, value);
             __result = value;
@@ -166,7 +176,7 @@ internal static class ShapeOperationCacheLock
 
         internal static bool GarbageCollect(object __instance)
         {
-            var caches = _caches;
+            var caches = _active?.Caches;
             if (caches == null)
                 return true;
             if (caches.TryGetValue(__instance, out var cache))
@@ -176,7 +186,7 @@ internal static class ShapeOperationCacheLock
 
         internal static bool GetCacheSize(object __instance, ref int __result)
         {
-            var caches = _caches;
+            var caches = _active?.Caches;
             if (caches == null)
                 return true;
             if (caches.TryGetValue(__instance, out var cache))
@@ -193,10 +203,9 @@ internal static class ShapeOperationCacheLock
 
         internal static bool Dispose(object __instance)
         {
-            _caches?.TryRemove(__instance, out _);
-            FastSlot? slot = _fastSlot;
-            if (slot != null && ReferenceEquals(slot.Owner, __instance))
-                _fastSlot = null;
+            var active = _active;
+            if (active != null && active.Caches.TryRemove(__instance, out var slot) && ReferenceEquals(active.Last, slot))
+                active.Last = null;
             return true;
         }
 

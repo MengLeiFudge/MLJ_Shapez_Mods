@@ -4,14 +4,12 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
 using System.Threading;
-using Core.Collections.Scoped;
 using Core.Logging;
-using Game.Core.Coordinates;
 using Game.Core.Map.Simulation;
 using Game.Core.Map.Simulation.Clustering;
 using Game.Core.Simulation;
 using HarmonyLib;
-using Unity.Core.Profiling;
+using static Shapez2Performance.ClusterUpdateSnapshots;
 
 namespace Shapez2Performance;
 
@@ -21,10 +19,7 @@ internal static class SimulationGraphFastDispatch
     private const int LargeClusterThreshold = 64;
     private const int SmallClusterBatchSize = 32;
 
-    private static AccessTools.FieldRef<SimulationGraph, HashSet<SimulationCluster>> _clusters = null!;
-    private static AccessTools.FieldRef<SimulationGraph, Dictionary<GlobalChunkCoordinate, ScopedHashSet<SimulationCluster>>> _byChunk = null!;
     private static AccessTools.FieldRef<SimulationGraph, Stopwatch> _prematureWatch = null!;
-    private static AccessTools.FieldRef<HashSet<SimulationCluster>, int> _setVersion = null!;
     private static AccessTools.FieldRef<SimulationCluster, List<SimulationNode>> _order = null!;
     private static AccessTools.FieldRef<List<SimulationNode>, int> _orderVersion = null!;
     private static AccessTools.FieldRef<SimulationCluster, bool> _validOrder = null!;
@@ -47,9 +42,8 @@ internal static class SimulationGraphFastDispatch
     private static AccessTools.FieldRef<PredictionUpdateStrategy, int> _predInterval = null!;
     private static AccessTools.FieldRef<PredictionUpdateStrategy, int> _predCloseInterval = null!;
 
-    // 用无锁 ConcurrentDictionary（仅 2 个图实例：世界图与预测图），完全不使用 Mono 全局锁的 ConditionalWeakTable。
-    private static readonly ConcurrentDictionary<SimulationGraph, DispatchState> States = new(ReferenceComparer.Instance);
-    private static bool _enabled;
+    // 工作线程共享当前会话的图索引，卸载后旧调用只持有已摘下的字典。
+    private static volatile ConcurrentDictionary<SimulationGraph, DispatchState>? _states;
 
     internal static void Install(PatchBatch batch)
     {
@@ -80,14 +74,8 @@ internal static class SimulationGraphFastDispatch
         MethodInfo debugInfo = PatchGuard.RequireMethod(debugExtensions, "CreateDebugInfo",
             new[] { typeof(SimulationCluster), typeof(int) }, typeof(string));
 
-        _clusters = AccessTools.FieldRefAccess<SimulationGraph, HashSet<SimulationCluster>>(
-            PatchGuard.RequireField(graph, "Clusters", typeof(HashSet<SimulationCluster>)));
-        _byChunk = AccessTools.FieldRefAccess<SimulationGraph, Dictionary<GlobalChunkCoordinate, ScopedHashSet<SimulationCluster>>>(
-            PatchGuard.RequireField(graph, "ClustersByChunk", typeof(Dictionary<GlobalChunkCoordinate, ScopedHashSet<SimulationCluster>>)));
         _prematureWatch = AccessTools.FieldRefAccess<SimulationGraph, Stopwatch>(
             PatchGuard.RequireField(graph, "PrematureUpdateStopWatch", typeof(Stopwatch)));
-        _setVersion = AccessTools.FieldRefAccess<HashSet<SimulationCluster>, int>(
-            PatchGuard.RequireField(typeof(HashSet<SimulationCluster>), "_version", typeof(int)));
         _order = AccessTools.FieldRefAccess<SimulationCluster, List<SimulationNode>>(
             PatchGuard.RequireField(cluster, "UpdateOrder", typeof(List<SimulationNode>)));
         _orderVersion = AccessTools.FieldRefAccess<List<SimulationNode>, int>(
@@ -120,58 +108,19 @@ internal static class SimulationGraphFastDispatch
         PatchGuard.RequireBody(updateGraph, "PrepareClusterForUpdateIfNecessary", "UpdateClusters");
         PatchGuard.RequireBody(disposeGraph, "Clusters", "ClusterPool");
 
-        MethodInfo snapPrepare = PatchGuard.RequireMethod(typeof(ClusterUpdateSnapshots), "PrepareUpdates",
-            new[] { typeof(SimulationGraph), typeof(IReadOnlyList<SimulationLOD>) }, typeof(void));
-        PatchGuard.RequireBody(snapPrepare, "Begin", "VisitRemaining");
-
-        batch.Patch(snapPrepare, prefix: new HarmonyMethod(patch, nameof(PrepareFlatQueues)));
         batch.Patch(updateClusters, prefix: new HarmonyMethod(patch, nameof(DrainFlatQueues)) { priority = Priority.Last });
         batch.Patch(updateGraph, finalizer: new HarmonyMethod(patch, nameof(FinalizeGraphCounts)));
         batch.Patch(disposeGraph, prefix: new HarmonyMethod(patch, nameof(ReleaseGraph)));
 
-        batch.OnCommit(() => _enabled = true, () =>
-        {
-            _enabled = false;
-            States.Clear();
-        });
+        batch.OnCommit(() => _states = new(ReferenceComparer.Instance), Release);
     }
 
-    private static void ReleaseGraph(SimulationGraph __instance) => States.TryRemove(__instance, out _);
+    internal static void Release() => _states = null;
 
-    private static bool PrepareFlatQueues(SimulationGraph __0, IReadOnlyList<SimulationLOD> __1)
-    {
-        if (!_enabled)
-            return true;
+    private static void ReleaseGraph(SimulationGraph __instance) => _states?.TryRemove(__instance, out _);
 
-        var update = __0.CurrentUpdate!.Value;
-        DispatchState state = States.GetOrAdd(__0, static _ => new DispatchState());
-        state.Begin(_clusters(__0));
-        var chunks = _byChunk(__0);
-        Ticks endTime = update.EndTime;
-        ISimulationUpdateStrategy strategy = update.Strategy;
-        // 每次图更新只查当前策略和簇入口，避免在逐簇热循环查询 Harmony。
-        state.Strategy = GetFastStrategy(strategy.GetType());
-        state.UseOriginalUpdate = PerformanceRuntime.HasExternalPatches(_clusterUpdate);
-
-        using (new ScopedProfilerSample("PrepareClustersByLOD"))
-        {
-            int lodCount = __1.Count;
-            for (int i = 0; i < lodCount; i++)
-            {
-                SimulationLOD lod = __1[i];
-                if (chunks.TryGetValue(lod.Chunk, out var chunk))
-                    VisitChunk(__0, chunk, state, lod, endTime, strategy);
-            }
-        }
-
-        using (new ScopedProfilerSample("PrepareRemainingClusters"))
-        {
-            VisitRemaining(__0, state, endTime, strategy);
-        }
-
-        state.FinalizeForWorkers();
-        return false;
-    }
+    internal static ClusterSnapshot? GetSnapshot(SimulationGraph graph) =>
+        _states?.GetOrAdd(graph, static _ => new DispatchState());
 
     private static FastStrategy GetFastStrategy(Type strategy)
     {
@@ -182,32 +131,6 @@ internal static class SimulationGraphFastDispatch
         if (strategy == typeof(ProcessingPrepareSaveStrategy) && !PerformanceRuntime.HasExternalPatches(_saveEvaluate))
             return FastStrategy.PrepareSave;
         return FastStrategy.None;
-    }
-
-    private static void VisitChunk(SimulationGraph graph, HashSet<SimulationCluster> chunk, DispatchState state,
-        SimulationLOD lod, Ticks endTime, ISimulationUpdateStrategy strategy)
-    {
-        foreach (var cluster in chunk)
-        {
-            if (_validOrder(cluster) && _validChunks(cluster))
-                continue;
-
-            using var copy = ScopedList<SimulationCluster>.Get();
-            copy.AddRange(chunk);
-            for (int i = 0; i < copy.Count; i++)
-            {
-                SimulationCluster item = copy[i];
-                if (state.TryMarkVisited(item, out int entryIndex))
-                    EvaluateAndEnqueue(graph, item, entryIndex, lod, endTime, strategy, state);
-            }
-            return;
-        }
-
-        foreach (var cluster in chunk)
-        {
-            if (state.TryMarkVisited(cluster, out int entryIndex))
-                EvaluateAndEnqueue(graph, cluster, entryIndex, lod, endTime, strategy, state);
-        }
     }
 
     private static void VisitRemaining(SimulationGraph graph, DispatchState state, Ticks endTime, ISimulationUpdateStrategy strategy)
@@ -376,7 +299,7 @@ internal static class SimulationGraphFastDispatch
 
     private static bool DrainFlatQueues(SimulationGraph __instance)
     {
-        if (!_enabled || !States.TryGetValue(__instance, out var state) || !state.HasActiveWork)
+        if (_states is not { } states || !states.TryGetValue(__instance, out var state) || !state.HasActiveWork)
             return true;
 
         var current = __instance.CurrentUpdate!.Value;
@@ -394,7 +317,7 @@ internal static class SimulationGraphFastDispatch
             int idx = Interlocked.Increment(ref state.NextLarge) - 1;
             if (idx >= largeCount)
                 break;
-            int entryIdx = large[idx];
+            int entryIdx = large[idx].Index;
             try
             {
                 UpdateClusterFast(ref entries[entryIdx], endTime, useOriginalUpdate);
@@ -494,7 +417,8 @@ internal static class SimulationGraphFastDispatch
         }
 
         int version = _orderVersion(order);
-        if (entry.FlatVersion != version)
+        // 对象池归还时 Clear 也会改变列表版本，复用簇对象时必须重新核对。
+        if (entry.Updatables == null || entry.FlatVersion != version)
         {
             if (!RebuildFlat(ref entry, order, version))
             {
@@ -569,7 +493,7 @@ internal static class SimulationGraphFastDispatch
 
     private static void FinalizeGraphCounts(SimulationGraph __instance)
     {
-        if (!_enabled || !States.TryGetValue(__instance, out var state) || !state.HasActiveWork)
+        if (_states is not { } states || !states.TryGetValue(__instance, out var state) || !state.HasActiveWork)
             return;
         _setNow(__instance, state.ReadyLarge.Count + state.ReadySmall.Count);
         _setSoon(__instance, state.Soon.Count);
@@ -584,15 +508,6 @@ internal static class SimulationGraphFastDispatch
         public int GetHashCode(SimulationGraph obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
-    private struct ClusterEntry
-    {
-        internal SimulationCluster Cluster;
-        internal int Visit;
-        internal int FlatVersion;
-        internal IUpdatableSimulation[]? Updatables;
-        internal int[]? OriginalIndices;
-    }
-
     private enum FastStrategy
     {
         None,
@@ -601,18 +516,13 @@ internal static class SimulationGraphFastDispatch
         PrepareSave
     }
 
-    private sealed class DispatchState
+    private sealed class DispatchState : ClusterSnapshot
     {
-        private readonly Dictionary<SimulationCluster, int> _indices = new();
-        internal ClusterEntry[] Entries = Array.Empty<ClusterEntry>();
-        internal int Count;
-        private int _sourceVersion = int.MinValue;
-        internal int VisitToken;
-
         private int _predBucketInterval;
         private List<int>[]? _predBuckets;
 
-        internal readonly List<int> ReadyLarge = new();
+        internal readonly List<(int Index, int Size)> ReadyLarge = new();
+        private bool _needsSort;
         internal readonly List<int> ReadySmall = new();
         internal readonly List<int> Soon = new();
 
@@ -624,37 +534,14 @@ internal static class SimulationGraphFastDispatch
         internal FastStrategy Strategy;
         internal bool UseOriginalUpdate;
 
-        internal void Begin(HashSet<SimulationCluster> clusters)
+        internal override bool Begin(HashSet<SimulationCluster> clusters, ISimulationUpdateStrategy strategy)
         {
-            int version = _setVersion(clusters);
-            if (_sourceVersion != version)
-            {
-                int needed = clusters.Count;
-                if (Entries.Length < needed)
-                    Array.Resize(ref Entries, needed);
-                else if (Count > needed)
-                    Array.Clear(Entries, needed, Count - needed);
-
-                _indices.Clear();
-                Count = 0;
-                foreach (var c in clusters)
-                {
-                    _indices.Add(c, Count);
-                    Entries[Count++] = new ClusterEntry { Cluster = c, Visit = 0, FlatVersion = int.MinValue };
-                }
-                _sourceVersion = version;
-                VisitToken = 0;
+            bool changed = base.Begin(clusters, strategy);
+            if (changed)
                 _predBucketInterval = 0;
-            }
-
-            if (VisitToken == int.MaxValue)
-            {
-                for (int i = 0; i < Count; i++)
-                    Entries[i].Visit = 0;
-                VisitToken = 0;
-            }
-            VisitToken++;
-
+            Strategy = GetFastStrategy(strategy.GetType());
+            UseOriginalUpdate = PerformanceRuntime.HasExternalPatches(_clusterUpdate);
+            _needsSort = false;
             ReadyLarge.Clear();
             ReadySmall.Clear();
             Soon.Clear();
@@ -663,34 +550,33 @@ internal static class SimulationGraphFastDispatch
             NextSoon = 0;
             UpdatedCount = 0;
             HasActiveWork = true;
+            return changed;
         }
 
-        internal bool TryMarkVisited(SimulationCluster cluster, out int entryIndex)
+        protected override void Prepare(SimulationGraph graph, int index, SimulationLOD lod, in SimulationUpdate update) =>
+            EvaluateAndEnqueue(graph, Entries[index].Cluster, index, lod, update.EndTime, update.Strategy, this);
+
+        internal override void VisitRemaining(SimulationGraph graph, SimulationUpdate update)
         {
-            if (!_indices.TryGetValue(cluster, out entryIndex) || Entries[entryIndex].Visit == VisitToken)
-                return false;
-            Entries[entryIndex].Visit = VisitToken;
-            return true;
+            SimulationGraphFastDispatch.VisitRemaining(graph, this, update.EndTime, update.Strategy);
+            if (_needsSort)
+                ReadyLarge.Sort(static (a, b) => b.Size.CompareTo(a.Size));
         }
 
         internal void AddReady(int entryIndex, SimulationCluster cluster)
         {
-            if (_order(cluster).Count >= LargeClusterThreshold)
-                ReadyLarge.Add(entryIndex);
-            else
+            int size = _order(cluster).Count;
+            if (size < LargeClusterThreshold)
+            {
                 ReadySmall.Add(entryIndex);
+                return;
+            }
+            if (ReadyLarge.Count > 0 && ReadyLarge[^1].Size < size)
+                _needsSort = true;
+            ReadyLarge.Add((entryIndex, size));
         }
 
         internal void AddSoon(int entryIndex) => Soon.Add(entryIndex);
-
-        internal void FinalizeForWorkers()
-        {
-            if (ReadyLarge.Count > 1)
-            {
-                var entries = Entries;
-                ReadyLarge.Sort((a, b) => _order(entries[b].Cluster).Count.CompareTo(_order(entries[a].Cluster).Count));
-            }
-        }
 
         internal void ResetActiveWork()
         {

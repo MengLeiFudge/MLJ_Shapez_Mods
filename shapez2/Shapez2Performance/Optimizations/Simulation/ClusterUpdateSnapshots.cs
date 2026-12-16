@@ -106,98 +106,116 @@ internal static class ClusterUpdateSnapshots
 
     private static void PrepareUpdates(SimulationGraph graph, IReadOnlyList<SimulationLOD> lods)
     {
+        var snapshot = SimulationGraphFastDispatch.GetSnapshot(graph) ?? Snapshots.GetValue(graph, static _ => new ClusterSnapshot());
         var update = graph.CurrentUpdate!.Value;
-        var snapshot = Snapshots.GetValue(graph, static _ => new ClusterSnapshot());
-        snapshot.Begin(_clusters(graph));
+        snapshot.Begin(_clusters(graph), update.Strategy);
         var chunks = _byChunk(graph);
-        var ready = _ready(graph);
-        var soon = _soon(graph);
         using (new ScopedProfilerSample("PrepareClustersByLOD"))
         {
             for (int i = 0; i < lods.Count; i++)
             {
                 SimulationLOD lod = lods[i];
                 if (chunks.TryGetValue(lod.Chunk, out var chunk))
-                    VisitChunk(chunk, snapshot, graph, lod, update, ready, soon);
+                    snapshot.VisitChunk(chunk, graph, lod, update);
             }
         }
         using (new ScopedProfilerSample("PrepareRemainingClusters"))
-            snapshot.VisitRemaining(graph, update, ready, soon);
+            snapshot.VisitRemaining(graph, update);
     }
 
-    private static void VisitChunk(HashSet<SimulationCluster> chunk, ClusterSnapshot snapshot, SimulationGraph graph,
-        SimulationLOD lod, SimulationUpdate update, ConcurrentBag<SimulationCluster> ready, ConcurrentBag<SimulationCluster> soon)
+    internal struct ClusterEntry
     {
-        foreach (var cluster in chunk)
-        {
-            if (_validOrder(cluster) && _validChunks(cluster))
-                continue;
-
-            // 分裂或重索引会改变当前区块的集合，先保存原始顺序。
-            using var copy = ScopedList<SimulationCluster>.Get();
-            copy.AddRange(chunk);
-            foreach (var item in copy)
-                if (snapshot.Visit(item))
-                    _prepare(graph, item, lod, update.EndTime, update.Strategy, ready, soon);
-            return;
-        }
-
-        foreach (var cluster in chunk)
-            if (snapshot.Visit(cluster))
-                _prepare(graph, cluster, lod, update.EndTime, update.Strategy, ready, soon);
+        internal SimulationCluster Cluster;
+        internal int Visit;
+        internal int FlatVersion;
+        internal IUpdatableSimulation[]? Updatables;
+        internal int[]? OriginalIndices;
     }
 
-    private sealed class ClusterSnapshot
+    internal class ClusterSnapshot
     {
         private readonly Dictionary<SimulationCluster, int> _indices = new();
-        private (SimulationCluster Cluster, int Visit)[] _ordered = Array.Empty<(SimulationCluster, int)>();
-        private int _count;
-        private int _sourceVersion;
-        private int _visit;
+        private ClusterEntry[] _spare = Array.Empty<ClusterEntry>();
+        private int _sourceVersion = int.MinValue;
+        internal ClusterEntry[] Entries = Array.Empty<ClusterEntry>();
+        internal int Count;
+        internal int VisitToken;
 
-        internal void Begin(HashSet<SimulationCluster> clusters)
+        internal virtual bool Begin(HashSet<SimulationCluster> clusters, ISimulationUpdateStrategy strategy)
         {
             int version = _version(clusters);
-            if (_sourceVersion != version)
+            bool changed = _sourceVersion != version;
+            if (changed)
             {
-                if (_ordered.Length < clusters.Count)
-                    Array.Resize(ref _ordered, clusters.Count);
-                else if (_count > clusters.Count)
-                    Array.Clear(_ordered, clusters.Count, _count - clusters.Count);
-                _indices.Clear();
-                _count = 0;
+                // 新索引沿用游戏的枚举顺序。旧索引在复制完成前保持可查，防止删除或复用槽位后串簇。
+                if (_spare.Length < clusters.Count)
+                    _spare = new ClusterEntry[Math.Max(clusters.Count, _spare.Length * 2)];
+                int next = 0;
                 foreach (var cluster in clusters)
                 {
-                    _indices.Add(cluster, _count);
-                    _ordered[_count++] = (cluster, 0);
+                    ref var entry = ref _spare[next];
+                    if (next < Count && ReferenceEquals(Entries[next].Cluster, cluster))
+                        entry = Entries[next];
+                    else if (_indices.TryGetValue(cluster, out int old) && ReferenceEquals(Entries[old].Cluster, cluster))
+                        entry = Entries[old];
+                    else
+                        entry = new ClusterEntry { Cluster = cluster };
+                    entry.Visit = 0;
+                    next++;
                 }
+                Array.Clear(Entries, 0, Count);
+                (_spare, Entries) = (Entries, _spare);
+                Count = next;
+                _indices.Clear();
+                for (int i = 0; i < Count; i++)
+                    _indices.Add(Entries[i].Cluster, i);
                 _sourceVersion = version;
-                _visit = 0;
+                VisitToken = 0;
             }
-            if (_visit == int.MaxValue)
+            if (VisitToken == int.MaxValue)
             {
-                for (int i = 0; i < _count; i++)
-                    _ordered[i].Visit = 0;
-                _visit = 0;
+                for (int i = 0; i < Count; i++)
+                    Entries[i].Visit = 0;
+                VisitToken = 0;
             }
-            _visit++;
+            VisitToken++;
+            return changed;
         }
 
-        internal bool Visit(SimulationCluster cluster)
+        internal void VisitChunk(HashSet<SimulationCluster> chunk, SimulationGraph graph, SimulationLOD lod, SimulationUpdate update)
         {
-            if (!_indices.TryGetValue(cluster, out int index) || _ordered[index].Visit == _visit)
-                return false;
-            _ordered[index].Visit = _visit;
-            return true;
+            foreach (var cluster in chunk)
+            {
+                if (_validOrder(cluster) && _validChunks(cluster))
+                    continue;
+                // 分裂或重索引会改变当前区块的集合，先保存原始顺序。
+                using var copy = ScopedList<SimulationCluster>.Get();
+                copy.AddRange(chunk);
+                foreach (var item in copy)
+                    Visit(item);
+                return;
+            }
+            foreach (var cluster in chunk)
+                Visit(cluster);
+
+            void Visit(SimulationCluster cluster)
+            {
+                if (!_indices.TryGetValue(cluster, out int index) || Entries[index].Visit == VisitToken)
+                    return;
+                Entries[index].Visit = VisitToken;
+                Prepare(graph, index, lod, update);
+            }
         }
 
-        internal void VisitRemaining(SimulationGraph graph, SimulationUpdate update,
-            ConcurrentBag<SimulationCluster> ready, ConcurrentBag<SimulationCluster> soon)
+        protected virtual void Prepare(SimulationGraph graph, int index, SimulationLOD lod, in SimulationUpdate update) =>
+            _prepare(graph, Entries[index].Cluster, lod, update.EndTime, update.Strategy, _ready(graph), _soon(graph));
+
+        internal virtual void VisitRemaining(SimulationGraph graph, SimulationUpdate update)
         {
             SimulationLOD lowest = SimulationLOD.Lowest(default);
-            for (int i = 0; i < _count; i++)
-                if (_ordered[i].Visit != _visit)
-                    _prepare(graph, _ordered[i].Cluster, lowest, update.EndTime, update.Strategy, ready, soon);
+            for (int i = 0; i < Count; i++)
+                if (Entries[i].Visit != VisitToken)
+                    Prepare(graph, i, lowest, update);
         }
     }
 }

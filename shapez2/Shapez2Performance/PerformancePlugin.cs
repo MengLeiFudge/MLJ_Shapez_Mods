@@ -522,6 +522,8 @@ internal sealed class PerformanceRuntime : IDisposable
         finally
         {
             _harmony = null;
+            SimulationGraphFastDispatch.Release();
+            ShapeOperationCacheLock.Release();
             RenderRemovalIndex.Clear();
             MapBuildingModels.Clear();
             TrainExchangeOptimization.Release();
