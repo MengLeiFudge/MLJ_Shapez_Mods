@@ -1,6 +1,7 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -12,10 +13,15 @@ internal static class SaveArchiveWorkers
     internal const string PerformanceCoresArgument = "--mlj-perf-save-archive-p-cores";
     internal const string AllCoresArgument = "--mlj-perf-save-archive-all-cores";
 
-    internal static void Run(int count, Action<int> process, bool performanceOnly)
+    private static readonly string[] Arguments = Environment.GetCommandLineArgs();
+    private static readonly bool PerformanceOnly = Arguments.LastOrDefault(arg => arg is PerformanceCoresArgument or AllCoresArgument)
+        == PerformanceCoresArgument;
+    internal static readonly bool SerialCompression = Arguments.Contains(SaveCompression.SerialArgument, StringComparer.Ordinal);
+
+    internal static void Run(int count, Action<int> process, int maxWorkers = int.MaxValue)
     {
-        int processorCount = Environment.ProcessorCount;
-        uint[]? performanceCores = performanceOnly ? GetPerformanceCores() : null;
+        int processorCount = Math.Min(Environment.ProcessorCount, maxWorkers);
+        uint[]? performanceCores = PerformanceOnly ? GetPerformanceCores() : null;
         if (performanceCores != null && RunWorkers(count, Math.Min(processorCount, performanceCores.Length), process, performanceCores))
             return;
         RunWorkers(count, processorCount, process, null);

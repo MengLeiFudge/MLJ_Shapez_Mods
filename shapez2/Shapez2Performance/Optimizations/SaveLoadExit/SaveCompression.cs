@@ -68,8 +68,7 @@ internal static class SaveCompression
         if (_synchronousWrite || !blobs.AllowParallelCompression || !output.CanSeek || output.Position != 0 ||
             blobs.Count < MinimumParallelEntries || Environment.ProcessorCount < 2)
             return false;
-        string[] args = Environment.GetCommandLineArgs();
-        if (args.Contains(SerialArgument, StringComparer.Ordinal))
+        if (SaveArchiveWorkers.SerialCompression)
             return false;
 
         var entries = blobs.Views().Select(blob => new ArchiveEntry(blob.Key, blob.Value)).ToArray();
@@ -78,9 +77,7 @@ internal static class SaveCompression
             return false;
 
         var queue = entries.OrderByDescending(entry => entry.Raw.Count).ToArray();
-        bool performanceOnly = args.LastOrDefault(arg => arg == SaveArchiveWorkers.PerformanceCoresArgument || arg == SaveArchiveWorkers.AllCoresArgument)
-            == SaveArchiveWorkers.PerformanceCoresArgument;
-        SaveArchiveWorkers.Run(queue.Length, index => queue[index].Compress(), performanceOnly);
+        SaveArchiveWorkers.Run(queue.Length, index => queue[index].Compress());
 
         // 原游戏的 ZIP 库按原条目顺序写头和目录，工作线程只处理各自的内容。
         using var archive = new ZipOutputStream(output, StringCodec.FromEncoding(SerializationSettings.Encoding))
