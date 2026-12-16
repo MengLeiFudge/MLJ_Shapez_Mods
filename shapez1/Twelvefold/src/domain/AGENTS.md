@@ -11,6 +11,7 @@
 | 掩码与模板 | `templates.ts` 的 `shapeMask`、`cutTemplate`、`eraseTemplate` | 角选区和边选区分开，消掉实际存在的缝才清色 |
 | 物料与加工分派 | `operations.ts` 的 `operate` | 按操作核对物料、染料、步数和模板 |
 | 里程碑与速率 | `campaign.ts`、`speed.ts`、`content.ts` | 奖励映射、带速和机器加工倍率分开定义 |
+| 电路挑战 | `challenges.ts` 的 `CHALLENGES`、`progress.ts` 的 `canAttempt`、`solve` | 前置题、真值表、整图输入、器件解锁与毕业条件 |
 | 主线和双路线保存 | `progress.ts` 的 `deliver`、`serialize`、`restore` | 当前计数、解锁记录、历史和来信状态 |
 | 生产出题与题库 | [MAM 工艺与题库](../../mam/AGENTS.md) | 工艺验证、候选接纳与数据来源 |
 

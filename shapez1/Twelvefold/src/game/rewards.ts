@@ -1,3 +1,4 @@
+import { CHALLENGES, TRIAL_INDEX } from "../domain/challenges.ts";
 import { campaign } from "../domain/campaign.ts";
 import { productionSpeed } from "../domain/speed.ts";
 import type { Progress } from "../domain/progress.ts";
@@ -18,9 +19,13 @@ function toolNames(root: Engine, ids: readonly string[]): string[] {
 /** completed是下一档奖励序号减一；中心只显示整组解锁摘要与速度，通知列出完整名单。 */
 export function rewardRows(root: Engine, index: number, completed: number, view: "summary" | "details" = "summary"): RewardRow[] {
     const milestone = campaign()[index]; if (!milestone) return [];
+    if (index === TRIAL_INDEX) {
+        const tasks = CHALLENGES.filter(task => task.deliveries === completed + 1);
+        if (tasks.length) return [{ label: text(root, "lab.title"), value: tasks.map(task => text(root, `lab.${task.id}`)).join(" / ") }];
+        return [{ label: text(root, "lab.title"), value: text(root, "lab.finish") }];
+    }
     const names = toolNames(root, milestone.rewards[completed] ?? []), last = completed + 1 === milestone.goals.length;
     if (last && index === campaign().length - 2) names.unshift(text(root, "campaign.trial.short"));
-    if (last && index === campaign().length - 1) names.push(text(root, "campaign.freeplayReward"));
     const values = view === "details" ? names : names.length ? [text(root, `campaign.reward.${milestone.id}.${completed + 1}`)] : [];
     const rows: RewardRow[] = values.map(value => ({ label: text(root, "ui.unlockReward"), value }));
     if (last) {

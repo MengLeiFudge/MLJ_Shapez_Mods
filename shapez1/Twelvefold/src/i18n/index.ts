@@ -8,6 +8,7 @@ import { COLORS } from "../domain/shape.ts";
 import { engineColor } from "../game/colors.ts";
 import { teachingEnglish, teachingChinese } from "./teaching.ts";
 import { automationEnglish, automationChinese } from "./automation.ts";
+import { labEnglish, labChinese } from "./lab.ts";
 import { lettersEnglish, lettersChinese } from "./letters.ts";
 import { BUILDINGS, type BuildingEntry } from "../game/catalog.ts";
 export const SUPPORTED_LANGUAGES = schema.languages;
@@ -21,7 +22,7 @@ for (const language of SUPPORTED_LANGUAGES) {
     for (const entry of BUILDINGS) catalog[entry.tip] = catalog[`tip.${entry.kind === "circuit" ? "circuits" : entry.kind === "machine" ? "machine" : "logistics"}`]!;
 
     catalog["mod.name"] = language.startsWith("zh") ? "萌泪的不妙工坊" : "Twelvefold";
-    Object.assign(catalog, language === "zh-CN" ? mamChinese : mamEnglish, language === "zh-CN" ? teachingChinese : teachingEnglish, language === "zh-CN" ? progressionChinese : progressionEnglish, language === "zh-CN" ? automationChinese : automationEnglish, language === "zh-CN" ? lettersChinese : lettersEnglish);
+    Object.assign(catalog, language === "zh-CN" ? mamChinese : mamEnglish, language === "zh-CN" ? teachingChinese : teachingEnglish, language === "zh-CN" ? progressionChinese : progressionEnglish, language === "zh-CN" ? automationChinese : automationEnglish, language === "zh-CN" ? lettersChinese : lettersEnglish, language === "zh-CN" ? labChinese : labEnglish);
     catalogs[language] = catalog;
 }
 export function language(root: Engine): string {

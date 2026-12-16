@@ -45,7 +45,9 @@ The **seam eraser** can **close the seam at the very top and wipe all color from
     "letter.trial.body": `Dear workshop keeper,
 A round of applause! Seams, seep painting, corner cutting, and seam erasing: you've learned all four workshop crafts. The old place looks better than ever. Now comes the final step toward a fully automatic workshop—the **final trial**!
 On the regular layer, **slots 5 and 7** now hold the **template cutter and template seam eraser**. The **wires layer** is also open, with **both wires, crossing/straight/corner wires, switches, and constant signals**. Feed a shape signal into the **material-inlet side** as a template: it can **apply cuts and seams around the whole shape in one machine, or erase multiple marked seams and clear their neighboring colors at once**!
-As you finish the final trial's targets, I'll send you **target receivers, selectors, and a display** first. Connect the display to a selector to see which corners it picked. Next come **selection operations and templates, virtual processors, logic gates, then comparison and control tools**. Complete the sixth target to open freeplay.
+I've left the basic gates, comparators, displays, virtual rotators and signal receivers in your toolbox. Deliver one trial order, then click **Circuit lab** above the orders on the left. You can work on several challenges in parallel.
+Connect the inputs at the bottom to **Y** at the top and press **Start check**. A green light means you passed. If your answer differs, the lab holds that input so you can trace the mistake. You can use basic gates or reuse the tools you've earned. Where both versions are available, either one earns the same tools.
+**Finish all six orders and pass all eight challenges** to unlock freeplay. Your circuits stay in the lab when you return to the factory.
 — MengLei`,
     "letter.freeplay.title": "A graduation letter from MengLei · Freeplay is open!",
     "letter.freeplay.body": `Dear master workshop keeper,
@@ -104,7 +106,9 @@ export const lettersChinese: Record<keyof typeof lettersEnglish, string> = {
     "letter.trial.body": `亲爱的工坊主：
 为你鼓掌！开缝、渗染、切角、消缝四大手艺你已经全部出师，现在的老工坊比当年最辉煌的时候还要气派！接下来，就是通往全自动工坊的最后一道大考——**最终试炼**！
 这次我在实体层 **5 号位**和 **7 号位**分别给你添置了**电路切割机**和**电路消缝机**，并且正式为你打开了**电路层**（含**两种导线、交叉电线、直通电线、转角电线、开关与恒定信号**）。只要从新机器的**进料侧接入图形模板信号**，它们就能**在一台机器里同时按模板完成整圈的切角与开缝，或者一次性消掉模板指定的多条缝并清空邻格颜色**！
-每完成一个最终试炼目标，我就会送你一批新工具。先给**信号接收器、选区提取器和显示器**。把显示器接在提取器后面，就能看清它选中了哪些角。接下来再给**选区运算与模板、虚拟加工、布尔逻辑、比较与控制**。交完第六个目标就能进入自由模式！
+基础逻辑门、相等比较器、三极管、过滤器、显示器、虚拟旋转机和信号接收器都备好啦！交完第一张订单，就去左边订单上方的**电路试验场**看看。一次有好几道题可选，先做哪道都行。
+把下方的输入接到上方的 **Y**，点**开始验收**。亮绿灯就过关啦！要是算错了，输入会停在出错的那一组，你可以顺着线路找原因。用基础门慢慢搭，或者复用已经拿到的器件都行。同一题有两种做法时，任选一种通过就能拿到奖励。
+试验场会替你保留每道题的电路，点**返回工厂**就能回来接着生产。**交齐六张试炼订单、通过八道电路挑战**，自由模式就开门啦！
 —— 萌泪`,
     "letter.freeplay.title": "来自萌泪的毕业贺信 · 自由模式开启！",
     "letter.freeplay.body": `亲爱的大工坊主：

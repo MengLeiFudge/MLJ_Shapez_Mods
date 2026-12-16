@@ -2,6 +2,7 @@ import { game, type Engine } from "./api.ts";
 import { progress } from "./state.ts";
 import { text } from "../i18n/index.ts";
 import { drawShape } from "./shapes.ts";
+import { CHALLENGES, TRIAL_INDEX } from "../domain/challenges.ts";
 import { showLetterArchive } from "./rewards.ts";
 
 const element = <K extends keyof HTMLElementTagNameMap>(tag: K, parent: Node, label?: string, className?: string): HTMLElementTagNameMap[K] => {
@@ -44,6 +45,13 @@ export class WorkshopGoalsHUD extends game.HUDPinnedShapes {
             event.stopPropagation();
             if (!this.root.hud.hasBlockingOverlayOpen()) showLetterArchive(this.root, progress(this.root));
         };
+        if (state.latestLetter >= TRIAL_INDEX && this.root.hud.parts.twelvefoldLab) {
+            const label = `${text(this.root, "lab.title")} · ${state.solvedCount}/${CHALLENGES.length}`;
+            const challenges = element("button", this.heading, label, "tf-letters");
+            challenges.type = "button";
+            challenges.onmousedown = challenges.onmouseup = event => event.stopPropagation();
+            challenges.onclick = event => { event.stopPropagation(); this.root.hud.parts.twelvefoldLab.toggle() };
+        }
         goals.forEach(goal => {
             this.internalPinShape({ key: goal.shape.key, canUnpin: false, className: "goal", throughputOnly: false });
             const card = this.handles[this.handles.length - 1].element;

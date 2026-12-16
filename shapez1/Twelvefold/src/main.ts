@@ -19,6 +19,8 @@ import { installPersistence } from "./game/state.ts";
 import { installSmartTunnel } from "./game/smart-tunnel.ts";
 import { installWireTunnels } from "./game/wire-tunnels.ts";
 import { installDiagnostics } from "./game/diagnostics.ts";
+import { installLab } from "./game/lab.ts";
+import { installLabHUD } from "./game/lab-hud.ts";
 import { installMcpAdapter } from "./game/mcp-adapter.ts";
 
 class Twelvefold extends game.Mod {
@@ -45,6 +47,8 @@ class Twelvefold extends game.Mod {
         installTranslations(this);
         installTutorials(this);
         installPersistence(this);
+        installLab(this);
+        installLabHUD(this);
     }
 }
 registerMod(Twelvefold, metadata);

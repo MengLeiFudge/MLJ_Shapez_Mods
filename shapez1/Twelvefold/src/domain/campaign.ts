@@ -18,14 +18,10 @@ const milestones: readonly Milestone[] = [
         ["rotate6"], ["rotate5", "rotateMinus5"], [], ["seamErase", "hyperline", "hyperIn", "hyperOut"],
     ]),
     stage("erase", ["Nbepeueueueueueueueuepnb", "NgnunungeueuNgnunungeueu", "NuauernyNuauernyNuauerny", "EgnceunueunuEgnceunueunu"], [
-        [], [], [], ["templateCut", "templateErase", "wire", "wireSecond", "wireTunnel", "wireTunnelStraight", "wireTunnelCorner", "lever", "nativeConstant"],
+        [], [], [], ["templateCut", "templateErase", "wire", "wireSecond", "wireTunnel", "wireTunnelStraight", "wireTunnelCorner", "lever", "nativeConstant", "target1", "target2", "nativeDisplay", "nativeAnd", "nativeOr", "nativeNot", "nativeXor", "nativeCompare", "nativeTransistor", "nativeFilter", "simulateRotateCW", "simulateRotateCCW"],
     ]),
     stage("trial", ["NpaparNrdpdpNpaparNrdpdp", "nrawNydrnrawNydrnrawNydr", "NgdwacDcawdgNgdwacDcawdg", "ngagdyNyeyeungagdyNyeyeu", "nbabNcebnbabNcebnbabNceb", "nbNwnpnpNwnbnbNwnpnpNwnb"], [
-        ["target1", "target2", "maskColor", "maskPiece", "maskSeams", "safeSeams", "nativeDisplay"],
-        ["maskAnd", "maskOr", "maskNot", "geometryTemplate", "makeSeams", "makeTrimLeft", "makeTrimRight"],
-        ["simulateRotateCW", "simulateRotateCCW", "simulatePaint", "simulateTemplateCut", "simulateTemplateErase"],
-        ["nativeAnd", "nand", "nativeOr", "nor", "nativeNot", "nativeXor", "xnor"],
-        ["nativeCompare", "maskContains", "compareGreater", "compareLess", "nativeTransistor", "nativeFilter"], [],
+        [], [], [], [], [], [],
     ]),
 ].map(({ id, keys, rewards }, index) => {
     const seconds = 12 + 8 * index;

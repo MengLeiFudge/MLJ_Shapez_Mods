@@ -12,6 +12,7 @@
 | 实体加工与电路 | `machine-system.ts` 的 `MachineSystem`、`circuits.ts` 的 `CircuitSystem` | 接料、模板读入、待发成品和信号求值 |
 | 运输和选口 | `logistics.ts`、`smart-balancer.ts`、`smart-tunnel.ts`、`wire-tunnels.ts` | 物流缓存、实际流向与邻接变体 |
 | 放置、镜像、快捷栏 | `placement.ts`、`toolbar.ts`、`native-mirrors.ts` | 机身锚点、吸管、变体和原版键位 |
+| 电路试验场 | `lab.ts` 的 `LabSystem`、`lab-hud.ts` 的 `LabHUD` | 远端工作区、原版端口保护、手动验收与镜头跳转 |
 | 进度与 HUD | `state.ts`、`integration.ts`、`hud.ts`、`rewards.ts` | root 状态、解锁判断、中心和左栏 |
 | 资源查找 | `artwork.ts`、`borrowed-assets.ts`、`catalog-icons.ts`、`tutorials.ts` | 机身、蓝图、菜单与用途图分别取值 |
 

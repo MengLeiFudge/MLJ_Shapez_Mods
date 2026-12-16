@@ -11,6 +11,7 @@
 | 安装说明 | `install.json` | `{scriptName}` 由构建工具替换为实际 JS 文件名 |
 | 工艺、电路与基础提示 | `mam.ts`、`automation.ts`、`teaching.ts` | 玩法提示、自动化与教学的简中／英文覆盖 |
 | 奖励、速度与颜色 | `progression.ts` | `campaign.reward.<里程碑ID>.<完成数>` 及界面标签 |
+| 电路挑战 | `lab.ts`、`../domain/challenges.ts` | 题目 ID 配对标题、基础门题面和可选整图题面 |
 | 工坊来信 | `letters.ts`、`../game/rewards.ts` 的 `showWorkshopLetter` | 来信原文和当前按键占位符 |
 | 名称、说明与缺键 | `index.ts` 的 `buildingName`、`buildingDescription`、`text` | 变体文案、纯文本与游戏 HTML 用途 |
 
