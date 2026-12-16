@@ -9,7 +9,7 @@
 | 短码、轮廓和颜色 | `shape.ts` 的 `parse`、`blocks`、`COLOR_HEX` | 片型字母大小写表示缝，空角为 `--`，颜色使用小写 |
 | 染色与消缝 | `shape.ts` 的 `paint`、`seam`、`COLOR_BITS` | 每个连续块从两端累计耗量，颜色按 RGB 位并集叠加 |
 | 掩码与模板 | `templates.ts` 的 `shapeMask`、`cutTemplate`、`eraseTemplate` | 角选区和边选区分开，消掉实际存在的缝才清色 |
-| 物料与加工分派 | `operations.ts` 的 `operate`、`OPERATION_ARITY` | 按操作核对物料、染料、步数和模板 |
+| 物料与加工分派 | `operations.ts` 的 `operate` | 按操作核对物料、染料、步数和模板 |
 | 里程碑与速率 | `campaign.ts`、`speed.ts`、`content.ts` | 奖励映射、带速和机器加工倍率分开定义 |
 | 主线和双路线保存 | `progress.ts` 的 `deliver`、`serialize`、`restore` | 当前计数、解锁记录、历史和来信状态 |
 | 生产出题与题库 | [MAM 工艺与题库](../../mam/AGENTS.md) | 工艺验证、候选接纳与数据来源 |

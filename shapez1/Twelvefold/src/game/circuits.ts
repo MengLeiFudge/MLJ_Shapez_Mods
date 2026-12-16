@@ -41,9 +41,8 @@ export class CircuitSystem extends game.GameSystemWithFilter {
                 const rotating = spec.kind === "simulateRotateCW" || spec.kind === "simulateRotateCCW";
                 const operation = rotating ? "rotate" : spec.kind === "simulatePaint" ? "paint" : spec.kind === "simulateTemplateCut" ? "templateCut" : "templateErase";
                 const color = b?.getItemType() === "color" ? colorCode(b.color) : null;
-                const result = operate(operation, { shapes: [itemShape(a)],
+                const product = operate(operation, { shape: itemShape(a),
                     steps: spec.kind === "simulateRotateCCW" ? -1 : 1, dye: dyeHue(color), template: itemShape(b) });
-                const product = result.canProcess ? result.products[0] : null;
                 return [product ? shapeItem(this.root, product) : null];
             }
             case "nand": case "nor": case "xnor": {

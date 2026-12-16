@@ -10,7 +10,7 @@ import { installSmartBalancers } from "./smart-balancer.ts";
 const byKind = new Map(specs.filter(spec => spec.kind !== "merge" && spec.kind !== "split").map(spec => [spec.kind, spec]));
 const hyper = (kind: string): boolean => kind.startsWith("hyper");
 /** 先填充空闲出口，出料动画与下游腾位并行；实际交接由原版出口检查背压。 */
-export function canOutput(root: Engine, entity: Engine, index: number, item: Engine): boolean {
+function canOutput(root: Engine, entity: Engine, index: number, item: Engine): boolean {
     const slot = entity.components.ItemEjector?.slots[index];
     if (!slot || slot.item) return false;
     if (slot.cachedBeltPath) return true;
@@ -51,12 +51,12 @@ export class LogisticsSystem extends game.GameSystemWithFilter {
                 }
                 continue;
             }
-            for (let attempt = 0; attempt < (machine.kind === "hyperOut" ? 3 : 1); attempt++) this.route(entity);
+            for (let attempt = 0; attempt < lanes; attempt++) this.routeHyperOutput(entity);
         }
         if (this.dirty) this.rebuildGraph(entities);
         this.moveHyperlinks(entities);
     }
-    private route(entity: Engine): void {
+    private routeHyperOutput(entity: Engine): void {
         const machine = machineOf(entity)!;
         if (machine.transportCredit < 1) return;
         const indices = Array.from({ length: machine.inputs.length }, (_, i) => (machine.cursor + i) % machine.inputs.length);
@@ -64,11 +64,11 @@ export class LogisticsSystem extends game.GameSystemWithFilter {
             const item = machine.inputs[input]; if (!item) continue;
             const count = entity.components.ItemEjector.slots.length;
             const outputs = Array.from({ length: count }, (_, i) => (machine.cursor + i) % count);
-            const output = outputs.find(index => index >= 0 && (!hyper(machine.kind) || machine.channelCredits[index]! >= 1) && canOutput(this.root, entity, index, item));
+            const output = outputs.find(index => machine.channelCredits[index]! >= 1 && canOutput(this.root, entity, index, item));
             if (output === undefined || !entity.components.ItemEjector.tryEject(output, item)) continue;
             machine.inputs[input] = null; machine.transportCredit--;
-            if (hyper(machine.kind)) machine.channelCredits[output]!--;
-            machine.cursor = machine.kind === "merge" ? (input + 1) % machine.inputs.length : (output + 1) % Math.max(1, count);
+            machine.channelCredits[output]!--;
+            machine.cursor = (output + 1) % count;
             return;
         }
     }
@@ -133,7 +133,7 @@ export function installLogistics(mod: Engine): void {
     registerHyperline(mod);
     for (const entry of BUILDINGS.filter(entry => entry.kind === "logistics" && byKind.has(entry.id) && entry.id !== "hyperline")) {
         const spec = entry.logistics!;
-        registerBuilding(mod, entry, entity => addMachineComponents(entity, !!spec.signal), (entity, mirror, variant) => {
+        registerBuilding(mod, entry, entity => addMachineComponents(entity), (entity, mirror, variant) => {
             const ports = catalogEntry(entry.metaId, variant)!;
             entity.components.TwelvefoldMachine.configure(spec.kind, hyper(spec.kind) ? 6 : ports.inputs.length, ports.outputs.length);
             setRolePorts(entity, ports, mirror);

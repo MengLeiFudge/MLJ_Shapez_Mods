@@ -5,7 +5,7 @@ import { FREEPLAY_BOOST_SPEED } from "../domain/speed.ts";
 import { BUILDINGS, type BuildingEntry } from "./catalog.ts";
 import { MOD_ID, isBuildingUnlocked, peekProgress } from "./state.ts";
 import { buildingNameZh } from "../i18n/index.ts";
-import { operate, OPERATION_ARITY, type Operation } from "../domain/operations.ts";
+import { operate, type Operation } from "../domain/operations.ts";
 import { Shape, dyeHue, type Dye } from "../domain/shape.ts";
 import { machineOf } from "./components.ts";
 import { colorCode } from "./shapes.ts";
@@ -213,8 +213,7 @@ export function describeMachine(root: Engine, entity: Engine): MachineDescriptor
     const spec = entry.machine!;
     const state = peekProgress(root);
     if (!state) return null;
-    const arity = OPERATION_ARITY[spec.operation];
-    if (!arity || machine.inputs.length < arity[0] || machine.outputs.length < arity[1]) return null;
+    if (!machine.inputs.length || !machine.outputs.length) return null;
     return {
         buildingId: entry.metaId,
         variant: entry.variant,
@@ -248,7 +247,7 @@ export function evaluate(spec: EvaluateSpec | null | undefined, inputs: readonly
     for (let slot = entry.inputs.length; slot < listed.length; slot++) {
         if (listed[slot]) return fail("invalid_slot", `${entry.metaId} has no input slot ${slot}`, slot);
     }
-    const shapes: Shape[] = [];
+    let shape: Shape | null = null;
     let dye: Dye | null = null;
     for (let slot = 0; slot < entry.inputs.length; slot++) {
         const role: EvaluateKind = entry.inputs[slot]!.filter === "color" ? "color" : "shape";
@@ -256,9 +255,8 @@ export function evaluate(spec: EvaluateSpec | null | undefined, inputs: readonly
         if (!item) return fail("missing_input", `Missing ${role} input for slot ${slot}`, slot);
         if (item.kind !== role) return fail("wrong_kind", `Slot ${slot} expects ${role}, got ${String(item.kind)}`, slot);
         if (role === "shape") {
-            const shape = parseWhole(item.key);
+            shape = parseWhole(item.key);
             if (!shape) return fail("invalid_shape", `Slot ${slot} is not a whole Twelvefold shape key: ${item.key}`, slot);
-            shapes.push(shape);
         } else {
             const code = dyeHue(colorCode(item.key) ?? item.key);
             if (!code) return fail("invalid_color", `Slot ${slot} needs red, green or blue, got ${item.key}`, slot);
@@ -273,10 +271,10 @@ export function evaluate(spec: EvaluateSpec | null | undefined, inputs: readonly
         if (!template) return fail("invalid_template", `signals.template is not a whole Twelvefold shape key: ${key}`);
     }
     let result;
-    try { result = operate(machine.operation, { shapes, dye, steps: machine.steps ?? null, template }) }
+    try { result = operate(machine.operation, { shape, dye, steps: machine.steps, template }) }
     catch (error) { return fail("cannot_process", String((error as Error)?.message ?? error)) }
-    if (!result.valid || !result.canProcess) return fail("cannot_process", `${entry.metaId} cannot process these inputs`);
-    return { outputs: result.products.flatMap((product, slot) => product ? [{ slot, kind: "shape" as const, key: product.key, count: 1 }] : []) };
+    if (!result) return fail("cannot_process", `${entry.metaId} cannot process these inputs`);
+    return { outputs: [{ slot: 0, kind: "shape", key: result.key, count: 1 }] };
 }
 
 /** 注册到 `window.__SHAPEZ_MCP_ADAPTERS__`；未接管的地图返回 null。 */

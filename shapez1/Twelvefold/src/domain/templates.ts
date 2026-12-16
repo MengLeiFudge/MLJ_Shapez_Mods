@@ -70,9 +70,3 @@ export function seamReach(shape: Shape, edge: number): number {
 }
 /** 固定局部几何判断，不尝试缝组合或加工方案；所有安全入口可以同时使用。 */
 export function safeSeams(shape: Shape, forbidden: number): number { return angleMask(i => !(seamReach(shape, i) & forbidden)) }
-/** 多个入口的染色覆盖取并集；不重复计算叠色次数。 */
-export function coveredAngles(shape: Shape, seams: number): number {
-    let covered = 0;
-    for (let i = 0; i < 12; i++) if (seams & (1 << i)) covered |= seamReach(shape, i);
-    return covered;
-}

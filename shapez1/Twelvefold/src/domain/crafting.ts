@@ -1,27 +1,6 @@
-import { Shape, RAW_SHAPES, seam, trim, paint, DYES, type Dye, type Piece } from "./shape.ts";
+import { Shape, RAW_SHAPES, paint, DYES, type Dye } from "./shape.ts";
 import { ALL_ANGLES, angleMask, colorMask, seamMask, countMask, adjacentEdges, edgeVertices, geometryTemplate, seamTemplate, cutTemplate, eraseTemplate, safeSeams } from "./templates.ts";
 
-export const at = (shape: Shape, index: number, change: (shape: Shape) => Shape): Shape => change(shape.rotate(-index)).rotate(index);
-export const open = (shape: Shape, ...indices: number[]): Shape => indices.reduce((result, index) => at(result, index, value => seam(value, true)), shape);
-export const erase = (shape: Shape, ...indices: number[]): Shape => indices.reduce((result, index) => at(result, index, value => seam(value, false)), shape);
-/** 对指定角执行切削；N依次左右切，保留颜色、接缝及已有切削。 */
-export function cutCorners(shape: Shape, piece: Exclude<Piece, "E">, ...indices: number[]): Shape {
-    for (const index of indices) {
-        if (piece !== "D") shape = at(shape, index, value => trim(value, true));
-        if (piece !== "A") shape = at(shape, index, value => trim(value, false));
-    }
-    return shape;
-}
-/** 只用实体切角操作塑形，保留已有颜色与接缝。 */
-export function sculpt(period: string, source: Shape = RAW_SHAPES[0]): Shape {
-    let shape = source;
-    for (let index = 0; index < 12; index++) {
-        const piece = period[index % period.length] as Piece;
-        if (piece === "A" || piece === "N") shape = at(shape, index, value => trim(value, true));
-        if (piece === "D" || piece === "N") shape = at(shape, index, value => trim(value, false));
-    }
-    return shape;
-}
 export type Route = "plain" | "erase";
 export type Difficulty = 1 | 2 | 3 | 4;
 export type Guard = "A" | "E";

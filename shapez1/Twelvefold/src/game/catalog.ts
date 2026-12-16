@@ -1,14 +1,13 @@
 import { MACHINES, type MachineSpec } from "../domain/content.ts";
-import { OPERATION_ARITY } from "../domain/operations.ts";
 
 export type Side = "top" | "right" | "bottom" | "left";
 /** 顺序就是加工/信号索引；镜像只移动坐标和方向，不重排角色。 */
 export interface RolePort { role: string; x: number; y: number; side: Side; filter?: string }
-export interface NodeSpec { kind: string; inputs: readonly string[]; outputs: readonly string[]; label: string }
-export interface LogisticsSpec { kind: string; inputs: readonly RolePort[]; outputs: readonly RolePort[]; height?: number; signal?: boolean; label: string }
+export interface NodeSpec { kind: string; inputs: readonly string[]; outputs: readonly string[] }
+export interface LogisticsSpec { kind: string; inputs: readonly RolePort[]; outputs: readonly RolePort[]; height?: number }
 export interface BuildingEntry {
     id: string; metaId: string; variant: string; layer: "regular" | "wires";
-    kind: "native" | "machine" | "logistics" | "circuit"; key: string; tip: string; label: string;
+    kind: "native" | "machine" | "logistics" | "circuit"; key: string; tip: string;
     width: number; height: number;
     placementLayers?: readonly ("regular" | "wires")[];
     inputs: readonly RolePort[]; outputs: readonly RolePort[]; signals: readonly RolePort[];
@@ -17,42 +16,41 @@ export interface BuildingEntry {
 
 const port = (role: string, side: Side, x = 0, y = 0, filter?: string): RolePort => ({ role, side, x, y, ...(filter ? { filter } : {}) });
 export const LOGISTICS: readonly LogisticsSpec[] = [
-    { kind: "merge", inputs: [port("main", "bottom"), port("sideA", "left"), port("sideB", "right")], outputs: [port("product", "top")], label: "3→1" },
-    { kind: "split", inputs: [port("main", "bottom")], outputs: [port("straight", "top"), port("sideA", "left"), port("sideB", "right")], label: "1→3" },
-    { kind: "crossing", inputs: [port("A", "bottom"), port("B", "left")], outputs: [port("A", "top"), port("B", "right")], label: "╳" },
-    { kind: "hyperline", inputs: [], outputs: [], label: "⇔" },
-    { kind: "hyperIn", inputs: [port("main", "bottom", 0, 1), port("sideA", "left", 0, 1), port("sideB", "right", 0, 1)], outputs: [], height: 2, label: "3⇒" },
-    { kind: "hyperOut", inputs: [], outputs: [port("straight", "top"), port("sideA", "left"), port("sideB", "right")], height: 2, label: "⇒3" },
+    { kind: "merge", inputs: [port("main", "bottom"), port("sideA", "left"), port("sideB", "right")], outputs: [port("product", "top")] },
+    { kind: "split", inputs: [port("main", "bottom")], outputs: [port("straight", "top"), port("sideA", "left"), port("sideB", "right")] },
+    { kind: "crossing", inputs: [port("A", "bottom"), port("B", "left")], outputs: [port("A", "top"), port("B", "right")] },
+    { kind: "hyperline", inputs: [], outputs: [] },
+    { kind: "hyperIn", inputs: [port("main", "bottom", 0, 1), port("sideA", "left", 0, 1), port("sideB", "right", 0, 1)], outputs: [], height: 2 },
+    { kind: "hyperOut", inputs: [], outputs: [port("straight", "top"), port("sideA", "left"), port("sideB", "right")], height: 2 },
 ];
 export const NODES: readonly NodeSpec[] = [
-    { kind: "target1", inputs: [], outputs: ["shape"], label: "R" },
-    { kind: "target2", inputs: [], outputs: ["shape"], label: "RⅡ" },
-    { kind: "simulateRotateCW", inputs: ["shape"], outputs: ["shape"], label: "+30°" },
-    { kind: "simulateRotateCCW", inputs: ["shape"], outputs: ["shape"], label: "−30°" },
-    { kind: "simulatePaint", inputs: ["shape", "color"], outputs: ["shape"], label: "RGB" },
-    { kind: "simulateTemplateCut", inputs: ["shape", "template"], outputs: ["shape"], label: "Q+│" },
-    { kind: "simulateTemplateErase", inputs: ["shape", "template"], outputs: ["shape"], label: "│−◇" },
-    { kind: "nand", inputs: ["boolean", "boolean"], outputs: ["boolean"], label: "NAND" },
-    { kind: "nor", inputs: ["boolean", "boolean"], outputs: ["boolean"], label: "NOR" },
-    { kind: "xnor", inputs: ["boolean", "boolean"], outputs: ["boolean"], label: "XNOR" },
-    { kind: "maskColor", inputs: ["shape", "color"], outputs: ["shape"], label: "●" },
-    { kind: "maskPiece", inputs: ["shape", "shape"], outputs: ["shape"], label: "◇" },
-    { kind: "maskSeams", inputs: ["shape"], outputs: ["shape"], label: "│" },
-    { kind: "maskAnd", inputs: ["shape", "shape"], outputs: ["shape"], label: "∩" },
-    { kind: "maskOr", inputs: ["shape", "shape"], outputs: ["shape"], label: "∪" },
-    { kind: "maskNot", inputs: ["shape"], outputs: ["shape"], label: "¬" },
-    { kind: "makeSeams", inputs: ["shape", "shape"], outputs: ["shape"], label: "◇│" },
-    { kind: "safeSeams", inputs: ["shape", "shape"], outputs: ["shape"], label: "≤8" },
-    { kind: "makeTrimLeft", inputs: ["shape", "shape"], outputs: ["shape"], label: "◇◩L" },
-    { kind: "makeTrimRight", inputs: ["shape", "shape"], outputs: ["shape"], label: "R◪◇" },
-    { kind: "geometryTemplate", inputs: ["shape", "shape"], outputs: ["shape"], label: "◇" },
-    { kind: "maskContains", inputs: ["shape", "shape"], outputs: ["boolean"], label: "⊇" },
-    { kind: "compareGreater", inputs: ["quantity", "quantity"], outputs: ["boolean"], label: ">" },
-    { kind: "compareLess", inputs: ["quantity", "quantity"], outputs: ["boolean"], label: "<" },
+    { kind: "target1", inputs: [], outputs: ["shape"] },
+    { kind: "target2", inputs: [], outputs: ["shape"] },
+    { kind: "simulateRotateCW", inputs: ["shape"], outputs: ["shape"] },
+    { kind: "simulateRotateCCW", inputs: ["shape"], outputs: ["shape"] },
+    { kind: "simulatePaint", inputs: ["shape", "color"], outputs: ["shape"] },
+    { kind: "simulateTemplateCut", inputs: ["shape", "template"], outputs: ["shape"] },
+    { kind: "simulateTemplateErase", inputs: ["shape", "template"], outputs: ["shape"] },
+    { kind: "nand", inputs: ["boolean", "boolean"], outputs: ["boolean"] },
+    { kind: "nor", inputs: ["boolean", "boolean"], outputs: ["boolean"] },
+    { kind: "xnor", inputs: ["boolean", "boolean"], outputs: ["boolean"] },
+    { kind: "maskColor", inputs: ["shape", "color"], outputs: ["shape"] },
+    { kind: "maskPiece", inputs: ["shape", "shape"], outputs: ["shape"] },
+    { kind: "maskSeams", inputs: ["shape"], outputs: ["shape"] },
+    { kind: "maskAnd", inputs: ["shape", "shape"], outputs: ["shape"] },
+    { kind: "maskOr", inputs: ["shape", "shape"], outputs: ["shape"] },
+    { kind: "maskNot", inputs: ["shape"], outputs: ["shape"] },
+    { kind: "makeSeams", inputs: ["shape", "shape"], outputs: ["shape"] },
+    { kind: "safeSeams", inputs: ["shape", "shape"], outputs: ["shape"] },
+    { kind: "makeTrimLeft", inputs: ["shape", "shape"], outputs: ["shape"] },
+    { kind: "makeTrimRight", inputs: ["shape", "shape"], outputs: ["shape"] },
+    { kind: "geometryTemplate", inputs: ["shape", "shape"], outputs: ["shape"] },
+    { kind: "maskContains", inputs: ["shape", "shape"], outputs: ["boolean"] },
+    { kind: "compareGreater", inputs: ["quantity", "quantity"], outputs: ["boolean"] },
+    { kind: "compareLess", inputs: ["quantity", "quantity"], outputs: ["boolean"] },
 ];
 
 const COMPACT_NODES = ["maskColor", "maskAnd", "maskOr", "makeSeams", "safeSeams", "makeTrimLeft", "makeTrimRight", "geometryTemplate"];
-const labels: Record<string, string> = { templateCut: "Q+│", templateErase: "│−◇", seamCut: "│+", seamErase: "│−", trimLeft: "◩ L", trimRight: "R ◪", rotate: "+30°", rotateCCW: "−30°", rotate2: "+60°", rotateMinus2: "−60°", rotate3: "+90°", rotateMinus3: "−90°", rotate4: "+120°", rotateMinus4: "−120°", rotate5: "+150°", rotateMinus5: "−150°", rotate6: "180°", paint: "8" };
 const OPPOSITE_IDS: Record<string, string> = { trimLeft: "trimRight", trimRight: "trimLeft", simulateRotateCW: "simulateRotateCCW", simulateRotateCCW: "simulateRotateCW", makeTrimLeft: "makeTrimRight", makeTrimRight: "makeTrimLeft", compareGreater: "compareLess", compareLess: "compareGreater", rotate: "rotateCCW", rotateCCW: "rotate", rotate2: "rotateMinus2", rotateMinus2: "rotate2", rotate3: "rotateMinus3", rotateMinus3: "rotate3", rotate4: "rotateMinus4", rotateMinus4: "rotate4", rotate5: "rotateMinus5", rotateMinus5: "rotate5" };
 /** 每个数字键固定选择首项，其余项使用原版的切换变体按键。 */
 export interface ToolbarGroup { digit: number; buildings: readonly string[] }
@@ -88,17 +86,15 @@ const native = (id: string, metaId: string, variant = "default", width = 1): Bui
     layer: ["wire", "wire_tunnel", "logic_gate", "comparator", "constant_signal", "transistor"].includes(metaId) ? "wires" : "regular",
     // 原版共享栏建筑可在两个视图放置；实体仍保存在 meta.getLayer() 指定的层。
     ...(["storage", "reader", "lever", "filter", "display", "item_producer"].includes(metaId) ? { placementLayers: ["regular", "wires"] as const } : {}),
-    key: `native.${id}`, tip: "tip.native", label: "",
+    key: `native.${id}`, tip: "tip.native",
     inputs: id === "balancer" ? [port("A", "bottom"), port("B", "bottom", 1)] : [],
     outputs: id === "balancer" ? [port("A", "top"), port("B", "top", 1)] : [], signals: [],
 });
 const machine = (spec: MachineSpec): BuildingEntry => {
-    const [count, outputs] = OPERATION_ARITY[spec.operation], dye = spec.operation === "paint";
-    const inputRoles = count > 1 ? ["A", "B"] : ["main"];
-    const outputRoles = outputs > 1 ? ["A", "B"] : ["product"];
-    return { id: spec.id, metaId: `tf_machine_${spec.id}`, variant: "default", kind: "machine", machine: spec, layer: "regular", key: `machine.${spec.id}`, tip: `tip.${spec.operation}`, label: labels[spec.id] ?? labels[spec.operation]!, width: spec.width, height: 1,
-        inputs: spec.id === "seepPaint" ? [port("main", "left", 0, 0, "shape"), port("dye", "top", 1, 0, "color")] : [...Array.from({ length: count }, (_, i) => port(inputRoles[i]!, "bottom", i, 0, "shape")), ...(dye ? [port("dye", "bottom", count, 0, "color")] : [])],
-        outputs: spec.id === "seepPaint" ? [port("product", "right", 1)] : Array.from({ length: outputs }, (_, i) => port(outputRoles[i]!, "top", i)),
+    const dye = spec.operation === "paint";
+    return { id: spec.id, metaId: `tf_machine_${spec.id}`, variant: "default", kind: "machine", machine: spec, layer: "regular", key: `machine.${spec.id}`, tip: `tip.${spec.operation}`, width: spec.width, height: 1,
+        inputs: dye ? [port("main", "left", 0, 0, "shape"), port("dye", "top", 1, 0, "color")] : [port("main", "bottom", 0, 0, "shape")],
+        outputs: dye ? [port("product", "right", 1)] : [port("product", "top")],
         signals: spec.operation === "templateCut" || spec.operation === "templateErase" ? [port("template", "bottom")] : [] };
 };
 /** 工具栏、注册、端口、解锁和资源均只消费这份目录。原版建筑的实际组件仍归游戏所有。 */
@@ -106,19 +102,19 @@ export const BUILDINGS: readonly BuildingEntry[] = [
     native("belt", "belt"), native("balancer", "balancer", "default", 2),
     native("tunnel1", "underground_belt", "twelvefoldSmart"), native("tunnel2", "underground_belt", "twelvefoldSmart2"), { ...native("storage", "storage", "default", 2), height: 2 }, native("miner", "miner", "chainable"),
     native("itemProducer", "item_producer"),
-    { ...native("trash", "trash"), outputs: [], label: "×" },
+    native("trash", "trash"),
     native("wire", "wire", "default"), native("wireSecond", "wire", "second"), native("wireTunnel", "wire_tunnel", "default"),
     native("wireTunnelStraight", "wire_tunnel", "twelvefoldStraight"), native("wireTunnelCorner", "wire_tunnel", "twelvefoldCorner"),
     native("nativeFilter", "filter", "default", 2), native("reader", "reader"), native("nativeDisplay", "display"), native("lever", "lever"),
     native("nativeConstant", "constant_signal"), native("nativeCompare", "comparator"), native("nativeTransistor", "transistor"),
     native("nativeAnd", "logic_gate"), native("nativeOr", "logic_gate", "or"), native("nativeNot", "logic_gate", "not"), native("nativeXor", "logic_gate", "xor"),
     ...MACHINES.map(machine),
-    ...LOGISTICS.map(spec => ({ id: spec.kind, metaId: `tf_logistics_${spec.kind}`, variant: "default", kind: "logistics" as const, logistics: spec, layer: "regular" as const, key: `machine.${spec.kind}`, tip: `tip.${spec.kind}`, label: spec.label, width: 1, height: spec.height ?? 1, inputs: spec.inputs, outputs: spec.outputs, signals: spec.signal ? [port("template", "left")] : [] })),
+    ...LOGISTICS.map(spec => ({ id: spec.kind, metaId: `tf_logistics_${spec.kind}`, variant: "default", kind: "logistics" as const, logistics: spec, layer: "regular" as const, key: `machine.${spec.kind}`, tip: `tip.${spec.kind}`, width: 1, height: spec.height ?? 1, inputs: spec.inputs, outputs: spec.outputs, signals: [] })),
     ...NODES.map(spec => {
         const gate = ["nand", "nor", "xnor", "maskAnd", "maskOr", "maskContains", "compareGreater", "compareLess"].includes(spec.kind);
         const sideInput = spec.inputs.length === 2 && !gate;
         return { id: spec.kind, metaId: `tf_node_${spec.kind}${COMPACT_NODES.includes(spec.kind) ? "_compact" : ""}`, variant: "default", kind: "circuit" as const, node: spec, layer: "wires" as const, key: `node.${spec.kind}`,
-            tip: `tip.${spec.kind}`, label: spec.label,
+            tip: `tip.${spec.kind}`,
             width: sideInput || gate ? 1 : Math.max(1, spec.inputs.length, spec.outputs.length), height: 1, inputs: [], outputs: [],
             signals: gate ? [port(spec.inputs[0]!, "left"), port(spec.inputs[1]!, "right"), port(spec.outputs[0]!, "top")] : sideInput ? [port(spec.inputs[0]!, "bottom"), port(spec.inputs[1]!, "right"), port(spec.outputs[0]!, "top")] : [...spec.inputs.map((role, i) => port(role, "bottom", i)), ...spec.outputs.map((role, i) => port(role, "top", i))] };
     }),

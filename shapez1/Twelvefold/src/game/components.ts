@@ -29,8 +29,8 @@ export class MachineComponent extends game.Component {
         copy.transportCredit = 0; copy.channelCredits = [0, 0, 0];
     }
 }
-export interface Port { x: number; y: number; direction: Engine; filter?: string }
-export function setPorts(entity: Engine, inputs: readonly Port[], outputs: readonly Port[], signal = false): void {
+interface Port { x: number; y: number; direction: Engine; filter?: string }
+function setPorts(entity: Engine, inputs: readonly Port[], outputs: readonly Port[]): void {
     entity.components.ItemAcceptor?.setSlots(inputs.map(port => ({ pos: vector(port.x, port.y), direction: port.direction, filter: port.filter ?? null })));
     entity.components.ItemEjector?.setSlots(outputs.map(port => ({ pos: vector(port.x, port.y), direction: port.direction })));
     const underlays = entity.components.BeltUnderlays;
@@ -40,7 +40,6 @@ export function setPorts(entity: Engine, inputs: readonly Port[], outputs: reado
         const unique = new Map(lanes.map(port => [`${port.x}:${port.y}:${port.direction}`, { pos: vector(port.x, port.y), direction: port.direction }]));
         underlays.underlays = [...unique.values()];
     }
-    if (entity.components.WiredPins) entity.components.WiredPins.setSlots(signal ? [{ pos: vector(0, 0), direction: direction.left, type: game.enumPinSlotType.logicalAcceptor }] : []);
 }
 /** 物料槽与信号槽保持目录顺序，使加工结果始终从对应角色输出。 */
 export function setRolePorts(entity: Engine, entry: BuildingEntry, mirror: number): void {
