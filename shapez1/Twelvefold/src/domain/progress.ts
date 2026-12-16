@@ -19,7 +19,6 @@ export class Progress {
     private unlockedCount = 0;
     /** 已展示的里程碑来信索引；campaign().length表示自由模式贺信，-1表示尚未展示。 */
     announcedMilestone = -1;
-    revision = 0;
     constructor(readonly seed: number, order?: Order, eraseOrder?: Order) {
         this.order = order ?? generateOrder(seed, 1, "plain"); this.randomTarget = Shape.parse(this.order.key);
         this.eraseOrder = eraseOrder ?? generateOrder(seed, 1, "erase"); this.eraseTarget = Shape.parse(this.eraseOrder.key);
@@ -61,7 +60,7 @@ export class Progress {
             this.eraseOrder = generateOrder(this.seed, id - campaign().length, "erase"); this.eraseTarget = Shape.parse(this.eraseOrder.key);
             this.targetHistory.plain.add(this.randomTarget.canonical); this.targetHistory.erase.add(this.eraseTarget.canonical);
         }
-        this.targetRevision++; this.revision++;
+        this.targetRevision++;
     }
     private advanceRoute(route: Route): void {
         const current = route === "plain" ? this.order : this.eraseOrder;
@@ -74,23 +73,21 @@ export class Progress {
         if (!this.freeplay || (this.order.edited && this.eraseOrder.edited)) return;
         this.freeplayBoosted = false;
         this.order.edited = this.eraseOrder.edited = true;
-        this.revision++;
     }
     canDeliver(shape: Shape): boolean { return shape.whole }
     deliver(shape: Shape): boolean {
         if (!this.canDeliver(shape)) return false;
         if (this.freeplay) {
-            let matched = false;
             for (const route of ["plain", "erase"] as const) {
                 const target = route === "plain" ? this.randomTarget : this.eraseTarget, order = route === "plain" ? this.order : this.eraseOrder;
                 if (!target.equivalent(shape)) continue;
-                matched = true;
-                if (++order.delivered >= order.required) {
+                // 满额时直接换单，生成下一题失败时旧订单仍满足读档条件。
+                if (order.delivered + 1 < order.required) order.delivered++;
+                else {
                     this.advanceRoute(route);
                     if (!order.edited) this.freeplayBoosted = true;
                 }
             }
-            if (!matched) return true;
         } else {
             const index = this.milestone!.goals.findIndex(goal => goal.shape.equivalent(shape));
             if (index < 0 || this.campaignCounts[index]! >= this.milestone!.goals[index]!.required) return true;
@@ -98,7 +95,7 @@ export class Progress {
             this.recordUnlocks();
             if (this.completedCount === this.milestone!.goals.length) { this.campaignIndex++; this.resetCampaignCounts(); this.recordUnlocks() }
         }
-        this.revision++; return true;
+        return true;
     }
     serialize(): object {
         return { version: SAVE_VERSION, seed: this.seed, order: this.order, eraseOrder: this.eraseOrder,

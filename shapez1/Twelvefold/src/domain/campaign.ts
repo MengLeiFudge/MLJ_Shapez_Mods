@@ -3,7 +3,7 @@ import { productionSpeed } from "./speed.ts";
 export interface CampaignGoal { shape: Shape; required: number }
 export interface Milestone { id: string; goals: readonly CampaignGoal[]; rewards: readonly (readonly string[])[] }
 export interface UnlockRequirement { milestone: number; completed: number }
-const startingTools = new Set(["belt", "miner", "minerChain", "trash", "storage", "reader"]);
+const startingTools = new Set(["belt", "miner", "trash", "storage", "reader"]);
 const unlocks = new Map<string, UnlockRequirement>();
 const stage = (id: string, keys: readonly string[], rewards: Milestone["rewards"]) => ({ id, keys, rewards });
 /** 定稿图册的19个目标；图形名与制作步骤不进入玩家界面。 */
