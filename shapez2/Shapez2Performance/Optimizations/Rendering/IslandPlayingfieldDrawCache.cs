@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Linq.Expressions;
+using System.Reflection.Emit;
+using Core.Collections.Disposables;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Core.Collections.Scoped;
@@ -56,8 +59,45 @@ internal static class IslandPlayingfieldDrawCache
             Type.EmptyTypes, typeof(void)), "Cache", "Dispose");
         batch.Patch(_draw, prefix: new HarmonyMethod(patch, nameof(Draw)) { priority = Priority.Last });
         batch.Patch(unregister, postfix: new HarmonyMethod(patch, nameof(Unregister)));
-        batch.Patch(dispose, postfix: new HarmonyMethod(patch, nameof(Dispose)));
+        batch.Patch(dispose, transpiler: new HarmonyMethod(patch, nameof(ReplaceCacheDisposal)),
+            postfix: new HarmonyMethod(patch, nameof(Dispose)));
         batch.OnCommit(static () => { }, Geometries.Clear);
+    }
+
+    private static IEnumerable<CodeInstruction> ReplaceCacheDisposal(IEnumerable<CodeInstruction> instructions)
+    {
+        var body = instructions.ToList();
+        Type entry = PatchGuard.RequireType("Game.Core.Rendering.Islands.PlayingField.IslandPlayingfieldDrawer+CustomCacheEntry, SPZGameAssembly");
+        Type dictionary = typeof(DisposableDictionary<,>).MakeGenericType(typeof(IslandId), entry);
+        var dispose = PatchGuard.RequireMethod(dictionary, nameof(IDisposable.Dispose), Type.EmptyTypes, typeof(void));
+        var cache = PatchGuard.RequireField(typeof(IslandPlayingfieldDrawer), "Cache", dictionary);
+        int at = body.FindIndex(op => op.Calls(dispose));
+        if (at < 1 || !body[at - 1].LoadsField(cache) || at != body.FindLastIndex(op => op.Calls(dispose)))
+            throw new InvalidOperationException("平台地面缓存的释放调用已改变。");
+        body[at].opcode = OpCodes.Call;
+        body[at].operand = PatchGuard.RequireOwnedHook(typeof(IslandPlayingfieldDrawCache), nameof(DisposeEntries)).MakeGenericMethod(entry);
+        return body;
+    }
+
+    private static void DisposeEntries<T>(DisposableDictionary<IslandId, T> cache) where T : class, IDisposable
+    {
+        // 原版每次删除后都从第一个槽位重新扫描。私有条目只释放自己的网格，按同一键序逐项删除。
+        if (cache.Count < 256)
+        {
+            cache.Dispose();
+            return;
+        }
+        var keys = new IslandId[cache.Count];
+        cache.Keys.CopyTo(keys, 0);
+        AggregateException? error = null;
+        foreach (var key in keys)
+        {
+            try { cache[key]?.Dispose(); }
+            catch (Exception exception) { error = new AggregateException(error ?? exception); }
+            cache.Remove(key);
+        }
+        if (error != null)
+            throw error.Flatten();
     }
 
     private static Func<object, T> BindGetter<T>(Type entry, string name)
