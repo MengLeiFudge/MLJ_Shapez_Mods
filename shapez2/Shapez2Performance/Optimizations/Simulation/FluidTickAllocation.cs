@@ -12,8 +12,8 @@ internal static class FluidTickAllocation
     internal const string DisableArgument = "--mlj-perf-original-fluid-tick-allocation";
     private const int InsertionSortThreshold = 16;
 
-    [ThreadStatic] private static ProviderSample[]? _providerScratch;
-    [ThreadStatic] private static ReceiverSample[]? _receiverScratch;
+    [ThreadStatic] private static Sample<IFluidProvider>[]? _providerScratch;
+    [ThreadStatic] private static Sample<IFluidReceiver>[]? _receiverScratch;
 
     internal static void Install(PatchBatch batch)
     {
@@ -64,11 +64,11 @@ internal static class FluidTickAllocation
             if (index > 0 && (supply < previous || (reorderEqual && supply == previous)))
                 sorted = false;
             previous = supply;
-            buffer[index++] = new ProviderSample(provider, supply);
+            buffer[index++] = new Sample<IFluidProvider>(provider, supply);
         }
 
         if (!sorted)
-            SortProviders(buffer, index);
+            Sort(buffer, index);
 
         FluidUnit remaining = __0;
         for (int i = 0; i < index; i++)
@@ -111,11 +111,11 @@ internal static class FluidTickAllocation
             if (index > 0 && (demand < previous || (reorderEqual && demand == previous)))
                 sorted = false;
             previous = demand;
-            buffer[index++] = new ReceiverSample(receiver, demand);
+            buffer[index++] = new Sample<IFluidReceiver>(receiver, demand);
         }
 
         if (!sorted)
-            SortReceivers(buffer, index);
+            Sort(buffer, index);
 
         FluidUnit remaining = __0;
         int i = 0;
@@ -146,13 +146,13 @@ internal static class FluidTickAllocation
         return scratch;
     }
 
-    private static void SortProviders(ProviderSample[] items, int count)
+    private static void Sort<T>(Sample<T>[] items, int count)
     {
         if (count <= InsertionSortThreshold)
         {
             for (int i = 1; i < count; i++)
             {
-                ProviderSample key = items[i];
+                Sample<T> key = items[i];
                 int j = i - 1;
                 while (j >= 0 && key.Amount < items[j].Amount)
                 {
@@ -163,54 +163,20 @@ internal static class FluidTickAllocation
             }
             return;
         }
-        Array.Sort(items, 0, count, ProviderComparer.Instance);
+        Array.Sort(items, 0, count, SampleComparer<T>.Instance);
     }
 
-    private static void SortReceivers(ReceiverSample[] items, int count)
+    private readonly struct Sample<T>
     {
-        if (count <= InsertionSortThreshold)
-        {
-            for (int i = 1; i < count; i++)
-            {
-                ReceiverSample key = items[i];
-                int j = i - 1;
-                while (j >= 0 && key.Amount < items[j].Amount)
-                {
-                    items[j + 1] = items[j];
-                    j--;
-                }
-                items[j + 1] = key;
-            }
-            return;
-        }
-        Array.Sort(items, 0, count, ReceiverComparer.Instance);
-    }
-
-    private readonly struct ProviderSample
-    {
-        internal readonly IFluidProvider Port;
+        internal readonly T Port;
         internal readonly FluidUnit Amount;
 
-        internal ProviderSample(IFluidProvider port, FluidUnit amount) => (Port, Amount) = (port, amount);
+        internal Sample(T port, FluidUnit amount) => (Port, Amount) = (port, amount);
     }
 
-    private readonly struct ReceiverSample
+    private sealed class SampleComparer<T> : IComparer<Sample<T>>
     {
-        internal readonly IFluidReceiver Port;
-        internal readonly FluidUnit Amount;
-
-        internal ReceiverSample(IFluidReceiver port, FluidUnit amount) => (Port, Amount) = (port, amount);
-    }
-
-    private sealed class ProviderComparer : IComparer<ProviderSample>
-    {
-        internal static readonly ProviderComparer Instance = new();
-        public int Compare(ProviderSample x, ProviderSample y) => x.Amount.CompareTo(y.Amount);
-    }
-
-    private sealed class ReceiverComparer : IComparer<ReceiverSample>
-    {
-        internal static readonly ReceiverComparer Instance = new();
-        public int Compare(ReceiverSample x, ReceiverSample y) => x.Amount.CompareTo(y.Amount);
+        internal static readonly SampleComparer<T> Instance = new();
+        public int Compare(Sample<T> x, Sample<T> y) => x.Amount.CompareTo(y.Amount);
     }
 }
