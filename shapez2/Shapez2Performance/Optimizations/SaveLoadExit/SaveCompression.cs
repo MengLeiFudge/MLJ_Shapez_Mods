@@ -105,7 +105,10 @@ internal static class SaveCompression
         {
             if (Raw.Count == 0)
                 return;
-            using var stream = new MemoryStream();
+            // 状态分段压缩后通常比布局分段更小。这里只预留空间，超出时仍由流自动扩容。
+            int capacity = _name.StartsWith("maps/main/buildings/", StringComparison.Ordinal) ? Raw.Count / 12 :
+                _name.StartsWith("maps/main/islands/", StringComparison.Ordinal) ? Raw.Count / 5 : 0;
+            using var stream = new MemoryStream(Math.Min(capacity, 512 * 1024));
             using (var deflate = new DeflateStream(stream, CompressionLevel.Fastest, leaveOpen: true))
                 deflate.Write(Raw.Array!, Raw.Offset, Raw.Count);
             var checksum = new Crc32();
@@ -131,6 +134,7 @@ internal static class SaveCompression
             {
                 archive.PutNextPassthroughEntry(entry);
                 archive.Write(_compressed, 0, _compressedLength);
+                _compressed = null;
             }
             archive.CloseEntry();
         }

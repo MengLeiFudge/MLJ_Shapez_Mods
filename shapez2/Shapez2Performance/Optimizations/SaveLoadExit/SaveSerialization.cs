@@ -19,6 +19,10 @@ internal static class SaveSerialization
     private static AccessTools.FieldRef<BinarySerializationVisitor, IReadOnlyDictionary<Type, IDataSerializer>> _serializers = null!;
     private static AccessTools.FieldRef<SimulationStateContainer, ISimulationState?> _state = null!;
     private static AccessTools.FieldRef<PolymorphicSerializer<ISimulationState>, Dictionary<Type, string>> _ids = null!;
+    private static AccessTools.FieldRef<BinaryStringLUTSerializationVisitor, SavegameStringLUT> _strings = null!;
+    private static MethodInfo _writeString = null!;
+    private static MethodInfo _writeInt = null!;
+    private static MethodInfo _resolve = null!;
     private static MethodInfo _syncState = null!;
     private static MethodInfo _polySerialize = null!;
     private static MethodInfo _polySync = null!;
@@ -29,6 +33,14 @@ internal static class SaveSerialization
             new[] { typeof(Action<ISerializationVisitor>) }, typeof(void));
         MethodInfo writeBlob = PatchGuard.RequireMethod(typeof(BinarySerializationVisitor), nameof(BinarySerializationVisitor.WriteBlob),
             new[] { typeof(Action) }, typeof(void));
+        _strings = AccessTools.FieldRefAccess<BinaryStringLUTSerializationVisitor, SavegameStringLUT>(
+            PatchGuard.RequireField(typeof(BinaryStringLUTSerializationVisitor), "StringLUT", typeof(SavegameStringLUT)));
+        _resolve = PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(SavegameStringLUT), nameof(SavegameStringLUT.Resolve),
+            new[] { typeof(string) }, typeof(int)), "StringToIndex", "TryGetValue", "Strings", "Add");
+        _writeString = PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(BinaryStringLUTSerializationVisitor), "WriteString_4",
+            new[] { typeof(string) }, typeof(void)), "StringLUT", "Resolve", "BinaryWriter.Write");
+        _writeInt = PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(BinarySerializationVisitor), "WriteInt_4",
+            new[] { typeof(int) }, typeof(void)), "BinaryWriter.Write");
         _stream = AccessTools.FieldRefAccess<BinarySerializationVisitor, Stream>(
             PatchGuard.RequireField(typeof(BinarySerializationVisitor), "Stream", typeof(Stream)));
         _serializers = AccessTools.FieldRefAccess<BinarySerializationVisitor, IReadOnlyDictionary<Type, IDataSerializer>>(
@@ -124,12 +136,16 @@ internal static class SaveSerialization
         private readonly BinaryStringLUTSerializationVisitor _visitor;
         private readonly BlobWriter _blob;
         private readonly Dictionary<Type, string>? _registeredIds;
-        private readonly Dictionary<Type, string?> _stockIds = new();
+        private readonly Dictionary<Type, int?> _stockIndices = new();
 
         internal StateWriter(BinaryStringLUTSerializationVisitor visitor)
         {
             _visitor = visitor;
             _blob = new BlobWriter(visitor);
+            if (visitor.GetType() != typeof(BinaryStringLUTSerializationVisitor) || !visitor.Writing ||
+                PerformanceRuntime.HasExternalPatches(_writeString) || PerformanceRuntime.HasExternalPatches(_writeInt) ||
+                PerformanceRuntime.HasExternalPatches(_resolve))
+                return;
             if (_serializers(visitor).TryGetValue(typeof(ISimulationState), out var serializer) &&
                 serializer.GetType() == typeof(PolymorphicSerializer<ISimulationState>))
                 _registeredIds = _ids((PolymorphicSerializer<ISimulationState>)serializer);
@@ -143,9 +159,9 @@ internal static class SaveSerialization
                 container.Sync(_visitor);
             else if (state == null)
                 _visitor.WriteString_4(null!);
-            else if (GetStockId(state.GetType()) is string id)
+            else if (GetStockIndex(state.GetType()) is int index)
             {
-                _visitor.WriteString_4(id);
+                _visitor.WriteInt_4(index);
                 _blob.Sync(state);
             }
             else
@@ -153,17 +169,18 @@ internal static class SaveSerialization
             _blob.End(header);
         }
 
-        private string? GetStockId(Type type)
+        private int? GetStockIndex(Type type)
         {
-            if (_stockIds.TryGetValue(type, out string? id))
-                return id;
-            // 未登记和模组状态交给原版类型序列器处理。
+            if (_stockIndices.TryGetValue(type, out int? index))
+                return index;
+            // 字符串表在本次保存中只追加。首次遇到类型时仍由原版分配编号，缓存随分段写入器释放。
             Assembly assembly = type.Assembly;
-            if (assembly == Content || assembly == GameContent || assembly == CoreContent ||
-                assembly == typeof(BeltPortSenderBlockedState).Assembly)
-                _registeredIds!.TryGetValue(type, out id);
-            _stockIds.Add(type, id);
-            return id;
+            if ((assembly == Content || assembly == GameContent || assembly == CoreContent ||
+                assembly == typeof(BeltPortSenderBlockedState).Assembly) &&
+                _registeredIds!.TryGetValue(type, out var id) && id != null)
+                index = _strings(_visitor).Resolve(id);
+            _stockIndices.Add(type, index);
+            return index;
         }
     }
 }

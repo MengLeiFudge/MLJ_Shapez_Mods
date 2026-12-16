@@ -16,6 +16,8 @@ internal static class SaveMapBundles
     private static readonly uint IslandCheckpoint = SerializationUtils.StringToCheckpoint("island");
     private static readonly uint BuildingsCheckpoint = SerializationUtils.StringToCheckpoint("buildings");
     private static readonly uint BuildingCheckpoint = SerializationUtils.StringToCheckpoint("building");
+    private static MethodInfo _getBuildings = null!;
+    private static MethodInfo _getIslandBuildings = null!;
     private static MethodInfo _serializeLayout = null!;
     private static MethodInfo _serializeBuildings = null!;
 
@@ -29,6 +31,10 @@ internal static class SaveMapBundles
             instructions.Where(op => op.opcode == System.Reflection.Emit.OpCodes.Ldstr)
                 .Select(op => op.operand).SequenceEqual(new object[] { "maps/main/islands//%0.bin", "%0", "maps/main/buildings//%0.bin", "%0" }) &&
             instructions.Count(op => op.operand is MethodInfo m && m.DeclaringType == typeof(ISavegameBlobWriter) && m.Name == "Write") == 2);
+        _getBuildings = PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(IslandModel), nameof(IslandModel.GetBuildings),
+            new[] { typeof(List<BuildingModel>) }, typeof(void)), "GetIslandBuildings");
+        _getIslandBuildings = PatchGuard.RequireBody(PatchGuard.RequireMethod(typeof(MapModel), nameof(MapModel.GetIslandBuildings),
+            new[] { typeof(IslandId), typeof(ICollection<BuildingModel>) }, typeof(void)), "GetBuilding", "Add");
         _serializeLayout = PatchGuard.RequireMethod(layout, nameof(IslandLayoutSerializer.Serialize),
             new[] { typeof(IslandModel), typeof(ISerializationVisitor) }, typeof(void));
         PatchGuard.RequireBody(_serializeLayout, "Checkpoint", "get_Position", "get_DefinitionId", "get_Rotation", "WriteBlob");
@@ -44,13 +50,14 @@ internal static class SaveMapBundles
         if (___SaveGameWriter.GetType() != typeof(DeferredSavegameBlobWriter) && ___SaveGameWriter is not SaveArchiveBuffers.BlobWriter)
             return true;
         if (PerformanceRuntime.HasExternalPatches(_serializeLayout) || PerformanceRuntime.HasExternalPatches(_serializeBuildings) ||
-            SaveSerialization.HasExternalStatePatches())
+            PerformanceRuntime.HasExternalPatches(_getBuildings) || PerformanceRuntime.HasExternalPatches(_getIslandBuildings) ||
+            SaveSerialization.HasExternalStatePatches() || __0.Exists(static island => island.Map.GetType() != typeof(MapModel)))
             return true;
 
-        using var buildings = ScopedList<BuildingModel>.Get();
+        using var buildings = ScopedList<BuildingRecord>.Get();
         string suffix = __1.ToString() + ".bin";
-        int islandStateBytes = 0;
-        SaveArchiveBuffers.Write(___SaveGameWriter, "maps/main/islands//" + suffix, EstimateCapacity(192L * __0.Count), visitor =>
+        long islandStateBytes = 0;
+        SaveArchiveBuffers.Write(___SaveGameWriter, "maps/main/islands//" + suffix, EstimateCapacity(384L * __0.Count), visitor =>
         {
             var chunk = visitor.GetSerializer<GlobalChunkCoordinate>();
             var islandId = visitor.GetSerializer<IslandDefinitionId>();
@@ -59,6 +66,7 @@ internal static class SaveMapBundles
             var buildingId = visitor.GetSerializer<BuildingDefinitionId>();
             var blob = new SaveSerialization.BlobWriter(visitor);
 
+            using var models = ScopedList<BuildingModel>.Get();
             visitor.WriteInt_4(__0.Count);
             foreach (IslandModel island in __0)
             {
@@ -73,14 +81,14 @@ internal static class SaveMapBundles
                 if (configuration != null)
                     visitor.WriteBlob(configuration.Sync);
 
-                int first = buildings.Count;
-                island.GetBuildings(buildings);
+                models.Clear();
+                island.GetBuildings(models);
                 int buildingsBlob = blob.Begin();
                 visitor.Checkpoint(BuildingsCheckpoint);
-                visitor.WriteInt_4(buildings.Count - first);
-                for (int i = first; i < buildings.Count; i++)
+                visitor.WriteInt_4(models.Count);
+                foreach (BuildingModel building in models)
                 {
-                    BuildingModel building = buildings[i];
+                    buildings.Add(new BuildingRecord(in building));
                     visitor.Checkpoint(BuildingCheckpoint);
                     tile.Serialize(building.Tile_I);
                     rotation.Serialize(building.Rotation_G);
@@ -96,7 +104,9 @@ internal static class SaveMapBundles
             }
         });
 
-        int stateCapacity = EstimateCapacity(islandStateBytes + 72L * buildings.Count);
+        // 分段刚超过估算值就会触发 MemoryStream 容量翻倍，给动态货物状态预留余量。
+        long estimate = islandStateBytes + 72L * buildings.Count;
+        int stateCapacity = EstimateCapacity(estimate + estimate / 8);
         SaveArchiveBuffers.Write(___SaveGameWriter, "maps/main/buildings//" + suffix, stateCapacity, visitor =>
         {
             var chunk = visitor.GetSerializer<GlobalChunkCoordinate>();
@@ -114,7 +124,7 @@ internal static class SaveMapBundles
             }
 
             visitor.WriteInt_4(buildings.Count);
-            foreach (BuildingModel building in buildings)
+            foreach (BuildingRecord building in buildings)
             {
                 tile.Serialize(building.Tile_G);
                 buildingId.Serialize(building.Definition.Id);
@@ -122,6 +132,17 @@ internal static class SaveMapBundles
             }
         });
         return false;
+    }
+
+    // 每座岛屿复用同一份模型列表，状态写入阶段只需按原顺序访问这三个值。
+    private readonly struct BuildingRecord
+    {
+        internal GlobalTileCoordinate Tile_G { get; }
+        internal readonly IBuildingDefinition Definition;
+        internal readonly SimulationStateContainer State;
+
+        internal BuildingRecord(in BuildingModel building) =>
+            (Tile_G, Definition, State) = (building.Tile_G, building.Definition, building.State);
     }
 
     private static int EstimateCapacity(long bytes) => (int)Math.Min(MaxInitialCapacity, bytes);
