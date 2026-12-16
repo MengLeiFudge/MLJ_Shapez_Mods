@@ -21,6 +21,8 @@ internal static class PredictionLayoutCopy
     private static AccessTools.FieldRef<ExtendedMapLayout, MapLayout> _extra = null!;
     private static AccessTools.FieldRef<ExtendedMapLayout, MapLayout> _excluded = null!;
 
+    private static AccessTools.FieldRef<LazyEventMapLayout, MapLayout>? _runner;
+
     internal static void Install(PatchBatch batch)
     {
         _buildings = AccessTools.FieldRefAccess<MapLayout, Dictionary<GlobalTileCoordinate, BuildingInstance>>(
@@ -37,6 +39,9 @@ internal static class PredictionLayoutCopy
             PatchGuard.RequireField(typeof(ExtendedMapLayout), "ExtraEntities", typeof(MapLayout)));
         _excluded = AccessTools.FieldRefAccess<ExtendedMapLayout, MapLayout>(
             PatchGuard.RequireField(typeof(ExtendedMapLayout), "ExcludedEntities", typeof(MapLayout)));
+        var runner = AccessTools.FieldRefAccess<LazyEventMapLayout, MapLayout>(
+            PatchGuard.RequireField(typeof(LazyEventMapLayout), "RunnerMap", typeof(MapLayout)));
+        batch.OnCommit(() => _runner = runner, () => _runner = null);
         ConstructorInfo constructor = PatchGuard.RequireConstructor(typeof(LazyEventMapLayout), new[] { typeof(IMapLayout), typeof(ILogger) });
         batch.Patch(PatchGuard.RequireBody(constructor, "get_Islands", "get_Buildings", "AddIsland", "AddBuilding"),
             transpiler: new HarmonyMethod(typeof(PredictionLayoutCopy), nameof(CopyInitialLayout)));
@@ -68,6 +73,27 @@ internal static class PredictionLayoutCopy
             body[at].operand = PatchGuard.RequireOwnedHook(typeof(PredictionLayoutCopy), method);
             body.Insert(at, new CodeInstruction(OpCodes.Ldfld, runner));
             body.Insert(at, load);
+        }
+    }
+
+    internal static IEnumerable<BuildingInstance> InitialBuildings(LazyEventMapLayout layout)
+    {
+        if (_runner is not { } runner)
+            return layout.Buildings;
+        var positions = _buildings(runner(layout));
+        // 只插入过的布局中，同一建筑的所有占地连续登记，按首格去重即可保持 Distinct 的顺序。
+        return _buildingVersion(positions) == positions.Count ? ConsecutiveBuildings(positions) : layout.Buildings;
+    }
+
+    private static IEnumerable<BuildingInstance> ConsecutiveBuildings(Dictionary<GlobalTileCoordinate, BuildingInstance> positions)
+    {
+        BuildingInstance previous = default;
+        foreach (var building in positions.Values)
+        {
+            if (building == previous)
+                continue;
+            previous = building;
+            yield return building;
         }
     }
 

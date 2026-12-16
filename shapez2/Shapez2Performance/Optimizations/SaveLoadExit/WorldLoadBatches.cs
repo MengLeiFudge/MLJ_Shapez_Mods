@@ -70,6 +70,8 @@ internal static class WorldLoadBatches
             transpiler: new HarmonyMethod(typeof(WorldLoadBatches), nameof(RestoreStateWithoutBuildingModel)));
     }
 
+    internal static bool IsRestoring(MapModel model) => ReferenceEquals(_restore?.Map, model);
+
     private static IEnumerable<CodeInstruction> OmitUnusedBuildingModel(IEnumerable<CodeInstruction> instructions)
     {
         var body = instructions.ToList();
@@ -220,8 +222,10 @@ internal static class WorldLoadBatches
 
     private static IEnumerable<BuildingInstance> GetPredictionBuildings(IReadOnlyMapLayout layout)
     {
-        if (_prediction is not { } batch || !ReferenceEquals(batch.Layout, layout) || PredictionBuildingReveal.UsesChunkReveal(layout))
+        if (_prediction is not { } batch || !ReferenceEquals(batch.Layout, layout))
             return layout.Buildings;
+        if (PredictionBuildingReveal.UsesChunkReveal(layout))
+            return PredictionLayoutCopy.InitialBuildings((LazyEventMapLayout)layout);
 
         // BuildingCount also enumerates Distinct on this layout. Retain the first enumeration until the grouping pass.
         if (batch.Buildings == null)

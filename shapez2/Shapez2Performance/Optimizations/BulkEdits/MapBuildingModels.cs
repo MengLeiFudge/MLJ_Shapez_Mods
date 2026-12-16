@@ -36,7 +36,9 @@ internal static class MapBuildingModels
             new[] { typeof(IslandInstance) }, typeof(void));
         MethodInfo clear = PatchGuard.RequireMethod(typeof(MapLayout), nameof(MapLayout.Clear), Type.EmptyTypes, typeof(void));
 
-        PatchGuard.RequireBody(added, "OnBuildingAdded", "CreateModel");
+        MethodInfo disposeLayout = PatchGuard.RequireMethod(typeof(MapLayout), nameof(MapLayout.Dispose), Type.EmptyTypes, typeof(void));
+        PatchGuard.RequireBody(disposeLayout, "_OnBuildingAdded", "_OnIslandAdded", "Dispose");
+        PatchGuard.RequireBody(added, "OnBuildingAdded", "CreateModel", "InvokeSafe");
         PatchGuard.RequireBody(removed, "OnBeforeBuildingRemoved", "CreateModel");
         PatchGuard.RequireBody(lookup, "TryGetBuilding");
         PatchGuard.RequireBody(dispose, "Unregister", "OnBeforeIslandRemoved");
@@ -51,6 +53,8 @@ internal static class MapBuildingModels
         batch.Patch(addIsland, postfix: invalidate);
         batch.Patch(removeIsland, postfix: invalidate);
         batch.Patch(clear, postfix: invalidate);
+        // 会话关闭会直接释放布局，未必经过 MapModel.Dispose。
+        batch.Patch(disposeLayout, prefix: invalidate);
         batch.Patch(dispose, prefix: new HarmonyMethod(patch, nameof(DisposeMap)));
     }
 
@@ -73,8 +77,12 @@ internal static class MapBuildingModels
     }
 
     private static bool BuildingAdded(MapModel __instance, BuildingId __0, BuildingInstance __1, Map ___Map, IMapLayoutModel ___LayoutModel,
-        MultiRegisterEvent<BuildingModel> ___OnBuildingAdded, ILogger ___Logger) =>
-        Notify(__instance, ___Map, ___LayoutModel, __0, in __1, ___OnBuildingAdded, ___Logger);
+        MultiRegisterEvent<BuildingModel> ___OnBuildingAdded, ILogger ___Logger)
+    {
+        if (___OnBuildingAdded.RegisterCount == 0 && WorldLoadBatches.IsRestoring(__instance) && IsStock(__instance, ___Map, ___LayoutModel))
+            return false;
+        return Notify(__instance, ___Map, ___LayoutModel, __0, in __1, ___OnBuildingAdded, ___Logger);
+    }
 
     private static bool BuildingRemoved(MapModel __instance, BuildingId __0, BuildingInstance __1, Map ___Map, IMapLayoutModel ___LayoutModel,
         MultiRegisterEvent<BuildingModel> ___OnBeforeBuildingRemoved, ILogger ___Logger) =>
