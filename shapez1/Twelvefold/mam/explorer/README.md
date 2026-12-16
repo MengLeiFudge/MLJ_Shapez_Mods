@@ -20,4 +20,4 @@ node Twelvefold/mam/explorer/build.mjs
 
 `build.mjs`只读取`src/domain/orders.ts`、`crafting.ts`及其依赖，在忽略目录`build/twelvefold-mam-explorer/`生成带记录点的副本。记录点不改变随机数调用、接纳条件或返回图形；匹配位置变化时构建直接停止。反向计算值取自当前`planForTarget`内部结果，成品用真实`cutTemplate`、`paint`、`eraseTemplate`重放。绘图直接提取当前`game/shapes.ts`的`drawShape`与轮廓常量，仅设置独立网页的背景圆颜色。游戏源码、存档和出题状态不被改写。
 
-去重历史会影响存档中的题目，网页不冒充存档目标预测。接纳检查按当前代码区分默认停A基准与留E替代规则；抽取权重不等于通过筛选后的实际分布。规则归属见[固定工艺与出题边界](../FIXED-ROUTE.md)。
+去重历史会影响存档中的题目，网页不冒充存档目标预测。动态挡色档位同时检查停 A 与留 E，包括排除低档解法时。抽取权重与最终出题分布会有差异。规则归属见[固定工艺与出题边界](../FIXED-ROUTE.md)。

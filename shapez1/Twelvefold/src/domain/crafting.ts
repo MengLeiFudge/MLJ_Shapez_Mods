@@ -81,12 +81,13 @@ export function requiresErasure(target: Shape): boolean {
 export function acceptsTarget(target: Shape, route: Route, difficulty: Difficulty): boolean {
     if (!target.whole || (route === "erase" && !requiresErasure(target))) return false;
     const orders = dyeOrders(target);
-    const supports = (tier: Difficulty, guard: Guard = "A"): boolean => orders.every(order => !!planForTarget(target, route, tier, order, guard));
-    if (!supports(difficulty)) return false;
-    for (let tier = 1; tier < difficulty; tier++) if (orders.some(order => !!planForTarget(target, route, tier as Difficulty, order))) return false;
-    for (let tier = difficulty; tier <= 4; tier++) {
-        if (tier > difficulty && !supports(tier as Difficulty)) return false;
-        if (tier >= 3 && (route === "erase" || tier === 4) && !supports(tier as Difficulty, "E")) return false;
+    const matches = (tier: Difficulty, guard: Guard): boolean => tier < difficulty
+        ? !orders.some(order => planForTarget(target, route, tier, order, guard))
+        : orders.every(order => planForTarget(target, route, tier, order, guard));
+    if (!matches(difficulty, "A")) return false;
+    for (const tier of [1, 2, 3, 4] as const) {
+        if (tier !== difficulty && !matches(tier, "A")) return false;
+        if ((tier === 4 || (tier === 3 && route === "erase")) && !matches(tier, "E")) return false;
     }
     return true;
 }

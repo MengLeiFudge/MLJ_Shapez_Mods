@@ -109,12 +109,12 @@ function generation(parent: HTMLElement, report: Report): void {
         { label: '最终旋转', machine: '', bypass: report.target === report.generation.updates.states.at(-2)?.key },
     ] };
     parent.append(flow(summary, report.target));
-    const details = element('details'); details.append(element('summary', '', `查看实际候选过程 · 尝试${report.generation.attempts}个候选，微调接纳${report.generation.acceptedUpdates}/24次`));
-    details.append(element('p', 'muted', report.generation.source === 'forward' ? '以下是被接纳候选真正经过的随机加工。' : '以下是题库起点的图形变换，属于出题编辑，不是玩家的实体加工。'));
+    const details = element('details'); details.append(element('summary', '', `查看候选过程 · 记录${report.generation.attempts}个候选，微调接纳${report.generation.acceptedUpdates}/24次`));
+    details.append(element('p', 'muted', report.generation.source === 'reserve' ? '常规候选用尽，下面展示通过工艺检查的补充候选。' : report.generation.source === 'forward' ? '以下是被接纳候选真正经过的随机加工。' : '以下是题库起点的图形变换，属于出题编辑，不是玩家的实体加工。'));
     details.append(flow(report.generation.original, report.target), element('h4', '', '接纳后的图形微调'), flow(report.generation.updates, report.target));
     parent.append(details);
     const filter = element('details'); filter.append(element('summary', '', '生成器接纳什么图形'));
-    filter.append(element('pre', 'pseudocode', '抽取颜色数与能力档位\n优先随机加工周期／镜像片型\n不足时从后备题库换轮廓，或柔化A/D\n\n接纳候选，当且仅当：\n  原色数符合要求，且与历史不旋转重复\n  本档固定规则能做\n  更低档默认规则的任一等数原色排序都不能做\n    动态挡色的默认基准为停A\n  本档和后续档兼容全部等数量原色排序\n  需要动态挡色时，停A和留E都能做\n\n有消色题还须至少命中一项：\n  两个原色需求互不包含\n  某种原色没有“两端都含它”的成品缝\n\n最后尝试24次颜色／缝微调，每次仍通过相同检查\n随机旋转后出题'));
+    filter.append(element('pre', 'pseudocode', '抽取颜色数与能力档位\n优先随机加工周期／镜像片型\n不足时从后备题库换轮廓，或柔化A/D\n再查同档原题和六种原色置换，优先选新题\n\n接纳候选，当且仅当：\n  原色数符合要求，同档后备也用尽后才允许复用非当前旧题\n  本档固定规则能做\n  更低档的所有等数染序都失败，动态挡色同时查停A和留E\n  本档和后续档兼容全部等数量原色排序\n  需要动态挡色时，停A和留E都能做\n\n有消色题还须至少命中一项：\n  两个原色需求互不包含\n  某种原色没有“两端都含它”的成品缝\n\n最后尝试24次颜色／缝微调，每次仍通过相同检查\n随机旋转后出题'));
     filter.append(element('p', 'muted', '生成器检查候选；玩家制作只按固定规则计算，不试探缝组合或制作路径。')); parent.append(filter);
 }
 function reverse(parent: HTMLElement, route: Route, plan: Plan, report: Report): void {

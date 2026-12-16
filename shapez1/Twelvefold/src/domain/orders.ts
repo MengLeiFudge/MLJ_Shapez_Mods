@@ -76,21 +76,46 @@ function forwardTarget(random: Random, route: Route, tier: Difficulty, colors: n
     return cutTemplate(shape, seamTemplate(final, lateSeams));
 }
 function recolor(shape: Shape, random: Random): Shape {
-    const permutation = shuffled(random, [1, 2, 4]);
+    return permuteColors(shape, shuffled(random, [1, 2, 4])).rotate(random.int(12));
+}
+function permuteColors(shape: Shape, permutation: readonly number[]): Shape {
     return new Shape([shape.layers[0]!.map(slot => {
         const bits = COLOR_BITS[slot!.color], changed = permutation.reduce((value, bit, i) => value | (bits & (1 << i) ? bit : 0), 0);
         return { ...slot!, color: BIT_COLORS[changed]! };
-    })]).rotate(random.int(12));
+    })]);
 }
 /** 保持E/N轮廓；A/D耗量相同，成对朝向可减少连续同向尖齿。 */
 function soften(shape: Shape, random: Random): Shape {
     const clockwise = random.int(2);
     return new Shape([shape.layers[0]!.map((slot, i) => ({ ...slot!, piece: slot!.piece === "A" || slot!.piece === "D" ? (i + clockwise) % 2 ? "A" : "D" : slot!.piece }))]);
 }
-export function generateOrder(seed: number, id: number, route: Route = "plain", previous: ReadonlySet<string> = new Set()): Order {
+/** 随机候选用尽时逐组查原题及全部原色置换。只在同档没有新题时复用非当前旧题。 */
+function reserveTarget(random: Random, route: Route, tier: Difficulty, colors: number, maxColors: number,
+    previous: ReadonlySet<string>, current?: string): Shape | undefined {
+    const permutations = shuffled(random, [[1, 2, 4], [1, 4, 2], [2, 1, 4], [2, 4, 1], [4, 1, 2], [4, 2, 1]]);
+    let repeat: Shape | undefined;
+    for (const count of new Set([colors, 1, 2, 3])) {
+        if (count > maxColors) continue;
+        for (const key of shuffled(random, ROUTE_SEEDS[`${route}:${tier}:${count}`] ?? [])) {
+            const base = Shape.parse(key);
+            if (dyeCount(base) !== count) continue;
+            for (const permutation of permutations) {
+                const candidate = permuteColors(base, permutation), canonical = candidate.canonical;
+                if (canonical === current) continue;
+                const used = previous.has(canonical);
+                if (used && repeat) continue;
+                if (!acceptsTarget(candidate, route, tier)) break; // 原色重命名保留所有等数染序和挡色判断。
+                if (!used) return candidate;
+                repeat = candidate;
+            }
+        }
+    }
+    return repeat;
+}
+export function generateOrder(seed: number, id: number, route: Route = "plain", previous: ReadonlySet<string> = new Set(), current?: string): Order {
     if (!Number.isSafeInteger(id) || id < 1) throw new Error("Invalid order id");
     const band = Math.min(5, Math.floor((id - 1) / 10)), random = new Random(`${route}:${seed}:${id}:${GENERATOR_VERSION}`);
-    const tier = (weighted(random, TIER_SHARES[band]!.slice(0, difficultyForLevel(id))) + 1) as Difficulty;
+    let tier = (weighted(random, TIER_SHARES[band]!.slice(0, difficultyForLevel(id))) + 1) as Difficulty;
     let colors = weighted(random, COLOR_SHARES[band]!) + 1;
     if (id > 40 && tier === 1 && random.next() < .6) colors = 1;
     if (route === "erase" && (tier === 2 || tier === 4) && colors === 1) colors = 2;
@@ -116,7 +141,23 @@ export function generateOrder(seed: number, id: number, route: Route = "plain", 
             if (accept(candidate, count)) target = candidate;
         }
     }
-    if (!target) throw new Error(`Twelvefold: no valid ${route} target for tier ${tier}`);
+    if (!target) {
+        target = reserveTarget(random, route, tier, colors, Math.min(3, difficultyForLevel(id)), previous, current);
+        // 若题库升级后整档都不再符合工艺，回到两路均有固定构造的单色题。
+        if (!target) {
+            tier = 1;
+            const blank = route === "plain" ? RAW_SHAPES[0] : ring("A");
+            const opened = seamTemplate(blank, 1);
+            for (const dye of shuffled(random, DYES)) {
+                const painted = paint(opened, dye);
+                const candidate = route === "plain" ? painted : eraseTemplate(painted, opened);
+                if (candidate.canonical === current || !acceptsTarget(candidate, route, tier)) continue;
+                target = candidate;
+                if (!previous.has(candidate.canonical)) break;
+            }
+        }
+        if (!target) throw new Error("Twelvefold: invalid single-dye crafting rules");
+    }
     // 在同一轮廓内变换颜色与缝，扩大题池；拒绝的变动不影响已接受目标。
     let result: Shape = target;
     const count = dyeCount(result);

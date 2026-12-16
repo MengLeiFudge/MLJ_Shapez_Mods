@@ -54,7 +54,16 @@ export class Shape {
         const shift = mod12(steps);
         return shift ? new Shape([Array.from({ length: SLOT_COUNT }, (_, i) => this.layers[0]![mod12(i - shift)]!)]) : this;
     }
-    get canonical(): string { return this.canonicalKey ??= Array.from({ length: SLOT_COUNT }, (_, i) => this.rotate(i).key).sort()[0]! }
+    get canonical(): string {
+        if (this.canonicalKey) return this.canonicalKey;
+        // 每角固定两个字符，直接比较短码的循环移位，避免查重时构造整圈图形副本。
+        let best = this.key;
+        for (let i = 2; i < this.key.length; i += 2) {
+            const rotated = this.key.slice(i) + this.key.slice(0, i);
+            if (rotated < best) best = rotated;
+        }
+        return this.canonicalKey = best;
+    }
     equivalent(other: Shape): boolean { return this.canonical === other.canonical }
 }
 

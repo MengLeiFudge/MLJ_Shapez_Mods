@@ -32,6 +32,7 @@ const changes = [
     ['        if (accept(candidate, colors)) target = candidate;', '        const accepted = accept(candidate, colors);\n        observe?.({ kind: "candidate", source: "forward", shape: candidate, accepted });\n        if (accepted) target = candidate;'],
     ['            if (accept(candidate, count)) target = candidate;\n        }\n        for (const key of seeds)', '            const accepted = accept(candidate, count);\n            observe?.({ kind: "candidate", source: "seed-geometry", before: base, shape: candidate, accepted });\n            if (accepted) target = candidate;\n        }\n        for (const key of seeds)'],
     ['            if (accept(candidate, count)) target = candidate;\n        }\n    }', '            const accepted = accept(candidate, count);\n            observe?.({ kind: "candidate", source: "seed-soften", before: Shape.parse(key), shape: candidate, accepted });\n            if (accepted) target = candidate;\n        }\n    }'],
+    ['        if (!target) throw new Error("Twelvefold: invalid single-dye crafting rules");', '$&\n        observe?.({ kind: "candidate", source: "reserve", shape: target, tier, accepted: true });'],
     ['        if (accept(candidate, count)) result = candidate;', '        const accepted = accept(candidate, count);\n        observe?.({ kind: "mutation", action: change ? `切换缝${index}` : `修改角${index}颜色`, shape: candidate, accepted });\n        if (accepted) result = candidate;'],
 ];
 for (const [old, value] of changes) generator = replaceOnce(generator, old, value);
@@ -39,7 +40,7 @@ generator += `
 export interface GenerationEvent {
     kind: "settings" | "start" | "step" | "candidate" | "mutation";
     shape?: Shape; before?: Shape; action?: string; accepted?: boolean;
-    source?: "forward" | "seed-geometry" | "seed-soften"; tier?: Difficulty; colors?: number;
+    source?: "forward" | "seed-geometry" | "seed-soften" | "reserve"; tier?: Difficulty; colors?: number;
 }
 let observe: ((event: GenerationEvent) => void) | undefined;
 export function generateOrderTrace(seed: number, id: number, route: Route) {

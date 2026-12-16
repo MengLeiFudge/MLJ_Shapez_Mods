@@ -20,7 +20,7 @@ export interface Plan {
 export interface Report {
     route: Route; seed: number; level: number; tier: Difficulty; colors: number; selectedColors: number; target: string; generator: number;
     generation: {
-        source: 'forward' | 'seed-geometry' | 'seed-soften'; attempts: number; candidate: string;
+        source: 'forward' | 'seed-geometry' | 'seed-soften' | 'reserve'; attempts: number; candidate: string;
         original: Chain; updates: Chain; acceptedUpdates: number;
     };
     plans: Plan[]; colorShares: readonly (readonly number[])[]; tierShares: readonly (readonly number[])[];
@@ -46,6 +46,7 @@ function generationTrace(events: GenerationEvent[], target: Shape): Report['gene
             if (!event.accepted) continue;
             source = event.source!; candidate = event.shape!;
             if (source === 'forward') accepted = pending;
+            else if (source === 'reserve') accepted = { states: [{ key: candidate.key, label: '补充候选' }], actions: [] };
             else {
                 accepted = { states: [{ key: event.before!.key, label: '后备题库起点' }], actions: [] };
                 add(accepted, candidate, source === 'seed-geometry' ? '换轮廓、换色及旋转' : '柔化A/D、换色及旋转', '', '候选');
@@ -111,7 +112,7 @@ function makeReport(seed: number, level: number, route: Route): Report {
     const settings = generated.events.find(event => event.kind === 'settings');
     if (!settings?.tier) throw new Error('出题记录缺少档位');
     const plans = ([1, 2, 3, 4] as const).flatMap(tier => (['A', 'E'] as const).map(guard => describePlan(target, route, tier, guard)));
-    return { route, seed, level, tier: settings.tier, colors: plans[0]!.order.length, selectedColors: settings.colors!, target: target.key, generator: GENERATOR_VERSION,
+    return { route, seed, level, tier: generated.events.find(event => event.source === 'reserve')?.tier ?? settings.tier, colors: plans[0]!.order.length, selectedColors: settings.colors!, target: target.key, generator: GENERATOR_VERSION,
         generation: generationTrace(generated.events, target), colorShares: COLOR_SHARES, tierShares: TIER_SHARES, plans };
 }
 const worker = globalThis as unknown as { onmessage: (event: MessageEvent<Request>) => void; postMessage: (response: Response) => void };
