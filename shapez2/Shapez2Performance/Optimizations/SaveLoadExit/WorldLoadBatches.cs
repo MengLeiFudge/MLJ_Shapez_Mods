@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
+using Core.Events;
 using Game.Core.BunchEditing;
+using Game.Core.Map.Simulation;
 using Game.Core.Coordinates;
 using Game.Core.Serialization;
 using Game.Interaction.EntitiesPlacement;
@@ -16,6 +18,7 @@ internal static class WorldLoadBatches
     internal const string DisableArgument = "--mlj-perf-original-load-batches";
     internal const string RestoreModelDisableArgument = "--mlj-perf-original-restore-building-models";
     private const int GroupSize = 16;
+    private static readonly HashSet<IConnectableSimulation> NoNotifications = new();
     private const string RevealingType = "Simulator+StepByStepRevealingMapLayout, Game.Core.Map.Simulation";
     [ThreadStatic] private static RestoreBatch? _restore;
     [ThreadStatic] private static PredictionBatch? _prediction;
@@ -41,6 +44,9 @@ internal static class WorldLoadBatches
         _finish = AccessTools.MethodDelegate<Action<Simulator>>(
             PatchGuard.RequireBody(finish, "FinishBunchEdit", "FinalizeBunchEditMode"));
 
+        var finalize = PatchGuard.RequireMethod(simulator, "FinalizeBunchEditMode", Type.EmptyTypes, typeof(void));
+        batch.Patch(PatchGuard.RequireBody(finalize, "StartBunchEdit", "OnSimulationCreated", "InvokeSafe", "Clear"),
+            transpiler: new HarmonyMethod(patch, nameof(SkipUnobservedNotifications)));
         batch.Patch(PatchGuard.RequireBody(revealing, "get_Buildings", "get_Islands"),
             transpiler: new HarmonyMethod(patch, nameof(ReusePredictionBuildings)));
         batch.Patch(PatchGuard.RequireBody(initialize, "StartBunchEdit", "FinishBunchEdit", "RevealIsland", "RevealBuilding"),
@@ -53,6 +59,32 @@ internal static class WorldLoadBatches
         batch.Patch(PatchGuard.RequireBody(restoreBuildings, "StartBunchEdit", "DeserializeBuilding"),
             prefix: new HarmonyMethod(patch, nameof(BeginPlatform)));
     }
+
+    private static IEnumerable<CodeInstruction> SkipUnobservedNotifications(IEnumerable<CodeInstruction> instructions)
+    {
+        var body = instructions.ToList();
+        var pending = PatchGuard.RequireField(typeof(Simulator), "SimulationsCreatedDuringBunchEditMode", typeof(HashSet<IConnectableSimulation>));
+        var created = PatchGuard.RequireField(typeof(Simulator), "OnSimulationCreated", typeof(MultiRegisterEvent<ILocalizedSimulation>));
+        int[] reads = Enumerable.Range(0, body.Count).Where(i => body[i].LoadsField(pending)).ToArray();
+        int notify = body.FindIndex(op => op.LoadsField(created));
+        if (reads.Length != 3 || reads[1] >= notify || notify >= reads[2] || reads[2] + 1 >= body.Count ||
+            body[reads[1] + 1].operand is not MethodInfo { Name: "GetEnumerator" } ||
+            body[reads[2] + 1].operand is not MethodInfo { Name: "Clear" })
+            throw new InvalidOperationException("模拟对象的登记、通知或清空顺序已改变。");
+
+        // 保留第一次遍历的入图顺序和最后的 Clear，仅替换第二次遍历的通知来源。
+        body.InsertRange(reads[1] + 1, new[]
+        {
+            new CodeInstruction(OpCodes.Ldarg_0),
+            new CodeInstruction(OpCodes.Ldfld, created),
+            new CodeInstruction(OpCodes.Call, PatchGuard.RequireOwnedHook(typeof(WorldLoadBatches), nameof(NotificationSource))),
+        });
+        return body;
+    }
+
+    private static HashSet<IConnectableSimulation> NotificationSource(HashSet<IConnectableSimulation> pending,
+        MultiRegisterEvent<ILocalizedSimulation> created) =>
+        (_restore != null || _prediction != null) && created.RegisterCount == 0 ? NoNotifications : pending;
 
     internal static void InstallRestorePlacement(PatchBatch batch)
     {

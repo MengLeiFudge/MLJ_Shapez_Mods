@@ -71,7 +71,7 @@ GameAnalytics 在退出时有 1 秒完成发送。到期后模组取消未响应
 
 | 恢复原版的部分 | 游戏启动参数 |
 | --- | --- |
-| 读档与预测批次、模拟图排序 | `--mlj-perf-original-load-batches`、`--mlj-perf-original-graph` |
+| 读档与预测批次及无人订阅时的模拟对象创建通知、模拟图排序 | `--mlj-perf-original-load-batches`、`--mlj-perf-original-graph` |
 | 建筑状态数据块的委托读取、预测布局逐座隐藏建筑、读档时逐步扩大建筑索引 | `--mlj-perf-original-building-state-read`、`--mlj-perf-original-prediction-building-reveal`、`--mlj-perf-original-world-building-capacity` |
 | 大型地图初始渲染注册、预测绘制注册与区块集合池容量裁剪 | `--mlj-perf-original-map-drawer-initialization`、`--mlj-perf-original-predictions-drawer-registration`、`--mlj-perf-original-chunk-hashset-pool` |
 | 模拟簇排序时的临时集合归还与单节点快路径 | `--mlj-perf-original-graph-scratch-disposal`、`--mlj-perf-original-graph-single-node` |
