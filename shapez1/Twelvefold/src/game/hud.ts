@@ -2,6 +2,7 @@ import { game, type Engine } from "./api.ts";
 import { progress } from "./state.ts";
 import { text } from "../i18n/index.ts";
 import { drawShape } from "./shapes.ts";
+import { showLetterArchive } from "./rewards.ts";
 
 const element = <K extends keyof HTMLElementTagNameMap>(tag: K, parent: Node, label?: string, className?: string): HTMLElementTagNameMap[K] => {
     const node = document.createElement(tag); if (label !== undefined) node.textContent = label; if (className) node.className = className; parent.appendChild(node); return node;
@@ -9,6 +10,8 @@ const element = <K extends keyof HTMLElementTagNameMap>(tag: K, parent: Node, la
 export const CSS = `
 .tf-milestone-heading{font:inherit;max-width:calc(240px * var(--ui-scale));margin-bottom:calc(8px * var(--ui-scale));color:var(--tf-fg)}
 #ingame_HUD_PinnedShapes>.shape.goal>.tf-route-label{grid-column:3;grid-row:1/3;margin-left:calc(8px * var(--ui-scale));font-size:calc(9px * var(--ui-scale));white-space:nowrap;color:var(--tf-fg)}
+.tf-milestone-heading>.tf-letters{display:block;pointer-events:auto;cursor:pointer;font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:4px;margin-top:calc(5px * var(--ui-scale));padding:.25em .6em}
+.tf-milestone-heading>.tf-letters:hover{text-decoration:underline}
 #ingame_HUD_GameMenu .shop{display:none!important}
 `;
 /** 原版卡片列出本关全部目标，完成后沿用原版变暗样式；手动固定图形照常保留。 */
@@ -34,6 +37,13 @@ export class WorkshopGoalsHUD extends game.HUDPinnedShapes {
         } else {
             this.heading = element("span", this.element, text(this.root, "campaign.freeplay"), "tf-milestone-heading");
         }
+        const archive = element("button", this.heading, text(this.root, "letter.archive"), "tf-letters");
+        archive.type = "button";
+        archive.onmousedown = archive.onmouseup = event => event.stopPropagation();
+        archive.onclick = event => {
+            event.stopPropagation();
+            if (!this.root.hud.hasBlockingOverlayOpen()) showLetterArchive(this.root, progress(this.root));
+        };
         goals.forEach(goal => {
             this.internalPinShape({ key: goal.shape.key, canUnpin: false, className: "goal", throughputOnly: false });
             const card = this.handles[this.handles.length - 1].element;

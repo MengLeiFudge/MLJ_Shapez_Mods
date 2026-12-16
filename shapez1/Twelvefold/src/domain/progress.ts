@@ -25,6 +25,7 @@ export class Progress {
         this.targetHistory.plain.add(this.randomTarget.canonical); this.targetHistory.erase.add(this.eraseTarget.canonical);
         this.resetCampaignCounts();
     }
+    get latestLetter(): number { return this.unlockedThrough }
     get milestone(): Milestone | undefined { return campaign()[this.campaignIndex] }
     get freeplay(): boolean { return !this.milestone }
     get level(): number { return this.freeplay ? campaign().length + this.order.id : this.campaignIndex + 1 }
@@ -64,7 +65,8 @@ export class Progress {
     }
     private advanceRoute(route: Route): void {
         const current = route === "plain" ? this.order : this.eraseOrder;
-        const order = generateOrder(this.seed, current.id + 1, route, this.targetHistory[route]), target = Shape.parse(order.key);
+        const active = route === "plain" ? this.randomTarget : this.eraseTarget;
+        const order = generateOrder(this.seed, current.id + 1, route, this.targetHistory[route], active.canonical), target = Shape.parse(order.key);
         if (route === "plain") { this.order = order; this.randomTarget = target }
         else { this.eraseOrder = order; this.eraseTarget = target }
         this.targetHistory[route].add(target.canonical); this.targetRevision++;
@@ -81,7 +83,6 @@ export class Progress {
             for (const route of ["plain", "erase"] as const) {
                 const target = route === "plain" ? this.randomTarget : this.eraseTarget, order = route === "plain" ? this.order : this.eraseOrder;
                 if (!target.equivalent(shape)) continue;
-                // 满额时直接换单，生成下一题失败时旧订单仍满足读档条件。
                 if (order.delivered + 1 < order.required) order.delivered++;
                 else {
                     this.advanceRoute(route);

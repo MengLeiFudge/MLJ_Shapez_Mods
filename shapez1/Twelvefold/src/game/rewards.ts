@@ -30,10 +30,7 @@ export function rewardRows(root: Engine, index: number, completed: number, view:
     return rows;
 }
 const escape = (value: string): string => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-/** 同一阶段只弹一封来信；自由模式复用通知索引的最后一位，不再另弹欢迎窗。 */
-export function showWorkshopLetter(root: Engine, state: Progress): void {
-    if (state.announcedMilestone === state.campaignIndex) return;
-    const id = state.milestone?.id ?? "freeplay";
+function letterBody(root: Engine, id: string): string {
     const keys: Record<string, Engine> = { cycleKey: root.keyMapper.getBinding(game.KEYMAPPINGS.placement.cycleBuildingVariants),
         flipHKey: root.keyMapper.getBindingById("twelvefold_flip_h"), flipVKey: root.keyMapper.getBindingById("twelvefold_flip_v") };
     const html = text(root, `letter.${id}.body`).split("\n").map(paragraph => {
@@ -41,7 +38,19 @@ export function showWorkshopLetter(root: Engine, state: Progress): void {
             .replace(/&lt;(cycleKey|flipHKey|flipVKey)&gt;/g, (_match, key: string) => escape(keys[key]!.getKeyCodeString()));
         return `<p>${content}</p>`;
     }).join("");
-    root.hud.parts.dialogs.showInfo(text(root, `letter.${id}.title`), `<div class="twelvefold-letter">${html}</div>`);
+    return `<div class="twelvefold-letter">${html}</div>`;
+}
+/** 回看按最高解锁进度列信，沙盒退关也保留已解锁的信件。 */
+export function showLetterArchive(root: Engine, state: Progress): void {
+    const ids = [...campaign().map(stage => stage.id), "freeplay"].slice(0, state.latestLetter + 1);
+    const letters = ids.reverse().map(id =>
+        `<details><summary>${escape(text(root, `letter.${id}.title`))}</summary>${letterBody(root, id)}</details>`);
+    root.hud.parts.dialogs.showInfo(text(root, "letter.archive"), `<div class="twelvefold-archive">${letters.join("")}</div>`);
+}
+export function showWorkshopLetter(root: Engine, state: Progress): void {
+    if (state.announcedMilestone === state.campaignIndex) return;
+    const id = state.milestone?.id ?? "freeplay";
+    root.hud.parts.dialogs.showInfo(text(root, `letter.${id}.title`), letterBody(root, id));
     state.announcedMilestone = state.campaignIndex;
 }
 export function announceCompletion(root: Engine, state: Progress, previousIndex: number, previousCompleted: number): void {

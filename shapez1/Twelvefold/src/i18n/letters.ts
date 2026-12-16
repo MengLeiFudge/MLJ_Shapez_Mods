@@ -1,11 +1,13 @@
 /** 工坊来信按段落保存；正文仅使用粗体、行内代码及三个动态按键占位符。 */
 export const lettersEnglish = {
+    "letter.archive": "Workshop letters",
     "letter.supply.title": "The old workshop keeper's first letter · Mining and transport",
     "letter.supply.body": `Dear new workshop keeper,
 By the time you open this letter, you must be standing at the gates of **Twelvefold**! The old place has been gathering dust for quite a while, but the mineral veins below are still full of life. From today on, the workshop is yours to run!
 You may have noticed that our raw material is rather different: a smooth, round **circle of ore**, with **no ready-made dividing lines** on its surface.
 Let's start with a little warm-up. I've left your supplies in bottom slots **1 (belts), 4 (chainable miners), and 0 (trash)**, as well as the shared toolbar above. Our miners can **connect head to tail, passing the whole vein's output along one chain**.
 A few workshop shortcuts: while holding a building, press **<cycleKey>** to cycle through its group's variants, or **<flipHKey> / <flipVKey>** to flip it horizontally or vertically. We only have **red, green, and blue primary dyes**; other colors come from overdyeing. The mod also supports **Sandbox Mode+** and **BPStrings** blueprints.
+You can reread my letters anytime. Look for **Workshop letters** above the orders on the left.
 Set those miners on the ore and send your first batch into the hub. Let's get the old workshop running again. Have fun!
 — MengLei, keeping watch from afar`,
     "letter.seams.title": "Workshop letter · Milestone 2: Seams and rotation",
@@ -43,24 +45,28 @@ The **seam eraser** can **close the seam at the very top and wipe all color from
     "letter.trial.body": `Dear workshop keeper,
 A round of applause! Seams, seep painting, corner cutting, and seam erasing: you've learned all four workshop crafts. The old place looks better than ever. Now comes the final step toward a fully automatic workshop—the **final trial**!
 On the regular layer, **slots 5 and 7** now hold the **template cutter and template seam eraser**. The **wires layer** is also open, with **both wires, crossing/straight/corner wires, switches, and constant signals**. Feed a shape signal into the **material-inlet side** as a template: it can **apply cuts and seams around the whole shape in one machine, or erase multiple marked seams and clear their neighboring colors at once**!
-As you finish the final trial's targets, I'll send you **target receivers and selectors, selection operations and templates, virtual processors, logic gates, then comparison and control tools**. Complete the sixth target to open freeplay.
+As you finish the final trial's targets, I'll send you **target receivers, selectors, and a display** first. Connect the display to a selector to see which corners it picked. Next come **selection operations and templates, virtual processors, logic gates, then comparison and control tools**. Complete the sixth target to open freeplay.
 — MengLei`,
     "letter.freeplay.title": "A graduation letter from MengLei · Freeplay is open!",
     "letter.freeplay.body": `Dear master workshop keeper,
 Confetti! Congratulations on completing the final trial and collecting every machine and circuit component in **Twelvefold**. You've brought this abandoned workshop back to life!
 The stage is yours: **freeplay is now open!** The **Signal receiver (No erasure) (\`R\`) and Signal receiver (With erasure) (\`RⅡ\`)** by the hub offer two independent, never-ending order routes.
 One tests your barriers and staged cutting with **no erasure**; the other invites temporary dye entrances and cleanup **with erasure**. Both begin with simple, single-color orders, bringing new challenges every 10 levels.
+Here's a promise for both routes, even when you erase seams. **Each primary dye you need can do its job in a single pass.** Count how many corners need each primary, including the ones in mixed colors. Try the smallest group first and work your way up. Ties can go in either order.
+When you borrow a corner for dyeing, check both sides of the seam before you erase it. Have you put any color there that you want to keep?
 Finish either route's order without building or dismantling anything during that order, and the whole workshop speeds up from **8x to 24x**. Building or dismantling returns it to **8x**. Your delivery counts stay as they are.
 Gather your circuit tools and build your own **Make Anything Machine (MAM)**, ready to analyze and manufacture the shapes ahead. Whatever the next order brings, may your workshop keep running forever!
 — MengLei, always proud of you`,
 } as const;
 export const lettersChinese: Record<keyof typeof lettersEnglish, string> = {
+    "letter.archive": "工坊来信",
     "letter.supply.title": "来自老工坊主的第一封信 · 开采与运输",
     "letter.supply.body": `亲爱的新任工坊主：
 当你拆开这封信的时候，你应该已经站在**「萌泪的不妙工坊」**的大门前了吧？这间老工坊荒废好久啦，到处都是灰尘，但地底下的矿脉依然充满活力！从今天起，这里就正式交给你打理喽～
 你大概已经发现了，我们这儿出产的原料和别处完全不一样——它们是圆滚滚、软乎乎的**整圆原矿**，表面光滑得**没有任何现成的分界线**。
 万事开头难，咱们先从最简单的热身开始！我在底栏的 **1 号位（传送带）、4 号位（链式开采器）、0 号位（垃圾桶）** 以及上方的共用工具栏里，给你备齐了开荒家当。这里的开采器可以**首尾相接串联在一起，把整片矿脉一路汇总送出**。
 顺便教你几个在工坊里干活的小窍门：手里拿着建筑时，按 **<cycleKey> 键**可以在同组工具里来回切换变体；按 **<flipHKey> / <flipVKey> 键**可以水平或垂直翻转机器。工坊里**只有红、绿、蓝三种原色颜料**，想要别的颜色全靠后续叠色；模组也已经贴心兼容好 **沙盒模式+** 和 **BPStrings** 蓝图啦。
+想翻翻我以前写的信，就点左边订单上方的**工坊来信**，我都给你收好啦！
 快去把开采器架到矿脉上，把第一批原矿呼噜呼噜送进中心交付台，让老工坊重新转起来吧！祝你玩得开心～
 —— 留守远方的萌泪`,
     "letter.seams.title": "工坊来信 · 里程碑 2：开缝与旋转",
@@ -98,13 +104,15 @@ export const lettersChinese: Record<keyof typeof lettersEnglish, string> = {
     "letter.trial.body": `亲爱的工坊主：
 为你鼓掌！开缝、渗染、切角、消缝四大手艺你已经全部出师，现在的老工坊比当年最辉煌的时候还要气派！接下来，就是通往全自动工坊的最后一道大考——**最终试炼**！
 这次我在实体层 **5 号位**和 **7 号位**分别给你添置了**电路切割机**和**电路消缝机**，并且正式为你打开了**电路层**（含**两种导线、交叉电线、直通电线、转角电线、开关与恒定信号**）。只要从新机器的**进料侧接入图形模板信号**，它们就能**在一台机器里同时按模板完成整圈的切角与开缝，或者一次性消掉模板指定的多条缝并清空邻格颜色**！
-每完成一个最终试炼目标，我就会送你一批新工具。先给**信号接收器和选区提取器**，再给**选区运算与模板、虚拟加工、布尔逻辑、比较与控制**。交完第六个目标就能进入自由模式！
+每完成一个最终试炼目标，我就会送你一批新工具。先给**信号接收器、选区提取器和显示器**。把显示器接在提取器后面，就能看清它选中了哪些角。接下来再给**选区运算与模板、虚拟加工、布尔逻辑、比较与控制**。交完第六个目标就能进入自由模式！
 —— 萌泪`,
     "letter.freeplay.title": "来自萌泪的毕业贺信 · 自由模式开启！",
     "letter.freeplay.body": `亲爱的大工坊主：
 撒花撒花！恭喜你完成了最终试炼的全部考验，集齐了「萌泪的不妙工坊」的所有机器与电路元件，这座曾经荒废的工坊已经在你手里彻底复活啦！
 从现在开始，**自由模式**的大舞台正式向你敞开！中心交付台旁边的**信号接收器（无消色）（\`R\`）与信号接收器（有消色）（\`RⅡ\`）**会同时为你提供两条独立的源源不断的订单路线：
 一条是考验极致挡色与分步切削的**「无消色」路线**，另一条是大刀阔斧借道清色的**「有消色」路线**。两条路线都会从最简单的单色订单起步，每 10 关一步步给你提出更有意思的新挑战。
+悄悄告诉你一个两条路线都管用的诀窍，哪怕中途要消色，**每种用得上的原色，染一轮就够了**。数数成品里各有多少个角需要红、绿、蓝，别漏了混在别的颜色里的那一份。试着**从少到多**安排染料，数量相同就随你挑啦！
+要借别的角给染料让路，消缝前记得看看两边。那儿有没有已经染好、舍不得擦掉的颜色？
 在任一路线完成一单，且这单期间全程没有建造或拆除，全厂速度就会从 **8x 升到 24x**。再次建造或拆除会回到 **8x**，订单要求和已交数量照常。
 叫上你解锁的全部电路神器，去搭建那台属于你的、能自动拆解并制造一切图形的**终极全自动机器（MAM）**吧！无论未来订单怎么变，你的不妙工坊都会永不停歇地运转下去～
 —— 永远为你骄傲的萌泪`,

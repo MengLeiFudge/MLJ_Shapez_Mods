@@ -1,6 +1,15 @@
 # 建筑图片来源
 
-下表全部 PNG 为用户授权沿用的原文件，未修改像素。Shapez Industries 作者 Sense_101（参考版本 1.1.6）；SQ-X 作者 梦想天生（本地源码 metadata，版本 __dev__）。本地参考目录没有找到许可文件，本清单记录来源，不代表新增再分发许可；发布前由用户确认授权。
+本模组引用的图片及改图所用原素材，其所有权和著作权归各自的原作者或权利人所有。下表列出原图来源，后文逐项记录适配范围。
+
+| 图片来源 | 原作者或权利人 |
+| --- | --- |
+| Shapez Industries 1.1.6（SI） | Sense_101 |
+| SQ-X | 梦想天生 |
+| Wires+ 1.5.3 | SkimnerPhi |
+| shapez 一代原版 | shapez 原版美术的相应权利人 |
+
+下表中的 PNG 沿用原文件，未修改像素。
 
 Shapez Industries 原目录：D:\project\shapez\shapez-industries\res\sprites\。SQ-X 原目录：D:\project\shapez\shapez-mods\SQ-X\sprites\。
 
