@@ -86,6 +86,7 @@ internal static class SignalNetworkDrawCache
         internal MapCullResult? Cull;
         internal bool Indexed;
         private readonly HashSet<GlobalChunkCoordinate> _visible = new();
+        private readonly List<Bucket> _matches = new();
         private readonly ConditionalWeakTable<ConnectableSignalNetwork, NetworkCache> _networks = new();
 
         internal void Draw(ConnectableSignalNetwork network, HashSet<BuildingDefinitionId> wireIds,
@@ -111,11 +112,31 @@ internal static class SignalNetworkDrawCache
             var resources = options.Theme.BaseResources;
 #pragma warning restore CS0618
             IMaterialReference active = _getMaterial(resources, output);
-            foreach (var bucket in buckets)
+            if (buckets.Count > 1 && _visible.Count < buckets.Count)
             {
-                if (buckets.Count > 1 && !_visible.Contains(bucket.Key))
-                    continue;
-                foreach (var item in bucket.Value)
+                // 裁剪顺序随镜头变化，反查后按网络里首次遇到区块的顺序提交。
+                try
+                {
+                    foreach (var chunk in _visible)
+                        if (buckets.TryGetValue(chunk, out var match) && match.Items != null)
+                            _matches.Add(match);
+                    _matches.Sort(static (a, b) => a.Order.CompareTo(b.Order));
+                    foreach (var match in _matches)
+                        DrawItems(match.Items!);
+                }
+                finally
+                {
+                    _matches.Clear();
+                }
+                return;
+            }
+            foreach (var bucket in buckets)
+                if (bucket.Value.Items is { } items && (buckets.Count == 1 || _visible.Contains(bucket.Key)))
+                    DrawItems(items);
+
+            void DrawItems(List<DrawItem> items)
+            {
+                foreach (var item in items)
                 {
                     if (item.Support.TryGet(options.LOD.BuildingLOD, out var mesh))
                     {
@@ -129,15 +150,23 @@ internal static class SignalNetworkDrawCache
         }
     }
 
+    private readonly struct Bucket
+    {
+        internal readonly int Order;
+        internal readonly List<DrawItem>? Items;
+
+        internal Bucket(int order, List<DrawItem>? items) => (Order, Items) = (order, items);
+    }
+
     private sealed class NetworkCache
     {
         internal int Version;
-        internal Dictionary<GlobalChunkCoordinate, List<DrawItem>>? Buckets;
+        internal Dictionary<GlobalChunkCoordinate, Bucket>? Buckets;
 
         internal void Rebuild(HashSet<SignalNetworkJunction> junctions, int version,
             HashSet<BuildingDefinitionId> wireIds, HashSet<BuildingDefinitionId> bridgeIds)
         {
-            var buckets = new Dictionary<GlobalChunkCoordinate, List<DrawItem>>();
+            var buckets = new Dictionary<GlobalChunkCoordinate, Bucket>();
             foreach (var junction in junctions)
             {
                 var building = junction.Building;
@@ -145,7 +174,7 @@ internal static class SignalNetworkDrawCache
                 var id = building.Definition.Id;
                 var chunk = transform.Position.ToChunkCoordinate();
                 if (!buckets.TryGetValue(chunk, out var bucket))
-                    buckets.Add(chunk, bucket = new List<DrawItem>());
+                    buckets.Add(chunk, bucket = new Bucket(buckets.Count, null));
                 ILODMesh support, active;
                 if (wireIds.Contains(id))
                 {
@@ -163,7 +192,9 @@ internal static class SignalNetworkDrawCache
                 else
                     continue;
 
-                bucket.Add(new DrawItem(support, active, FastMatrix.TranslateRotate(transform.Position.ToCenter_W(), transform.Rotation)));
+                if (bucket.Items == null)
+                    buckets[chunk] = bucket = new Bucket(bucket.Order, new List<DrawItem>());
+                bucket.Items!.Add(new DrawItem(support, active, FastMatrix.TranslateRotate(transform.Position.ToCenter_W(), transform.Rotation)));
             }
             // The HashSet version changes on add, remove and clear, including during network splits and merges.
             Buckets = buckets;
