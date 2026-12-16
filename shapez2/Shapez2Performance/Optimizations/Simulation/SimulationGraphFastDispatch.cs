@@ -312,7 +312,7 @@ internal static class SimulationGraphFastDispatch
         // 1. 重簇段逐个无锁领取（按节点数降序 LPT 优先启动，减少长尾等待）。
         var large = state.ReadyLarge;
         int largeCount = large.Count;
-        while (true)
+        while (Volatile.Read(ref state.NextLarge) < largeCount)
         {
             int idx = Interlocked.Increment(ref state.NextLarge) - 1;
             if (idx >= largeCount)
@@ -332,7 +332,7 @@ internal static class SimulationGraphFastDispatch
         // 2. 小簇段按批量无锁领取，彻底消除 ConcurrentBag 跨线程窃取锁竞争。
         var small = state.ReadySmall;
         int smallCount = small.Count;
-        while (true)
+        while (Volatile.Read(ref state.NextSmall) < smallCount)
         {
             int start = Interlocked.Add(ref state.NextSmall, SmallClusterBatchSize) - SmallClusterBatchSize;
             if (start >= smallCount)
@@ -365,7 +365,7 @@ internal static class SimulationGraphFastDispatch
                 lock (sw)
                     sw.Start();
             }
-            while (sw.Elapsed < prematureBudget)
+            while (Volatile.Read(ref state.NextSoon) < soonCount && sw.Elapsed < prematureBudget)
             {
                 int start = Interlocked.Add(ref state.NextSoon, SmallClusterBatchSize) - SmallClusterBatchSize;
                 if (start >= soonCount)
@@ -440,7 +440,7 @@ internal static class SimulationGraphFastDispatch
                 }
                 catch (Exception inner)
                 {
-                    throw new AggregateException(_debugInfo(cluster, entry.OriginalIndices![i]), inner);
+                    throw new AggregateException(_debugInfo(cluster, entry.OriginalIndices?[i] ?? i), inner);
                 }
             }
         }
@@ -464,16 +464,9 @@ internal static class SimulationGraphFastDispatch
                 nonNull++;
         }
 
-        if (nonNull == 0)
-        {
-            entry.Updatables = Array.Empty<IUpdatableSimulation>();
-            entry.OriginalIndices = Array.Empty<int>();
-            entry.FlatVersion = version;
-            return true;
-        }
-
-        var items = new IUpdatableSimulation[nonNull];
-        var indices = new int[nonNull];
+        var items = nonNull == 0 ? Array.Empty<IUpdatableSimulation>() : new IUpdatableSimulation[nonNull];
+        // 全部节点都可更新时，数组下标就是原节点下标。只有过滤过节点才需保存映射。
+        var indices = nonNull > 0 && nonNull < count ? new int[nonNull] : null;
         int k = 0;
         for (int i = 0; i < count; i++)
         {
@@ -481,7 +474,8 @@ internal static class SimulationGraphFastDispatch
             if (updatable != null)
             {
                 items[k] = updatable;
-                indices[k] = i;
+                if (indices != null)
+                    indices[k] = i;
                 k++;
             }
         }
@@ -498,7 +492,7 @@ internal static class SimulationGraphFastDispatch
         _setNow(__instance, state.ReadyLarge.Count + state.ReadySmall.Count);
         _setSoon(__instance, state.Soon.Count);
         _setUpdated(__instance, state.UpdatedCount);
-        state.ResetActiveWork();
+        state.HasActiveWork = false;
     }
 
     private sealed class ReferenceComparer : IEqualityComparer<SimulationGraph>
@@ -577,14 +571,6 @@ internal static class SimulationGraphFastDispatch
         }
 
         internal void AddSoon(int entryIndex) => Soon.Add(entryIndex);
-
-        internal void ResetActiveWork()
-        {
-            HasActiveWork = false;
-            ReadyLarge.Clear();
-            ReadySmall.Clear();
-            Soon.Clear();
-        }
 
         internal List<int> GetPredictionBucket(int interval, int bucket)
         {

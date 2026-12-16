@@ -28,7 +28,36 @@ internal static class ClearTraversalSet
 
         batch.Patch(PatchGuard.RequireBody(reorder, "get_ClusterTime", "get_Count", "Add", "Clear"),
             transpiler: new HarmonyMethod(typeof(ClearTraversalSet), nameof(ReplaceClear)));
+        MethodInfo prepare = PatchGuard.RequireMethod(typeof(SimulationGraph), "PrepareClustersConnectableToNewNodeForModification",
+            new[] { typeof(SimulationNode) }, typeof(void));
+        batch.Patch(PatchGuard.RequireBody(prepare, "FindConnectableNodes", "ValidateCluster", "Dispose"),
+            transpiler: new HarmonyMethod(typeof(ClearTraversalSet), nameof(SkipEmptyNeighbors)));
+    }
 
+    private static IEnumerable<CodeInstruction> SkipEmptyNeighbors(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
+    {
+        var body = instructions.ToList();
+        MethodInfo find = PatchGuard.RequireMethod(typeof(SimulationGraph), "FindConnectableNodes",
+            new[] { typeof(SimulationNode), typeof(HashSet<SimulationNode>) }, typeof(void));
+        int at = body.FindIndex(op => op.Calls(find));
+        if (at < 1 || at + 1 >= body.Count || at != body.FindLastIndex(op => op.Calls(find)) || !body[at - 1].IsLdloc() ||
+            body[at + 1].operand is not MethodInfo get || get.DeclaringType != typeof(ScopedHashSet<SimulationCluster>) ||
+            get.Name != "Get" || body[^1].opcode != OpCodes.Ret || body[^1].blocks.Count != 0)
+            throw new InvalidOperationException("模拟节点邻接集合的构建顺序已改变。");
+
+        // 没有相邻节点时省去第二个集合。leave 仍执行原版 finally，归还节点集合。
+        var populated = generator.DefineLabel();
+        var done = generator.DefineLabel();
+        body[at + 1].labels.Add(populated);
+        body[^1].labels.Add(done);
+        body.InsertRange(at + 1, new[]
+        {
+            body[at - 1].Clone(),
+            new CodeInstruction(OpCodes.Callvirt, PatchGuard.RequireProperty(typeof(HashSet<SimulationNode>), "Count", typeof(int)).GetMethod!),
+            new CodeInstruction(OpCodes.Brtrue, populated),
+            new CodeInstruction(OpCodes.Leave, done),
+        });
+        return body;
     }
 
     private static IEnumerable<CodeInstruction> ReplaceClear(IEnumerable<CodeInstruction> instructions,
