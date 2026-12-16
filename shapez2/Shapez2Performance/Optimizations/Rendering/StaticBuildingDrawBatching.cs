@@ -15,6 +15,7 @@ internal static class StaticBuildingDrawBatching
 
     private static ConditionalWeakTable<LazyCombinedMesh, CompiledGroups>? _cache;
     private static AccessTools.FieldRef<InstancedMeshManager, Dictionary<ulong, InstancedMeshRenderer>> _renderers = null!;
+    private static AccessTools.FieldRef<LazyCombinedMesh, ScopedList<IntermediaryCombineInstance>> _meshes = null!;
     private static MethodInfo _draw = null!;
 
     internal static void Install(PatchBatch batch)
@@ -26,7 +27,8 @@ internal static class StaticBuildingDrawBatching
             typeof(bool), typeof(ShadowToken), typeof(ShadowToken),
         }, typeof(void));
         MethodInfo dispose = PatchGuard.RequireMethod(lazy, nameof(LazyCombinedMesh.Dispose), Type.EmptyTypes, typeof(void));
-        PatchGuard.RequireField(lazy, "Meshes", typeof(ScopedList<IntermediaryCombineInstance>));
+        _meshes = AccessTools.FieldRefAccess<LazyCombinedMesh, ScopedList<IntermediaryCombineInstance>>(
+            PatchGuard.RequireField(lazy, "Meshes", typeof(ScopedList<IntermediaryCombineInstance>)));
         PatchGuard.RequireField(lazy, "CombinedMesh", typeof(CombinedTemporaryMesh));
         PatchGuard.RequireField(lazy, "ShouldCombine", typeof(bool));
         _renderers = AccessTools.FieldRefAccess<InstancedMeshManager, Dictionary<ulong, InstancedMeshRenderer>>(
@@ -50,7 +52,7 @@ internal static class StaticBuildingDrawBatching
             __1 == null || __1.Empty || _cache == null)
             return true;
 
-        CompiledGroups compiled = _cache.GetValue(__instance, _ => Compile(___Meshes));
+        CompiledGroups compiled = _cache.GetValue(__instance, static mesh => Compile(_meshes(mesh)));
         if (!compiled.Valid)
             return true;
 

@@ -18,6 +18,9 @@ internal static class SpacePathDrawOptimization
 {
     internal const string DisableArgument = "--mlj-perf-original-space-path-draw";
 
+    private static readonly Action<SpaceConveyorSimulation, short, short, ICollection<SpacePathTravellingItemData>> ConveyorItems = SpaceConveyorSimulationRenderer.GetAllItemData;
+    private static readonly Action<SpaceMergerSimulation, short, short, ICollection<SpacePathTravellingItemData>> MergerItems = SpaceMergerSimulationRenderer.GetAllItemData;
+    private static readonly Action<SpaceSplitterSimulation, short, short, ICollection<SpacePathTravellingItemData>> SplitterItems = SpaceSplitterSimulationRenderer.GetAllItemData;
     [ThreadStatic] private static List<SpacePathTravellingItemData>? _scratchItems;
     private static ConditionalWeakTable<IConnectableSimulation, CachedEndpoints>? _cache;
 
@@ -49,11 +52,11 @@ internal static class SpacePathDrawOptimization
             // Mono 共享方法体下，__0.Simulation 的运行时类型可能是任意子类模拟。
             object sim = __0.Simulation;
             if (sim is SpaceConveyorSimulation conveyor)
-                return DrawShared(__0.LocalizedSimulation, conveyor, __0.Transform.Position.z, __1, SpaceConveyorSimulationRenderer.GetAllItemData);
+                return DrawShared(__0.LocalizedSimulation, conveyor, __0.Transform.Position.z, __1, ConveyorItems);
             if (sim is SpaceMergerSimulation merger)
-                return DrawShared(__0.LocalizedSimulation, merger, __0.Transform.Position.z, __1, SpaceMergerSimulationRenderer.GetAllItemData);
+                return DrawShared(__0.LocalizedSimulation, merger, __0.Transform.Position.z, __1, MergerItems);
             if (sim is SpaceSplitterSimulation splitter)
-                return DrawShared(__0.LocalizedSimulation, splitter, __0.Transform.Position.z, __1, SpaceSplitterSimulationRenderer.GetAllItemData);
+                return DrawShared(__0.LocalizedSimulation, splitter, __0.Transform.Position.z, __1, SplitterItems);
             return true;
         }
     }

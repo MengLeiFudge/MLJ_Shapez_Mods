@@ -141,7 +141,7 @@ internal static class ShapeOperationCacheLock
                 return false;
             }
 
-            var invoke = active.Invokers.GetOrAdd(__instance.GetType(), BuildInvoker);
+            var invoke = active.Invokers.GetOrAdd(__instance.GetType(), static type => BuildInvoker(type));
             value = invoke(__instance, __0);
             cache.Gen.Current.TryAdd(key, value);
             __result = value;

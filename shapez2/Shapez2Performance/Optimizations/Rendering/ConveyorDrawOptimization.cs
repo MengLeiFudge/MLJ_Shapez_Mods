@@ -41,7 +41,7 @@ internal static class ConveyorDrawOptimization
             FrameDrawOptions __1,
             ConveyorSimulationRenderer.DrawData ___Data)
         {
-            if (_cache == null)
+            if (_cache is not { } cache)
                 return true;
 
             var localized = __0.LocalizedSimulation;
@@ -54,7 +54,8 @@ internal static class ConveyorDrawOptimization
             if (slots.Count < buildingCount * 2)
                 return true;
 
-            PathCache entry = _cache.GetValue(localized, _ => BuildCache(buildings, ___Data));
+            if (!cache.TryGetValue(localized, out var entry))
+                entry = CachePath(cache, localized, ___Data);
             if (!entry.Valid || entry.Items.Length != buildingCount)
                 return true;
 
@@ -91,6 +92,11 @@ internal static class ConveyorDrawOptimization
 
         internal static Type EntityType => typeof(Entity);
     }
+
+    // 只在首次绘制路径时捕获渲染定义，命中缓存的每一帧都直接读取当前车槽。
+    private static PathCache CachePath(ConditionalWeakTable<ConnectableConveyorSimulation, PathCache> cache,
+        ConnectableConveyorSimulation path, ConveyorSimulationRenderer.DrawData data) =>
+        cache.GetValue(path, key => BuildCache(key.Buildings, data));
 
     private static PathCache BuildCache(IReadOnlyList<BuildingInstance> buildings, ConveyorSimulationRenderer.DrawData data)
     {
